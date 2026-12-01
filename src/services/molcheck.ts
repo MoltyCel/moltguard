@@ -6,9 +6,10 @@
 // the one they can recompute with any MolTrust SDK. The check is stateless: it
 // reads no database, writes nothing and anchors nothing on-chain.
 //
-// A paid request is settled before its handler runs. Everything that would make
-// the handler refuse a body is therefore checked here first, by the payment
-// middleware, so a buyer is never charged for a 400.
+// A paid request is settled only after the handler answered 2xx (X402-DOOR), so
+// a 400 is never charged in any case. Everything that would make the handler
+// refuse a body is still checked first, by the payment middleware, so such a
+// request is answered before any nonce is claimed or the upstream is called.
 
 /** The MolTrust API, reachable on loopback from the MoltGuard process. */
 export const MOLCHECK_UPSTREAM =

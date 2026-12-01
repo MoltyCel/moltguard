@@ -18,6 +18,7 @@
 
 import { X402_PRICES } from '../middleware/x402-prices.js';
 import { BAZAAR_ENDPOINTS, GUARD_PREFIX } from '../services/x402-bazaar.js';
+import { SETTLE_AFTER_ANSWER } from '../services/x402-receipt.js';
 
 interface ManifestEndpoint {
   method: string;
@@ -25,7 +26,23 @@ interface ManifestEndpoint {
   price: string;
   currency: string;
   description: string;
+  /** Only on the settle-after-answer operations; absent everywhere else. */
+  settlement?: string;
+  receipt?: string;
 }
+
+/**
+ * What the settle-after-answer operations add to their manifest entry. Every
+ * other entry stays exactly as it was. The receipt line names the
+ * canonicalisation, because a digest nobody can reproduce is not a receipt.
+ */
+const SETTLE_AFTER_FIELDS = {
+  settlement: 'after_successful_answer: charged only for a 2xx answer with data; '
+    + 'error statuses and empty hits are not settled (header X-MolTrust-Charged)',
+  receipt: 'X-MolTrust-Receipt header (base64) and body.receipt: input_digest, rules, result_digest, '
+    + 'service_version, evaluated_at_block, settlement {tx, block, network}. Digests are sha256 over JSON '
+    + 'with sorted keys and no whitespace; recompute with scripts/verify-x402-receipt.mjs in MoltyCel/moltguard',
+};
 
 /** `{param}` rather than `:param`: the manifest predates the extension and
  *  already uses the brace form, and changing it would break anyone matching
@@ -53,6 +70,7 @@ export function buildEndpoints(): ManifestEndpoint[] {
         price: X402_PRICES[key].toFixed(2),
         currency: 'USDC',
         description: entry.description,
+        ...(SETTLE_AFTER_ANSWER.has(key) ? SETTLE_AFTER_FIELDS : {}),
       };
     })
     .sort((a, b) => a.path.localeCompare(b.path));

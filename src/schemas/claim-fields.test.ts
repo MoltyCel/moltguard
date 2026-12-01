@@ -62,6 +62,8 @@ const REGISTRY: Record<string, string> = {
           + 'check exists (see UNVERIFIED_HUMAN)',
   humanDIDVerification: 'UNVERIFIED_HUMAN — a constant stating that nothing '
                       + 'establishes humanDID, carried next to the claim',
+  verifyingContract: 'the USDC contract constant, as an input to the local EIP-712 '
+                   + 'signature check in x402-verify.ts; never emitted',
 };
 
 function sources(dir: string): string[] {

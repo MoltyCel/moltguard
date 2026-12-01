@@ -13,7 +13,7 @@
 //
 // viem and the Base RPC are already used by services/chain.ts; no new package.
 
-import { createPublicClient, http, decodeEventLog, type Address, type Hash } from 'viem';
+import { createPublicClient, http, decodeEventLog, verifyTypedData, type Address, type Hash } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 import { CONFIG } from '../config.js';
 import { query } from './db.js';
@@ -22,6 +22,7 @@ import {
   buildResourceInfo,
   checkAuthorization,
   isAuthorizationPayload,
+  type AuthorizationCheck,
   normalizePaymentPayload,
 } from './x402-authorization.js';
 import { settle } from './x402-facilitator.js';
@@ -44,7 +45,10 @@ const ERC20_TRANSFER_ABI = [
 ] as const;
 
 export type VerifyOutcome =
-  | { ok: true; txHash: string; paid: bigint; payer: string | null }
+  // `block` is the block the paying transaction landed in, read from the same
+  // receipt that proves the transfer. Null only where a stubbed chain client
+  // returns a receipt without one.
+  | { ok: true; txHash: string; paid: bigint; payer: string | null; block: number | null }
   | { ok: false; reason: string; detail: string };
 
 // Same construction as services/chain.ts.
@@ -142,9 +146,10 @@ function parseReceiptHeader(header: string): Record<string, unknown> | null {
 async function usdcPaidTo(
   txHash: Hash,
   recipient: string,
-): Promise<{ total: bigint; payer: string | null } | null> {
+): Promise<{ total: bigint; payer: string | null; block: number | null } | null> {
   const receipt = await client.getTransactionReceipt({ hash: txHash });
   if (!receipt || receipt.status !== 'success') return null;
+  const block = typeof receipt.blockNumber === 'bigint' ? Number(receipt.blockNumber) : null;
 
   let total = 0n;
   let payer: string | null = null;
@@ -166,7 +171,7 @@ async function usdcPaidTo(
       // Not a Transfer log we can decode — ignore it.
     }
   }
-  return { total, payer };
+  return { total, payer, block };
 }
 
 /**
@@ -252,24 +257,98 @@ async function releaseNonce(nonce: string): Promise<void> {
   }
 }
 
+/** The EIP-712 type USDC (FiatToken v2) signs for transferWithAuthorization. */
+const TRANSFER_WITH_AUTHORIZATION_TYPES = {
+  TransferWithAuthorization: [
+    { name: 'from', type: 'address' },
+    { name: 'to', type: 'address' },
+    { name: 'value', type: 'uint256' },
+    { name: 'validAfter', type: 'uint256' },
+    { name: 'validBefore', type: 'uint256' },
+    { name: 'nonce', type: 'bytes32' },
+  ],
+} as const;
+
 /**
- * Settle an EIP-3009 authorization through the facilitator, then confirm the
- * result on-chain before anything is served.
+ * Does the signature over this authorization recover to its `from`?
  *
- * The facilitator says a transaction exists. That is a claim, and it is checked
- * with the same usdcPaidTo() the direct-transfer path uses — no 200 is issued
- * on the strength of a signature or a /verify answer.
+ * The facilitator checks this too, but only when it is asked to settle. On the
+ * settle-after-answer routes the handler runs on the strength of the pre-check
+ * alone, so a forged signature has to be caught here, or anyone could have the
+ * handler's work done and the upstream called for a payment that never existed.
+ *
+ * The domain is the one the challenge advertises in `extra` (name, version),
+ * on Base mainnet against the USDC contract, built by the same function the
+ * 402 uses. checkAuthorization() only admits 65-byte signatures, so this is a
+ * plain ECDSA recovery; a smart-wallet (ERC-1271/6492) signature never gets
+ * this far, today or before this change.
  */
-async function settleAuthorization(
+async function authorizationSignatureValid(
+  checked: Extract<AuthorizationCheck, { ok: true }>,
+  path: string,
+  expectedPrice: number,
+  recipient: string,
+): Promise<boolean> {
+  const { extra } = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
+  const auth = checked.payload.payload.authorization;
+  try {
+    // Addresses lowercased: EIP-712 encodes an address as 20 bytes, so case
+    // carries no meaning in the hash, but viem rejects a mixed-case address
+    // whose checksum is wrong, and a client is free to send either.
+    return await verifyTypedData({
+      address: auth.from.toLowerCase() as Address,
+      domain: {
+        name: extra.name,
+        version: extra.version,
+        chainId: BASE_CHAIN_ID,
+        verifyingContract: USDC_CONTRACT.toLowerCase() as Address,
+      },
+      types: TRANSFER_WITH_AUTHORIZATION_TYPES,
+      primaryType: 'TransferWithAuthorization',
+      message: {
+        from: auth.from.toLowerCase() as Address,
+        to: auth.to.toLowerCase() as Address,
+        value: BigInt(auth.value),
+        validAfter: BigInt(auth.validAfter),
+        validBefore: BigInt(auth.validBefore),
+        nonce: auth.nonce as Hash,
+      },
+      signature: checked.payload.payload.signature as Hash,
+    });
+  } catch {
+    return false;
+  }
+}
+
+type PrecheckedAuthorization =
+  | { ok: true; checked: Extract<AuthorizationCheck, { ok: true }> }
+  | { ok: false; reason: string; detail: string };
+
+/**
+ * Everything about an EIP-3009 authorization that can be decided without
+ * moving money: the terms (checkAuthorization), optionally the signature, and
+ * the nonce claim. A claimed nonce is either committed or released by the
+ * caller; nothing here settles.
+ */
+async function precheckAuthorization(
   decoded: unknown,
   expectedPrice: number,
   path: string,
   recipient: string,
-  method: string,
-): Promise<VerifyOutcome> {
+  verifySignature: boolean,
+): Promise<PrecheckedAuthorization> {
   const checked = checkAuthorization(decoded, expectedPrice, recipient, CONFIG.network);
   if (!checked.ok) {
     return { ok: false, reason: checked.reason, detail: checked.detail };
+  }
+
+  if (verifySignature && !(await authorizationSignatureValid(checked, path, expectedPrice, recipient))) {
+    return {
+      ok: false,
+      reason: 'invalid_signature',
+      detail: 'The signature does not recover to authorization.from under the USDC EIP-712 domain '
+        + '(name and version as in accepts[0].extra, chainId 8453).',
+    };
   }
 
   const claimed = await claimNonce(checked.nonce, path, expectedPrice);
@@ -280,7 +359,25 @@ async function settleAuthorization(
       detail: 'This authorization nonce has already been used.',
     };
   }
+  return { ok: true, checked };
+}
 
+/**
+ * Settle a prechecked authorization through the facilitator, then confirm the
+ * result on-chain before anything is served.
+ *
+ * The facilitator says a transaction exists. That is a claim, and it is checked
+ * with the same usdcPaidTo() the direct-transfer path uses — no 200 is issued
+ * on the strength of a signature or a /verify answer. Every failure releases
+ * the nonce, so the same authorization can be presented again.
+ */
+async function commitAuthorization(
+  checked: Extract<AuthorizationCheck, { ok: true }>,
+  expectedPrice: number,
+  path: string,
+  recipient: string,
+  method: string,
+): Promise<VerifyOutcome> {
   const requirements = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
   // Hand the facilitator a PaymentPayload in the shape @x402/core defines:
   // resource and accepted at the top, the scheme's own payload underneath.
@@ -316,7 +413,7 @@ async function settleAuthorization(
     };
   }
 
-  let settlement: { total: bigint; payer: string | null } | null;
+  let settlement: { total: bigint; payer: string | null; block: number | null } | null;
   try {
     settlement = await usdcPaidTo(settled.txHash as Hash, recipient);
   } catch (err: any) {
@@ -367,7 +464,31 @@ async function settleAuthorization(
     'eip3009',
   );
 
-  return { ok: true, txHash: settled.txHash, paid: settlement.total, payer: settlement.payer ?? checked.payer };
+  return {
+    ok: true,
+    txHash: settled.txHash,
+    paid: settlement.total,
+    payer: settlement.payer ?? checked.payer,
+    block: settlement.block,
+  };
+}
+
+/**
+ * Settle-before-handler, as every priced route except the settle-after-answer
+ * ones does it: precheck and commit back to back. The signature is left to the
+ * facilitator here, exactly as before — it verifies it in the same call that
+ * settles, and nothing is served before that call has returned.
+ */
+async function settleAuthorization(
+  decoded: unknown,
+  expectedPrice: number,
+  path: string,
+  recipient: string,
+  method: string,
+): Promise<VerifyOutcome> {
+  const pre = await precheckAuthorization(decoded, expectedPrice, path, recipient, false);
+  if (!pre.ok) return pre;
+  return commitAuthorization(pre.checked, expectedPrice, path, recipient, method);
 }
 
 /**
@@ -399,6 +520,19 @@ export async function verifyPayment(
     return settleAuthorization(receipt, expectedPrice, path, recipient, method);
   }
 
+  return verifyTransfer(receipt, expectedPrice, path, recipient);
+}
+
+/**
+ * The direct-transfer rail: the caller broadcast a USDC transfer and names it
+ * by hash. Claims the hash, then reads the transfer from Base.
+ */
+async function verifyTransfer(
+  receipt: Record<string, unknown>,
+  expectedPrice: number,
+  path: string,
+  recipient: string,
+): Promise<VerifyOutcome> {
   const rawHash = String(receipt.txHash ?? receipt.transactionHash ?? '');
   if (!/^0x[a-fA-F0-9]{64}$/.test(rawHash)) {
     return {
@@ -427,7 +561,7 @@ export async function verifyPayment(
     };
   }
 
-  let settlement: { total: bigint; payer: string | null } | null;
+  let settlement: { total: bigint; payer: string | null; block: number | null } | null;
   try {
     settlement = await usdcPaidTo(rawHash as Hash, recipient);
   } catch (err: any) {
@@ -462,7 +596,73 @@ export async function verifyPayment(
 
   await recordPaymentEvent(rawHash, settlement.payer, recipient, paid, 'transfer');
 
-  return { ok: true, txHash: rawHash, paid, payer: settlement.payer };
+  return { ok: true, txHash: rawHash, paid, payer: settlement.payer, block: settlement.block };
+}
+
+export type PreparedPayment =
+  | {
+      ok: true;
+      rail: PaymentRail;
+      /** Settle (EIP-3009) or confirm (transfer). Releases its own claim on failure. */
+      commit: () => Promise<VerifyOutcome>;
+      /** Give the claim back: the answer was not worth charging for. */
+      release: () => Promise<void>;
+    }
+  | { ok: false; reason: string; detail: string };
+
+/**
+ * Settle-after-answer: everything that can be decided before the handler runs,
+ * with the money left where it is.
+ *
+ * EIP-3009: the authorization's terms, its signature (checked locally, since
+ * the handler now runs before the facilitator ever sees it) and the nonce
+ * claim. commit() settles through the facilitator and confirms on-chain;
+ * release() frees the nonce so the payer can present the same authorization
+ * again. Nothing has moved until commit() runs.
+ *
+ * Direct transfer: the money is already on-chain when the request arrives, and
+ * nothing we do can un-send it. So the transfer is verified in full here, and
+ * what release() gives back is the claim on the transaction hash: a request
+ * whose answer was not worth charging for (an error status, an empty hit) does
+ * not use the payment up, and the same transaction pays for the retry.
+ * commit() only hands over the verified outcome.
+ */
+export async function preparePayment(
+  header: string,
+  expectedPrice: number,
+  path: string,
+  recipient: string,
+  method: string = 'GET',
+): Promise<PreparedPayment> {
+  const receipt = parseReceiptHeader(header);
+  if (!receipt) {
+    return {
+      ok: false,
+      reason: 'malformed_receipt',
+      detail: 'Expected base64-encoded JSON (an x402 PaymentPayload) in PAYMENT-SIGNATURE or X-PAYMENT.',
+    };
+  }
+
+  if (isAuthorizationPayload(receipt)) {
+    const pre = await precheckAuthorization(receipt, expectedPrice, path, recipient, true);
+    if (!pre.ok) return pre;
+    const { checked } = pre;
+    return {
+      ok: true,
+      rail: 'eip3009',
+      commit: () => commitAuthorization(checked, expectedPrice, path, recipient, method),
+      release: () => releaseNonce(checked.nonce),
+    };
+  }
+
+  const outcome = await verifyTransfer(receipt, expectedPrice, path, recipient);
+  if (!outcome.ok) return outcome;
+  return {
+    ok: true,
+    rail: 'transfer',
+    commit: async () => outcome,
+    release: () => releaseTxHash(outcome.txHash),
+  };
 }
 
 export const __testing = { parseReceiptHeader, usdcPaidTo };

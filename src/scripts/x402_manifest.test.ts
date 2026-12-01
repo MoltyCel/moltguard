@@ -58,4 +58,16 @@ describe('the generated manifest', () => {
     const paths = endpoints.map((e) => e.path);
     expect([...paths].sort()).toEqual(paths);
   });
+
+  it('marks settle-after-answer and the receipt on the round-1 operations only', () => {
+    const marked = endpoints.filter((e) => e.settlement).map((e) => `${e.method} ${e.path}`).sort();
+    expect(marked).toEqual([
+      'GET /guard/api/agent/score/{address}',
+      'POST /guard/api/molcheck/check',
+    ]);
+    for (const e of endpoints) {
+      expect(Boolean(e.receipt), e.path).toBe(Boolean(e.settlement));
+      if (!e.settlement) expect(Object.keys(e).sort()).toEqual(['currency', 'description', 'method', 'path', 'price']);
+    }
+  });
 });
