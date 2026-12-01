@@ -6,6 +6,7 @@ import { getERC8004Data } from '../services/erc8004.js';
 import { resolveByAgentId } from '../services/moltrust.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { isValidAddress } from '../types/index.js';
+import { agentScoreIsEmpty } from '../services/x402-receipt.js';
 
 const app = new Hono();
 
@@ -35,6 +36,10 @@ app.get('/api/agent/score/:address', async (c) => {
   }
 
   const result = await calculateAgentScore(addr as Address);
+  // An address with no on-chain history is answered, but not charged: the
+  // payment middleware settles after this handler and skips settlement when
+  // the flag is set. See agentScoreIsEmpty() for the exact rule.
+  if (agentScoreIsEmpty(result)) c.set('x402_empty_hit', 'no-onchain-history');
   return c.json({
     wallet: result.wallet,
     score: result.score,

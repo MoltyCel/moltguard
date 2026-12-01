@@ -5,7 +5,10 @@ import {
   idParamProblem, ID_PARAM_ROUTES,
 } from './x402-prices.js';
 import { radarMarketExists, polymarketMarketExists } from './x402-id-exists.js';
-import { verifyPayment } from '../services/x402-verify.js';
+import { verifyPayment, preparePayment, type VerifyOutcome } from '../services/x402-verify.js';
+import {
+  SETTLE_AFTER_ANSWER, EMPTY_HIT_VAR, buildReceiptCore, finalizeReceipt, encodeReceiptHeader,
+} from '../services/x402-receipt.js';
 import { buildPaymentRequirements, buildResourceInfo } from '../services/x402-authorization.js';
 import { buildExtensions } from '../services/x402-bazaar.js';
 import { gateFor, type Decision } from './moltrust-gate.js';
@@ -262,10 +265,11 @@ export function createX402Middleware(): MiddlewareHandler {
       }
     }
 
-    // MolCheck reads a body its handler may refuse. A paid request is settled
-    // before the handler runs, so the same check runs here first: a body that
-    // would be refused is answered without settlement. The crawler's unpaid
-    // probe (empty body) still gets its 402.
+    // MolCheck reads a body its handler may refuse. The route settles after
+    // its answer, so a refusal would not be charged anyway, but the check still
+    // runs here first: a body that would be refused is answered before a nonce
+    // is claimed or a signature checked. The crawler's unpaid probe (empty
+    // body) still gets its 402.
     if (paymentPresented && matchPriceKey(method, path) === 'POST /api/molcheck/check') {
       const problem = molcheckBodyProblem(await c.req.text());
       if (problem) return c.json({ error: problem.error, message: problem.message }, problem.status);
@@ -351,77 +355,185 @@ export function createX402Middleware(): MiddlewareHandler {
     const paymentHeader = v2Header || v1Header;
     const protocolVersion = v2Header ? 'v2' : v1Header ? 'v1' : null;
 
+    // The 402, as a value: the normal path sends it with c.json, the
+    // settle-after-answer path builds a Response from it when settlement fails
+    // after the handler has already answered.
+    const paymentRequired = (failure: { reason: string; detail: string } | null) => {
+      // The x402 object, built once and sent twice: base64 in the header, and
+      // bare at the top level of the body.
+      //
+      // The header carried the literal string "true". Every automated x402 index
+      // reads it, fails to base64-decode it, and skips every check that follows —
+      // CDP's validator reports 21 of 25 checks skipped for that one reason, and
+      // the bazaar extension we built is never looked at. The catalogue was empty
+      // because of a five-character header, not because of anything in the body.
+      const payload = {
+        x402Version: 2,
+        resource: buildResourceInfo(method, path),
+        // Same function the settle call uses. Written out separately, the
+        // challenge and the settlement terms drift, and the facilitator then
+        // rejects a payment for an obligation we never advertised.
+        accepts: [buildPaymentRequirements(path, price, `eip155:${BASE_CHAIN_ID}`, paymentAddress())],
+        // Discovery. The catalogue entry is written at settlement, not here,
+        // but a facilitator only catalogues what the challenge advertised —
+        // omit this and the endpoint stays unfindable however often it is
+        // paid for.
+        ...(() => {
+          const extensions = buildExtensions(method, path);
+          return extensions ? { extensions } : {};
+        })(),
+      };
+
+      // What the gate decided, next to the price it produced, and on
+      // `attestation_missing` the invitation to register. Body only: the
+      // PAYMENT-REQUIRED header is the x402 object and nothing else.
+      const block = gate ? gateBlock(gate, GATE_OPERATOR_DID) : null;
+      if (block?.invite) gateStats.invited += 1;
+      logGate(Boolean(block?.invite));
+
+      return {
+        headers: { 'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64') },
+        body: {
+          error: 'Payment Required',
+          ...(failure ? { paymentError: failure.reason, paymentErrorDetail: failure.detail } : {}),
+          ...(block ? { moltrustGate: block } : {}),
+          // Bare at the top level, as the spec's own example and every indexed
+          // peer do it.
+          ...payload,
+          // The old nested copy, kept for one release. Our own payment script
+          // reads body.x402, and so may anyone who integrated against it.
+          // Deprecated: read the top level instead.
+          x402: payload,
+        },
+      };
+    };
+
+    // The settlement receipt, as both specs define it: base64 JSON of the
+    // SettleResponse, in PAYMENT-RESPONSE for v2 and X-PAYMENT-RESPONSE for v1.
+    // Without it a buyer has paid and cannot say which transaction paid for
+    // what it received.
+    const settlementHeader = (outcome: Extract<VerifyOutcome, { ok: true }>): [string, string] => [
+      protocolVersion === 'v1' ? 'X-PAYMENT-RESPONSE' : 'PAYMENT-RESPONSE',
+      Buffer.from(JSON.stringify({
+        success: true,
+        transaction: outcome.txHash,
+        network: `eip155:${BASE_CHAIN_ID}`,
+        ...(outcome.payer ? { payer: outcome.payer } : {}),
+      })).toString('base64'),
+    ];
+
     let failure: { reason: string; detail: string } | null = null;
-    if (paymentHeader) {
+    const priceKey = matchPriceKey(method, path);
+    if (paymentHeader && priceKey !== null && SETTLE_AFTER_ANSWER.has(priceKey)) {
+      // Settle after a successful answer (X402-DOOR, round 1). The handler runs
+      // on a prechecked payment, and the money only moves once it has answered
+      // 2xx with real data. Hono has not sent anything yet when next() returns,
+      // so a failed settlement can still replace the answer with a 402.
+      const prepared = await preparePayment(paymentHeader, price, path, paymentAddress(), method);
+      if (prepared.ok) {
+        // The headers the response had before the handler ran (CORS and the
+        // like). A replacement 402 starts from these, so nothing the handler
+        // added travels with it.
+        const baseHeaders = new Headers(c.res.headers);
+        try {
+          await next();
+        } catch (err) {
+          await prepared.release();
+          throw err;
+        }
+
+        const answer = c.res;
+        const notCharged = async (reason: string) => {
+          await prepared.release();
+          // The handler's answer goes out unchanged, with one header saying
+          // why nothing was charged. Copied rather than mutated in place: a
+          // Response's headers can be immutable.
+          const headers = new Headers(answer.headers);
+          headers.set('X-MolTrust-Charged', `no; reason=${reason}`);
+          c.res = undefined;
+          c.res = new Response(answer.body, { status: answer.status, statusText: answer.statusText, headers });
+          logGate(false);
+        };
+        if (answer.status < 200 || answer.status > 299) {
+          await notCharged(`status; status=${answer.status}`);
+          return;
+        }
+        if (c.get(EMPTY_HIT_VAR)) {
+          await notCharged('empty');
+          return;
+        }
+        let body: unknown;
+        try {
+          body = JSON.parse(await answer.clone().text());
+        } catch {
+          body = null;
+        }
+        const core = buildReceiptCore(priceKey, { path, body: await c.req.text() }, body);
+        if (!core) {
+          // A 2xx without what a real answer of this endpoint always carries
+          // is treated like an empty hit.
+          await notCharged('empty');
+          return;
+        }
+
+        let outcome: VerifyOutcome;
+        try {
+          outcome = await prepared.commit();
+        } catch (err: any) {
+          await prepared.release();
+          outcome = { ok: false, reason: 'settlement_failed', detail: err?.message ?? 'unknown error' };
+        }
+        if (outcome.ok) {
+          c.set('x402_protocol_version', protocolVersion);
+          c.set('x402_tx_hash', outcome.txHash);
+          const receipt = finalizeReceipt(core, {
+            tx: outcome.txHash,
+            block: outcome.block,
+            network: `eip155:${BASE_CHAIN_ID}`,
+          });
+          // The answer is rewritten once, with the receipt added at the top
+          // level of the body and in a header.
+          const headers = new Headers(answer.headers);
+          headers.delete('content-length');
+          headers.set(...settlementHeader(outcome));
+          headers.set('X-MolTrust-Receipt', encodeReceiptHeader(receipt));
+          headers.set('X-MolTrust-Charged', 'yes');
+          c.res = undefined;
+          c.res = new Response(JSON.stringify({ ...(body as Record<string, unknown>), receipt }), {
+            status: answer.status,
+            headers,
+          });
+          logGate(false);
+          return;
+        }
+
+        // Settlement failed after the handler answered: the answer is
+        // discarded unread and the caller gets the ordinary 402.
+        const { headers: challengeHeaders, body: challenge } = paymentRequired(
+          { reason: outcome.reason, detail: outcome.detail });
+        const headers = new Headers(baseHeaders);
+        headers.delete('content-length');
+        headers.set('Content-Type', 'application/json');
+        for (const [k, v] of Object.entries(challengeHeaders)) headers.set(k, v);
+        c.res = undefined;
+        c.res = new Response(JSON.stringify(challenge), { status: 402, headers });
+        return;
+      }
+      failure = { reason: prepared.reason, detail: prepared.detail };
+    } else if (paymentHeader) {
       const outcome = await verifyPayment(paymentHeader, price, path, paymentAddress(), method);
       if (outcome.ok) {
         c.set('x402_protocol_version', protocolVersion);
         c.set('x402_tx_hash', outcome.txHash);
-        // The settlement receipt, as both specs define it: base64 JSON of the
-        // SettleResponse, in PAYMENT-RESPONSE for v2 and X-PAYMENT-RESPONSE for
-        // v1. Without it a buyer has paid and cannot say which transaction
-        // paid for what it received.
-        const settlement = {
-          success: true,
-          transaction: outcome.txHash,
-          network: `eip155:${BASE_CHAIN_ID}`,
-          ...(outcome.payer ? { payer: outcome.payer } : {}),
-        };
-        c.header(protocolVersion === 'v1' ? 'X-PAYMENT-RESPONSE' : 'PAYMENT-RESPONSE',
-          Buffer.from(JSON.stringify(settlement)).toString('base64'));
+        c.header(...settlementHeader(outcome));
         logGate(false);
         return next();
       }
       failure = { reason: outcome.reason, detail: outcome.detail };
     }
 
-    // The x402 object, built once and sent twice: base64 in the header, and
-    // bare at the top level of the body.
-    //
-    // The header carried the literal string "true". Every automated x402 index
-    // reads it, fails to base64-decode it, and skips every check that follows —
-    // CDP's validator reports 21 of 25 checks skipped for that one reason, and
-    // the bazaar extension we built is never looked at. The catalogue was empty
-    // because of a five-character header, not because of anything in the body.
-    const payload = {
-      x402Version: 2,
-      resource: buildResourceInfo(method, path),
-      // Same function the settle call uses. Written out separately, the
-      // challenge and the settlement terms drift, and the facilitator then
-      // rejects a payment for an obligation we never advertised.
-      accepts: [buildPaymentRequirements(path, price, `eip155:${BASE_CHAIN_ID}`, paymentAddress())],
-      // Discovery. The catalogue entry is written at settlement, not here,
-      // but a facilitator only catalogues what the challenge advertised —
-      // omit this and the endpoint stays unfindable however often it is
-      // paid for.
-      ...(() => {
-        const extensions = buildExtensions(method, path);
-        return extensions ? { extensions } : {};
-      })(),
-    };
-
-    // What the gate decided, next to the price it produced, and on
-    // `attestation_missing` the invitation to register. Body only: the
-    // PAYMENT-REQUIRED header is the x402 object and nothing else.
-    const block = gate ? gateBlock(gate, GATE_OPERATOR_DID) : null;
-    if (block?.invite) gateStats.invited += 1;
-    logGate(Boolean(block?.invite));
-
-    c.header('PAYMENT-REQUIRED', Buffer.from(JSON.stringify(payload)).toString('base64'));
-    return c.json(
-      {
-        error: 'Payment Required',
-        ...(failure ? { paymentError: failure.reason, paymentErrorDetail: failure.detail } : {}),
-        ...(block ? { moltrustGate: block } : {}),
-        // Bare at the top level, as the spec's own example and every indexed
-        // peer do it.
-        ...payload,
-        // The old nested copy, kept for one release. Our own payment script
-        // reads body.x402, and so may anyone who integrated against it.
-        // Deprecated: read the top level instead.
-        x402: payload,
-      },
-      402,
-    );
+    const { headers: challengeHeaders, body: challenge } = paymentRequired(failure);
+    for (const [k, v] of Object.entries(challengeHeaders)) c.header(k, v);
+    return c.json(challenge, 402);
   };
 }

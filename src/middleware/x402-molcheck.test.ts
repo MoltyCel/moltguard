@@ -3,9 +3,14 @@
 // catalogue sends (empty body) still gets its 402 with the MolCheck metadata.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Hono } from 'hono';
+import { privateKeyToAccount } from 'viem/accounts';
 
 const WALLET = '0x00000000000000000000000000000000000Ab123';
-const PAYER = '0xd8f5bB747f7459BF3e1cc1aD041E2cA57B946C38';
+// Since X402-DOOR this route settles after the handler answered, and the
+// authorization's signature is checked locally first, so it has to be real.
+// Test-only key, holds nothing on any chain.
+const payer = privateKeyToAccount(('0x' + '42'.repeat(32)) as `0x${string}`);
+const PAYER = payer.address;
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const SETTLED_TX = '0x' + 'ce'.repeat(32);
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -35,14 +40,37 @@ vi.mock('viem', async (importOriginal) => {
 const { createX402Middleware } = await import('./x402.js');
 const app = new Hono();
 app.use('*', createX402Middleware());
-app.post('/api/molcheck/check', async (c) => c.json({ served: await c.req.text() }));
+app.post('/api/molcheck/check', async (c) => c.json({
+  verdict: 'DENY',
+  record: { core: { enforce_version: '3.0' }, core_digest: 'sha256:' + 'ab'.repeat(32) },
+  served: await c.req.text(),
+}));
 
 function pad(addr: string): string {
   return '0x' + '0'.repeat(24) + addr.slice(2).toLowerCase();
 }
 
-function header(): string {
+async function header(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
+  const authorization = {
+    from: PAYER, to: WALLET, value: '10000', validAfter: String(now - 60),
+    validBefore: String(now + 600), nonce: ('0x' + 'c3'.repeat(32)) as `0x${string}`,
+  };
+  const signature = await payer.signTypedData({
+    domain: { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: USDC },
+    types: {
+      TransferWithAuthorization: [
+        { name: 'from', type: 'address' }, { name: 'to', type: 'address' },
+        { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' },
+        { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'TransferWithAuthorization',
+    message: {
+      from: PAYER, to: WALLET.toLowerCase() as `0x${string}`, value: 10000n, validAfter: BigInt(authorization.validAfter),
+      validBefore: BigInt(authorization.validBefore), nonce: authorization.nonce,
+    },
+  });
   return Buffer.from(JSON.stringify({
     x402Version: 2,
     resource: { url: 'https://api.moltrust.ch/guard/api/molcheck/check', mimeType: 'application/json' },
@@ -50,13 +78,7 @@ function header(): string {
       scheme: 'exact', network: 'eip155:8453', asset: USDC, amount: '10000', payTo: WALLET,
       maxTimeoutSeconds: 300, extra: { name: 'USD Coin', version: '2' },
     },
-    payload: {
-      signature: '0x' + '11'.repeat(65),
-      authorization: {
-        from: PAYER, to: WALLET, value: '10000', validAfter: String(now - 60),
-        validBefore: String(now + 600), nonce: '0x' + 'c3'.repeat(32),
-      },
-    },
+    payload: { signature, authorization },
   })).toString('base64');
 }
 
@@ -90,7 +112,7 @@ describe('POST /api/molcheck/check behind x402', () => {
 
   it('paid request with a body the handler would refuse: 400, nothing settled', async () => {
     const res = await app.request('/api/molcheck/check', {
-      method: 'POST', body: 'not json', headers: { 'PAYMENT-SIGNATURE': header() },
+      method: 'POST', body: 'not json', headers: { 'PAYMENT-SIGNATURE': await header() },
     });
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe('invalid_json');
@@ -100,10 +122,12 @@ describe('POST /api/molcheck/check behind x402', () => {
   it('paid request with a valid body: settled once, handler sees the same bytes', async () => {
     const body = '{"mandate":{},"transaction":{}}';
     const res = await app.request('/api/molcheck/check', {
-      method: 'POST', body, headers: { 'PAYMENT-SIGNATURE': header(), 'Content-Type': 'application/json' },
+      method: 'POST', body, headers: { 'PAYMENT-SIGNATURE': await header(), 'Content-Type': 'application/json' },
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ served: body });
+    const answer = await res.json();
+    expect(answer.served).toBe(body);
+    expect(answer.receipt.result_digest).toBe('sha256:' + 'ab'.repeat(32));
     expect(settleMock).toHaveBeenCalledTimes(1);
     const payload = settleMock.mock.calls[0][0] as any;
     expect(payload.resource.serviceName).toBe('MolCheck');
