@@ -16,6 +16,19 @@
 
 import { matchPriceKey } from '../middleware/x402-prices.js';
 
+// Example values a catalogue shows and a buyer copies (X402-FIX, 2026-12-01).
+// Until then every example read "0x…", and over 150 callers sent that text as
+// it stood. Each value below returns a real answer:
+// - EXAMPLE_WALLET: the MolTrust test wallet, documented as such in
+//   moltrust-api (app/own_addresses.py). Not a productive or legacy address.
+// - EXAMPLE_MARKET_ID: Polymarket Gamma id of "Venezuela election scheduled by
+//   December 31, 2026?", active, end date 2027-01-01.
+// - EXAMPLE_CONDITION_ID: the condition id of the same market, listed in
+//   radar_store.json.
+export const EXAMPLE_WALLET = '0xd8f5bB747f7459BF3e1cc1aD041E2cA57B946C38';
+export const EXAMPLE_MARKET_ID = '1301552';
+export const EXAMPLE_CONDITION_ID = '0xc781e58a292d54eea740c30117a52fc6382d0aa282f286997032e7f4b6862ccd';
+
 /** Prefix the router is mounted behind. `resource.url` and `routeTemplate` both carry it. */
 export const GUARD_PREFIX = '/guard';
 
@@ -120,10 +133,10 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'GET',
     description: 'Wallet risk score 0-100 with component breakdown for an EVM address.',
     routeTemplate: `${GUARD_PREFIX}/api/agent/score/:address`,
-    pathParamExample: { address: '0x…' },
+    pathParamExample: { address: EXAMPLE_WALLET },
     output: {
       type: 'json',
-      example: { wallet: '0x…', score: 72, breakdown: {}, _meta: {} },
+      example: { wallet: EXAMPLE_WALLET, score: 72, breakdown: {}, _meta: {} },
     },
   },
   'GET /api/agent/detail': {
@@ -131,11 +144,11 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     description:
       'Full agent report: risk score, on-chain wallet history, USDC balance and ERC-8004 registry data.',
     routeTemplate: `${GUARD_PREFIX}/api/agent/detail/:address`,
-    pathParamExample: { address: '0x…' },
+    pathParamExample: { address: EXAMPLE_WALLET },
     output: {
       type: 'json',
       example: {
-        wallet: '0x…', score: 72, breakdown: {}, walletData: {},
+        wallet: EXAMPLE_WALLET, score: 72, breakdown: {}, walletData: {},
         usdcBalance: '0', erc8004: {}, moltrust: {}, _meta: {},
       },
     },
@@ -144,11 +157,11 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'GET',
     description: 'Sybil-cluster scan for an EVM address: funding ancestry and co-movement signals.',
     routeTemplate: `${GUARD_PREFIX}/api/sybil/scan/:address`,
-    pathParamExample: { address: '0x…' },
+    pathParamExample: { address: EXAMPLE_WALLET },
     output: {
       type: 'json',
       example: {
-        wallet: '0x…', sybilCluster: false, walletAge: 412,
+        wallet: EXAMPLE_WALLET, sybilCluster: false, walletAge: 412,
         counterparties: 37, fundingSource: null, _meta: {},
       },
     },
@@ -157,7 +170,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'GET',
     description: 'Integrity check for one Polymarket market: wallet concentration and anomaly flags.',
     routeTemplate: `${GUARD_PREFIX}/api/market/check/:marketId`,
-    pathParamExample: { marketId: '0x…' },
+    pathParamExample: { marketId: EXAMPLE_MARKET_ID },
     output: {
       type: 'json',
       // This example advertised `integrityScore: 84`, `spreadPct: 1.2` and
@@ -168,7 +181,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       // ever performed one. The shape below is what checkMarketIntegrity()
       // actually returns.
       example: {
-        marketId: '0x…', marketQuestion: 'string', slug: 'string',
+        marketId: EXAMPLE_MARKET_ID, marketQuestion: 'string', slug: 'string',
         anomalyScore: 23, riskTier: 'low',
         signals: {
           volumeSpike: false, volumeChange24h: 0,
@@ -183,11 +196,11 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     description:
       'Prediction-market integrity for one market: verified-wallet share, average track record and a herding indicator.',
     routeTemplate: `${GUARD_PREFIX}/prediction/integrity/:market_id`,
-    pathParamExample: { market_id: '0x…' },
+    pathParamExample: { market_id: EXAMPLE_CONDITION_ID },
     output: {
       type: 'json',
       example: {
-        market_id: '0x…', wallets: 20, verified: 7,
+        market_id: EXAMPLE_CONDITION_ID, wallets: 20, verified: 7,
         avg_prediction_score: 61, herding: false,
       },
     },
@@ -197,11 +210,11 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     description:
       'MoltRadar operator view of one market: identified wallets, distinct operators and concentration.',
     routeTemplate: `${GUARD_PREFIX}/radar/market/:id`,
-    pathParamExample: { id: '0x…' },
+    pathParamExample: { id: EXAMPLE_CONDITION_ID },
     output: {
       type: 'json',
       example: {
-        conditionId: '0x…',
+        conditionId: EXAMPLE_CONDITION_ID,
         question: 'string',
         identifiedWallets: 0,
         distinctOperators: 0,
@@ -214,7 +227,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'POST',
     description: 'Issue a signed MoltGuard trust credential (JWS, EdDSA) for an EVM address.',
     bodyType: 'json',
-    body: { address: '0x…' },
+    body: { address: EXAMPLE_WALLET },
     output: {
       type: 'json',
       example: {
