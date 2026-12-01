@@ -116,6 +116,36 @@ export function addressParamProblem(key: string | null, path: string): AddressPa
   return 'invalid';
 }
 
+/**
+ * Priced routes whose last path segment is a market or condition id (X402-FIX,
+ * 2026-12-01). Same reason as ADDRESS_PARAM_ROUTES: the handlers answer an
+ * unusable id after the middleware has asked for money. On 17.11. and 25.11. a
+ * buyer paid 0.01 USDC for GET /api/market/check/0 and got a 400 back.
+ *
+ * - /api/market/check takes the numeric Polymarket Gamma market id; the
+ *   service calls gamma-api.polymarket.com/markets/<id>, which answers 422 for
+ *   a condition id and 404 for an unknown number.
+ * - /prediction/integrity and /radar/market take a Polymarket condition id
+ *   (0x + 64 hex), the key of radar_store.json and of prediction market events.
+ */
+export const ID_PARAM_ROUTES: Readonly<Record<string, { pattern: RegExp; expects: string }>> = {
+  'GET /api/market/check': { pattern: /^[1-9][0-9]{0,11}$/, expects: 'a numeric Polymarket market id, as in /guard/api/market/check/1339767' },
+  'GET /prediction/integrity': { pattern: /^0x[0-9a-fA-F]{64}$/, expects: 'a Polymarket condition id (0x followed by 64 hex characters)' },
+  'GET /radar/market': { pattern: /^0x[0-9a-fA-F]{64}$/, expects: 'a Polymarket condition id (0x followed by 64 hex characters)' },
+};
+
+const ID_TEMPLATE_PLACEHOLDER = /^(\{[A-Za-z_]+\}|:[A-Za-z_]+|<[A-Za-z_]+>)$/;
+
+/** Same contract as addressParamProblem, for the id routes. */
+export function idParamProblem(key: string | null, path: string): AddressParamCheck {
+  if (key === null || ID_PARAM_ROUTES[key] === undefined) return 'not_applicable';
+  const prefix = key.split(' ')[1];
+  const rest = path === prefix ? '' : path.slice(prefix.length + 1);
+  if (ID_PARAM_ROUTES[key].pattern.test(rest)) return 'ok';
+  if (ID_TEMPLATE_PLACEHOLDER.test(rest)) return 'template';
+  return 'invalid';
+}
+
 export function matchPriceKey(method: string, path: string): string | null {
   const exact = `${method} ${path}`;
   if (X402_PRICES[exact] !== undefined) return exact;

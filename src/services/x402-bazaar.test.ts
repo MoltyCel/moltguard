@@ -11,8 +11,10 @@ import {
   SERVICE_DESCRIPTION,
   GUARD_PREFIX,
   maskAddresses,
+  EXAMPLE_WALLET,
+  EXAMPLE_CONDITION_ID,
 } from './x402-bazaar.js';
-import { X402_PRICES, X402_FREE_PATHS, matchPriceKey } from '../middleware/x402-prices.js';
+import { X402_PRICES, X402_FREE_PATHS, matchPriceKey, addressParamProblem, idParamProblem } from '../middleware/x402-prices.js';
 import { buildResourceInfo, buildPaymentRequirements } from './x402-authorization.js';
 
 describe('the catalogue covers exactly what we charge for', () => {
@@ -70,7 +72,7 @@ describe('pathParams come from the table, never from the request', () => {
     const paid = '0x380238347e58435f40B4da1F1A045A271D5838F5';
     const ext = buildBazaarExtension('GET', `/api/agent/score/${paid}`);
     expect(ext?.routeTemplate).toBe('/guard/api/agent/score/:address');
-    expect((ext?.info.input as any).pathParams).toEqual({ address: '0x…' });
+    expect((ext?.info.input as any).pathParams).toEqual({ address: EXAMPLE_WALLET });
     // This assertion is the whole point. Until 2026-10-05 the field carried
     // the caller's address, and the first caller was us, so our own test
     // wallet stood in the public catalogue entry for twelve days.
@@ -202,6 +204,10 @@ describe('service metadata stays inside what a facilitator will keep', () => {
 describe('no 20-byte address in an outward field, except where one belongs', () => {
   const ADDRESS = /0x[0-9a-fA-F]{40}/;
   const ALLOWED = new Set(['asset', 'payTo']);
+  // The published example values (X402-FIX): our documented test wallet and a
+  // public Polymarket condition id. Allowed by value, so a caller's address in
+  // the same field is still caught.
+  const EXAMPLES = new Set([EXAMPLE_WALLET, EXAMPLE_CONDITION_ID]);
 
   /** Every field of the 402 body, as `path -> value`, flattened. */
   function fields(value: unknown, at = ''): Array<[string, string]> {
@@ -227,8 +233,9 @@ describe('no 20-byte address in an outward field, except where one belongs', () 
   }
 
   // One case per priced endpoint, called the way a real caller calls it: with
-  // a concrete address in the path.
-  const PAID = '0xd8f5bB747f7459BF3e1cc1aD041E2cA57B946C38';
+  // a concrete address in the path. Not the example wallet, so a caller's
+  // address that leaks into an example field is not excused as the example.
+  const PAID = '0x1a2B3c4D5e6F7a8B9c0D1e2F3a4B5c6D7e8F9a0B';
   for (const key of Object.keys(X402_PRICES)) {
     const [method, route] = key.split(' ');
     const entry = BAZAAR_ENDPOINTS[key];
@@ -238,7 +245,8 @@ describe('no 20-byte address in an outward field, except where one belongs', () 
     it(`${key} publishes no address outside asset and payTo`, () => {
       const offenders = fields(outwardBody(method, path))
         .filter(([, v]) => ADDRESS.test(v))
-        .filter(([at]) => !ALLOWED.has(at.split('.').pop() ?? ''));
+        .filter(([at]) => !ALLOWED.has(at.split('.').pop() ?? ''))
+        .filter(([, v]) => !EXAMPLES.has(v));
       expect(offenders, `fields carrying an address: ${JSON.stringify(offenders)}`).toEqual([]);
     });
   }
@@ -248,7 +256,33 @@ describe('no 20-byte address in an outward field, except where one belongs', () 
     body.resource.description = `MolTrust API — /api/agent/score/${PAID}`;
     const offenders = fields(body)
       .filter(([, v]) => ADDRESS.test(v))
-      .filter(([at]) => !ALLOWED.has(at.split('.').pop() ?? ''));
+      .filter(([at]) => !ALLOWED.has(at.split('.').pop() ?? ''))
+      .filter(([, v]) => !EXAMPLES.has(v));
     expect(offenders.map(([at]) => at)).toEqual(['resource.description']);
+  });
+});
+
+// X402-FIX (2026-12-01): the example a catalogue shows is the one a buyer
+// copies. Every path example must pass the same checks the middleware runs
+// before it quotes, and none may be the "0x…" placeholder.
+describe('path examples are real values the middleware accepts', () => {
+  const withPath = Object.entries(BAZAAR_ENDPOINTS).filter(([, e]) => (e as any).pathParamExample);
+  it('there are six of them', () => {
+    expect(withPath.length).toBe(6);
+  });
+  it.each(withPath)('%s', (key, entry) => {
+    const ex = (entry as any).pathParamExample as Record<string, string>;
+    const value = Object.values(ex)[0];
+    expect(value).not.toContain('…');
+    const prefix = key.split(' ')[1];
+    const path = `${prefix}/${value}`;
+    const check = addressParamProblem(key, path) !== 'not_applicable'
+      ? addressParamProblem(key, path) : idParamProblem(key, path);
+    expect(check).toBe('ok');
+  });
+  it('the wallet example is the documented test wallet, not a productive or legacy address', () => {
+    expect(EXAMPLE_WALLET).toBe('0xd8f5bB747f7459BF3e1cc1aD041E2cA57B946C38');
+    expect(EXAMPLE_WALLET.toLowerCase()).not.toBe('0xd63f988201a0bd184deab7d4e97b1717b25a5800');
+    expect(EXAMPLE_WALLET.toLowerCase()).not.toBe('0x380238347e58435f40b4da1f1a045a271d5838f5');
   });
 });

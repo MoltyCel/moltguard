@@ -2,7 +2,9 @@ import type { Context, Next, MiddlewareHandler } from 'hono';
 import { query } from '../services/db.js';
 import {
   X402_PRICES, X402_FREE_PATHS, matchPriceKey, normalizePath, isUnderPricedPrefix, addressParamProblem,
+  idParamProblem, ID_PARAM_ROUTES,
 } from './x402-prices.js';
+import { radarMarketExists, polymarketMarketExists } from './x402-id-exists.js';
 import { verifyPayment } from '../services/x402-verify.js';
 import { buildPaymentRequirements, buildResourceInfo } from '../services/x402-authorization.js';
 import { buildExtensions } from '../services/x402-bazaar.js';
@@ -221,6 +223,43 @@ export function createX402Middleware(): MiddlewareHandler {
         received: segment.slice(0, 100),
         documentation: 'https://api.moltrust.ch/.well-known/x402.json',
       }, 400);
+    }
+
+    // The same for the routes that take a market or condition id (X402-FIX). A
+    // buyer paid 0.01 USDC twice for /api/market/check/0 and got a 400 each
+    // time. An id of the wrong form is refused here; a well-formed id whose
+    // market does not exist is refused too, before anything is quoted or
+    // settled. If Polymarket cannot be asked, a paid request is not settled.
+    const idKey = matchPriceKey(method, path);
+    const idCheck = idParamProblem(idKey, path);
+    if (idCheck === 'invalid' || (idCheck === 'template' && paymentPresented)) {
+      const segment = path.slice(path.lastIndexOf('/') + 1);
+      return c.json({
+        error: 'invalid_market_id',
+        message: `The path must end in ${ID_PARAM_ROUTES[idKey as string].expects}. `
+          + 'No payment was requested or taken.',
+        received: segment.slice(0, 100),
+        documentation: 'https://api.moltrust.ch/.well-known/x402.json',
+      }, 400);
+    }
+    if (idCheck === 'ok') {
+      const id = path.slice(path.lastIndexOf('/') + 1);
+      let known: boolean | null = true;
+      if (idKey === 'GET /radar/market') known = await radarMarketExists(id);
+      if (idKey === 'GET /api/market/check') known = await polymarketMarketExists(id);
+      if (known === false) {
+        return c.json({
+          error: 'unknown_market',
+          message: 'No market with this id is known. No payment was requested or taken.',
+          received: id.slice(0, 100),
+        }, 404);
+      }
+      if (known === null && paymentPresented) {
+        return c.json({
+          error: 'market_lookup_unavailable',
+          message: 'The market could not be looked up right now. The payment was not settled; try again later.',
+        }, 503);
+      }
     }
 
     // MolCheck reads a body its handler may refuse. A paid request is settled
