@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — 2026-12-06 (ops ADOPT-2-FREETIER)
+
+- Free calls on the priced read routes: 10 per proven identity and calendar
+  month (UTC), at most 20 per /24 (IPv6 /48) and UTC day across identities.
+  Identity is a wallet signature (`x-moltrust-wallet`,
+  `x-moltrust-wallet-timestamp`, `x-moltrust-wallet-signature`, EIP-191 over
+  `moltrust-free/v1\nMETHOD\nPATH\nADDRESS\nTIMESTAMP`), the MolTrust gate
+  headers with a verified proof, or the `X-API-Key` of a registered, unrevoked
+  agent. Anonymous requests have no allowance and are answered as before.
+  Credential issuance is never free.
+- Counted in `x402_free_calls` (created on demand). A counter that cannot be
+  read means a normal 402, never a free call.
+- Every 402 body carries `freeTier`: `remaining_free`, `reset_at`,
+  `attestation_url`, `status`. The `PAYMENT-REQUIRED` header is unchanged.
+- A free answer carries `X-MolTrust-Free-Tier` and
+  `X-MolTrust-Charged: no; reason=free_tier`; a non-2xx answer or an empty hit
+  gives the free call back.
+- `/moltrust/gate-stats` reports `free_calls` by outcome; `/api/info` describes
+  the free tier.
+
 ## 1.6.0 — 2026-10-16
 
 - A 402 now carries a `moltrustGate` block with the gate's `reason` and

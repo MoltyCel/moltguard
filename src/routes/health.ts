@@ -6,6 +6,7 @@ import { CONFIG } from '../config.js';
 import { paymentAddress } from '../paymentAddress.js';
 import { gateLogStats } from '../services/gateLog.js';
 import { gateStats } from '../middleware/x402.js';
+import { freeTierStats, FREE_CALLS_PER_MONTH, NET_DAILY_CAP, HOW_TEXT } from '../services/free-tier.js';
 import type { ApiInfo } from '../types/index.js';
 
 const app = new Hono();
@@ -45,6 +46,9 @@ app.get('/moltrust/gate-stats', (c) =>
     discounted_by_path: gateStats.discountedVia,
     denied_by_reason: gateStats.denied,
     invited_402s: gateStats.invited,
+    // Free calls by outcome (ops ADOPT-2-FREETIER); the durable count is the
+    // x402_free_calls table.
+    free_calls: freeTierStats,
     since_process_start: true,
     // The per-decision log is the durable half. A zero here next to a non-zero
     // priced_requests means the log is broken, which is worth seeing.
@@ -119,6 +123,13 @@ app.get('/api/info', (c) => {
       chain: CONFIG.isTestnet ? 'Base Sepolia' : 'Base',
       protocol: 'x402',
       pricing_url: 'https://moltrust.ch/pricing',
+    },
+    // ops ADOPT-2-FREETIER; the 402 body carries the caller's own figures.
+    free_tier: {
+      monthly_free_calls: FREE_CALLS_PER_MONTH,
+      network_daily_cap: NET_DAILY_CAP,
+      covers: 'the paid read routes above; not credential issuance',
+      how: HOW_TEXT,
     },
     signing: {
       algorithm: 'EdDSA (Ed25519)',
