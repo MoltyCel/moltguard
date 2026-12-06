@@ -23,6 +23,12 @@ export interface ApiInfo {
     paid: string[];
   };
   pricing: Record<string, string>;
+  free_tier?: {
+    monthly_free_calls: number;
+    network_daily_cap: number;
+    covers: string;
+    how: string;
+  };
   signing?: {
     algorithm: string;
     verificationMethod: string;

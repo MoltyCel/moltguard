@@ -17,6 +17,12 @@ import { recordGateDecision } from '../services/gateLog.js';
 import { paymentAddress } from '../paymentAddress.js';
 import { planCovers, FAIR_USE_PER_AGENT_MONTH } from '../services/plan-coverage.js';
 import { molcheckBodyProblem } from '../services/molcheck.js';
+import {
+  walletIdentity, gateIdentity, apiKeyIdentity, consumeFreeCall, releaseFreeCall, freeTierBlock,
+  networkOf, monthReset, type FreeOutcome, type Identity,
+} from '../services/free-tier.js';
+import { getClientIp } from './clientIp.js';
+import { HEADER_PROOF } from './moltrust-gate.js';
 
 /** Routes that mint a signed credential — never waived by a hackathon key. */
 const CREDENTIAL_ISSUANCE = [
@@ -349,6 +355,71 @@ export function createX402Middleware(): MiddlewareHandler {
       }
     }
 
+    // Free calls (ops ADOPT-2-FREETIER): FREE_CALLS_PER_MONTH per proven
+    // identity, capped per network and day; see services/free-tier.ts. A
+    // payment header wins, as with a plan: whoever pays is not counted. An
+    // anonymous request reaches no lookup and no write here and is priced
+    // exactly as before. Any counter failure is `unavailable` and priced.
+    let free: FreeOutcome;
+    if (paymentPresented) {
+      free = { status: 'not_checked', remaining: null, resetAt: monthReset() };
+    } else if (isCredentialIssuance(path)) {
+      free = { status: 'not_covered', remaining: 0, resetAt: monthReset() };
+    } else {
+      free = await decideFree();
+    }
+    if (free.status === 'granted') {
+      c.header('X-MolTrust-Free-Tier', `granted; remaining=${free.remaining}; reset=${free.resetAt}`);
+      c.header('X-MolTrust-Charged', 'no; reason=free_tier');
+      logGate(false);
+      try {
+        await next();
+      } catch (err) {
+        if (free.rowId) await releaseFreeCall(free.rowId);
+        throw err;
+      }
+      // A refusal or an empty hit is not charged on the paid path, so it does
+      // not use up a free call either.
+      const status = c.res.status;
+      if (free.rowId && (status < 200 || status > 299 || c.get(EMPTY_HIT_VAR))) {
+        await releaseFreeCall(free.rowId);
+      }
+      return;
+    }
+
+    async function decideFree(): Promise<FreeOutcome> {
+      const wallet = await walletIdentity(method, path, (n) => c.req.header(n));
+      let identity: Identity | null = wallet.present ? wallet.identity : null;
+      identity = identity ?? gateIdentity(gate, c.req.header(HEADER_PROOF));
+      if (!identity && apiKey) {
+        try {
+          identity = await apiKeyIdentity(apiKey);
+        } catch (err) {
+          return {
+            status: 'unavailable', remaining: null, resetAt: monthReset(),
+            detail: `free-call identity lookup unavailable (${(err as Error).name}); the call is priced as usual`,
+          };
+        }
+      }
+      if (!identity) {
+        if (wallet.present && !wallet.identity) {
+          return { status: 'invalid_proof', remaining: null, resetAt: monthReset(), detail: wallet.detail };
+        }
+        return { status: 'anonymous', remaining: 0, resetAt: monthReset() };
+      }
+      const network = networkOf(getClientIp(c));
+      if (!network) {
+        return {
+          status: 'unavailable', remaining: null, resetAt: monthReset(), identity,
+          detail: 'the caller network could not be determined; the call is priced as usual',
+        };
+      }
+      return consumeFreeCall({
+        identity, net: network, path, priceKey: matchPriceKey(method, path) ?? `${method} ${path}`,
+        listAmount: Math.round(listPrice! * 1_000_000),
+      });
+    }
+
     // Check payment header — v2 first, then v1 backward compat
     const v2Header = c.req.header('PAYMENT-SIGNATURE') ?? c.req.header('payment-signature') ?? '';
     const v1Header = c.req.header('X-PAYMENT') ?? c.req.header('x-payment') ?? '';
@@ -397,6 +468,9 @@ export function createX402Middleware(): MiddlewareHandler {
           error: 'Payment Required',
           ...(failure ? { paymentError: failure.reason, paymentErrorDetail: failure.detail } : {}),
           ...(block ? { moltrustGate: block } : {}),
+          // Free calls left for this caller, when they reset, and the free
+          // attestation that earns the discount. Body only, like moltrustGate.
+          freeTier: freeTierBlock(free),
           // Bare at the top level, as the spec's own example and every indexed
           // peer do it.
           ...payload,
