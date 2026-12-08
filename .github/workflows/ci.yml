@@ -45,14 +45,24 @@ jobs:
         run: npm test
 
   redteam-inventory:
-    name: redteam inventory and claims register (docs/claims/ matches the code)
+    name: redteam gate (route or claim changed needs an attack test)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
 
       - name: Route inventory is current (ops REDTEAM-1, K1)
         run: python3 scripts/redteam/inventory.py --check
 
       - name: Every claim candidate has a register entry (ops REDTEAM-1, K2)
         run: python3 scripts/redteam/claims.py --check
+
+      - name: Gate self-test
+        run: python3 -m unittest scripts/redteam/test_gate.py
+
+      - name: Changed route or claim brings an attack test (ops REDTEAM-1, K5)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/redteam/gate.py --base "${BASE_SHA:-origin/main}" --skip-generated
