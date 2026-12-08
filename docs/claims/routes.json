@@ -1,0 +1,595 @@
+{
+  "repo": "MoltyCel/moltguard",
+  "generator": "scripts/redteam/inventory.py",
+  "count": 40,
+  "routes": [
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/action/check",
+      "handler": "app.post",
+      "location": "src/routes/action.ts:8",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/agent/detail/:address",
+      "handler": "app.get",
+      "location": "src/routes/agent.ts:52",
+      "public": true,
+      "auth": [
+        "x402 0.01 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/agent/sample",
+      "handler": "app.get",
+      "location": "src/routes/agent.ts:14",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/agent/score-free/:address",
+      "handler": "app.get",
+      "location": "src/routes/agent.ts:106",
+      "public": true,
+      "auth": [],
+      "rate_limited": true,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/agent/score/:address",
+      "handler": "app.get",
+      "location": "src/routes/agent.ts:32",
+      "public": true,
+      "auth": [
+        "x402 0.01 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/credential/issue",
+      "handler": "app.post",
+      "location": "src/routes/credential.ts:10",
+      "public": true,
+      "auth": [
+        "x402 0.02 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "signature",
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/credential/verify",
+      "handler": "app.post",
+      "location": "src/routes/credential.ts:24",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/graph/score/:fromDid/:toDid",
+      "handler": "app.get",
+      "location": "src/routes/graph.ts:16",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/market/check-free/:marketId",
+      "handler": "app.get",
+      "location": "src/routes/market.ts:45",
+      "public": true,
+      "auth": [],
+      "rate_limited": true,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/market/check/:marketId",
+      "handler": "app.get",
+      "location": "src/routes/market.ts:28",
+      "public": true,
+      "auth": [
+        "x402 0.01 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/molcheck/check",
+      "handler": "app.post",
+      "location": "src/routes/molcheck.ts:7",
+      "public": true,
+      "auth": [
+        "x402 0.01 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/sybil/scan/:address",
+      "handler": "app.get",
+      "location": "src/routes/sybil.ts:9",
+      "public": true,
+      "auth": [
+        "x402 0.02 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/wallet/attest",
+      "handler": "app.post",
+      "location": "src/routes/wallet.ts:36",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/wallet/attest/:did",
+      "handler": "app.get",
+      "location": "src/routes/wallet.ts:88",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/audit/checks",
+      "handler": "app.get",
+      "location": "src/routes/skill.ts:326",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/governance/validate-capabilities",
+      "handler": "app.post",
+      "location": "src/routes/governance.ts:227",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [
+        "signature"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/internal/harness/grade",
+      "handler": "app.post",
+      "location": "src/routes/harness.ts:84",
+      "public": false,
+      "auth": [
+        "authMiddleware"
+      ],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/internal/harness/publish-proof",
+      "handler": "app.post",
+      "location": "src/routes/harness.ts:124",
+      "public": false,
+      "auth": [
+        "authMiddleware"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "signature"
+      ],
+      "verdict": false
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/moltrust/gate-stats",
+      "handler": "app.get",
+      "location": "src/routes/health.ts:41",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/prediction/integrity/:market_id",
+      "handler": "prediction.get",
+      "location": "src/routes/prediction.ts:118",
+      "public": true,
+      "auth": [
+        "x402 0.02 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/radar/clusters",
+      "handler": "routes.get",
+      "location": "src/routes/radar.ts:95",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [
+        "signature"
+      ],
+      "verdict": false
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/radar/market/:id",
+      "handler": "routes.get",
+      "location": "src/routes/radar.ts:127",
+      "public": true,
+      "auth": [
+        "x402 0.01 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "payment"
+      ],
+      "verdict": false
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/salesguard/product/register",
+      "handler": "app.post",
+      "location": "src/routes/salesguard.ts:44",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [
+        "signature"
+      ],
+      "verdict": false
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/salesguard/reseller/authorize",
+      "handler": "app.post",
+      "location": "src/routes/salesguard.ts:74",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [
+        "signature"
+      ],
+      "verdict": false
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/salesguard/reseller/verify/:reseller_did",
+      "handler": "app.get",
+      "location": "src/routes/salesguard.ts:123",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/salesguard/verify/:product_id",
+      "handler": "app.get",
+      "location": "src/routes/salesguard.ts:107",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/shopping/verify",
+      "handler": "app.post",
+      "location": "src/routes/shopping.ts:38",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/skill/audit",
+      "handler": "app.get",
+      "location": "src/routes/skill.ts:81",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/skill/verify/:skillHash",
+      "handler": "app.get",
+      "location": "src/routes/skill.ts:277",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/skill/verify/did/:did",
+      "handler": "app.get",
+      "location": "src/routes/skill.ts:299",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/skill/vet-free/:skillHash",
+      "handler": "app.get",
+      "location": "src/routes/skill.ts:240",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/transparency/verify/:hash",
+      "handler": "app.get",
+      "location": "src/routes/transparency.ts:80",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/travel/verify",
+      "handler": "app.post",
+      "location": "src/routes/travel.ts:54",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "GET"
+      ],
+      "path": "/vc/aae/evaluate",
+      "handler": "app.get",
+      "location": "src/routes/aae.ts:9",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/vc/aae/evaluate",
+      "handler": "app.post",
+      "location": "src/routes/aae.ts:64",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/vc/buyer-agent/issue",
+      "handler": "app.post",
+      "location": "src/routes/shopping.ts:79",
+      "public": true,
+      "auth": [
+        "x402 5.0 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "signature",
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/vc/prediction/issue",
+      "handler": "vcPredictionRoute.post",
+      "location": "src/routes/prediction.ts:191",
+      "public": true,
+      "auth": [
+        "x402 5.0 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "signature",
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/vc/skill/issue",
+      "handler": "app.post",
+      "location": "src/routes/skill.ts:154",
+      "public": true,
+      "auth": [
+        "x402 5.0 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "signature",
+        "onchain",
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/vc/travel-agent/issue",
+      "handler": "app.post",
+      "location": "src/routes/travel.ts:91",
+      "public": true,
+      "auth": [
+        "x402 5.0 USDC"
+      ],
+      "rate_limited": false,
+      "sinks": [
+        "signature",
+        "payment"
+      ],
+      "verdict": true
+    },
+    {
+      "methods": [
+        "POST"
+      ],
+      "path": "/vc/verify-binding",
+      "handler": "app.post",
+      "location": "src/routes/challenge.ts:27",
+      "public": true,
+      "auth": [],
+      "rate_limited": false,
+      "sinks": [],
+      "verdict": true
+    }
+  ]
+}
