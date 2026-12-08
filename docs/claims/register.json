@@ -1,0 +1,2941 @@
+{
+  "entries": [
+    {
+      "key": "8377705c02f6b956",
+      "route": "GET /api/agent/detail/:address",
+      "source": "comment",
+      "location": "src/routes/agent.ts:51",
+      "wording": "Paid (x402 enforced globally): detailed report",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "4c80b1c5d7fab541",
+      "route": "GET /api/agent/detail/:address",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "543e62cd06a67286",
+      "route": "GET /api/agent/detail/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "No rate limit. { \"score\" : 38 , \"breakdown\" : { \"walletAge\" : 15 , \"txCount\" : 10 , ... } } GET /api/agent/detail/:address $0.05 Full score plus raw wallet data:",
+      "kind": "not_a_claim",
+      "reason": "Price and response sample on the developer page; 'No rate limit' is no security condition."
+    },
+    {
+      "key": "12bdee34c0dd07fd",
+      "route": "GET /api/agent/sample",
+      "source": "comment",
+      "location": "src/routes/agent.ts:13",
+      "wording": "Free: sample response with mock data",
+      "kind": "not_a_claim",
+      "reason": "Route label for a static sample answer; no condition to enforce."
+    },
+    {
+      "key": "7184b5524e47cc76",
+      "route": "GET /api/agent/sample",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "3518aaabf123f12a",
+      "route": "GET /api/agent/sample",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Always free — verification should never be gated.",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. ('verification should never be gated' is about /api/credential/verify)"
+    },
+    {
+      "key": "e2f8ad61e7a920af",
+      "route": "GET /api/agent/sample",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Body (JSON) credential object The full VC object including proof.jws GET /api/info, /api/agent/sample, /api/market/sample, /health FREE Service information, sample responses for testing, and health check.",
+      "kind": "not_a_claim",
+      "reason": "List of free info endpoints with descriptions; no condition beyond G002."
+    },
+    {
+      "key": "965223b63832c854",
+      "route": "GET /api/agent/sample",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "No authentication required. // Pricing x402 micropayments on Base Start with the free endpoints.",
+      "kind": "claim",
+      "claim": "G002"
+    },
+    {
+      "key": "fbf09ce6202098b1",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "comment",
+      "location": "src/routes/agent.ts:105",
+      "wording": "Free with rate limit: score (1 per 10 min)",
+      "kind": "claim",
+      "claim": "G003"
+    },
+    {
+      "key": "7edad2b4ec8f502d",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "723f12524ed443fb",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "\"0xd8dA…\", \"_meta\": { … } } Sybil Detection x402 $0.10 / call ⧉ Copy curl https://api.moltrust.ch/guard/api/sybil/scan/0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 Live Anomaly Feed Free Public ⧉ Copy curl https://api.moltrust.ch/guard/events/feed All Endpoints &amp;",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. (live-feed and Sybil curl examples)"
+    },
+    {
+      "key": "1d4660515d0e3891",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Component Max Points Data Source What it measures Wallet Age 15 Blockscout Time since first transaction on Base Transaction Count 15 Blockscout Total transactions — more = more active Unique Counterparties 15 Blockscout Diversity of interaction partners USDC Balance 10 Base RPC Stablecoin holdings (economic stake) ERC-8004 Registration 15 Base RPC On-chain agent identity (balanceOf > 0) ERC-8004 Reputation 10 MolTrust Reputation score from MolTrust DID system Credential Bonus +20 MolTrust Verified MolTrust DID with active credentials Sybil Penalty −30 Blockscout Deduction for Sybil indicators (cluster detection) // Example breakdown for Vitalik's wallet { \"score\" : 38 , \"breakdown\" : { \"walletAge\" : 15 , // 938 days → max \"txCount\" : 10 , // 36,151 txs → 10/15 \"counterparties\" : 15 , // 224 unique → max \"usdcBalance\" : 0 , // $14.52 → low tier \"erc8004Registration\" : 0 , // not registered \"erc8004Reputation\" : 0 , // no MolTrust DID \"sybilPenalty\" : -2 , // minor cluster flag \"credentialBonus\" : 0 // no credentials } } // API Reference Endpoints Base URL: https://api.moltrust.ch/guard GET /api/agent/score-free/:address FREE (1/10min) Quick trust score for any Base wallet.",
+      "kind": "not_a_claim",
+      "reason": "Scoring component table: describes the score, no refusal or access condition."
+    },
+    {
+      "key": "078fe0e17cabacaa",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Free Agent Trust Score Free 1 req / 10 min ⧉ Copy curl https://api.moltrust.ch/guard/api/agent/score-free/0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 # → { \"score\": 38, \"wallet\":",
+      "kind": "claim",
+      "claim": "G003"
+    },
+    {
+      "key": "0c17b9d8cd74df9c",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Parameters :address string Base wallet address (0x...) curl https://api.moltrust.ch/guard/api/agent/score-free/0xd8dA...96045 { \"wallet\" :",
+      "kind": "not_a_claim",
+      "reason": "Parameter documentation and a curl example."
+    },
+    {
+      "key": "37bc770deac11594",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Rate-limited to 1 request per 10 minutes per IP.",
+      "kind": "claim",
+      "claim": "G003"
+    },
+    {
+      "key": "54bb6234fd0a66c5",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Returns score only (no breakdown).",
+      "kind": "claim",
+      "claim": "G004"
+    },
+    {
+      "key": "8a4f644a408cf090",
+      "route": "GET /api/agent/score-free/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Use /guard/api/agent/score-free/:address for counterparty checks (free tier, 1/10min).",
+      "kind": "claim",
+      "claim": "G003"
+    },
+    {
+      "key": "2336cfcb9b715535",
+      "route": "GET /api/agent/score/:address",
+      "source": "comment",
+      "location": "src/routes/agent.ts:31",
+      "wording": "Paid (x402 enforced globally): quick score",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "8f2845594b2063a5",
+      "route": "GET /api/agent/score/:address",
+      "source": "comment",
+      "location": "src/routes/agent.ts:39",
+      "wording": "An address with no on-chain history is answered, but not charged: the payment middleware settles after this handler and skips settlement when the flag is set.",
+      "kind": "claim",
+      "claim": "G005"
+    },
+    {
+      "key": "10c1b8170b4e7e8f",
+      "route": "GET /api/agent/score/:address",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "659a36878035b175",
+      "route": "GET /api/agent/score/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "No rate limit. { \"score\" : 38 , \"breakdown\" : { \"walletAge\" : 15 , \"txCount\" : 10 , ... } } GET /api/agent/detail/:address $0.05 Full score plus raw wallet data:",
+      "kind": "not_a_claim",
+      "reason": "Price and response sample on the developer page; 'No rate limit' is no security condition."
+    },
+    {
+      "key": "06678bb6ef87f2c1",
+      "route": "GET /api/agent/score/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Parameters :address string Base wallet address (0x...) curl https://api.moltrust.ch/guard/api/agent/score-free/0xd8dA...96045 { \"wallet\" :",
+      "kind": "not_a_claim",
+      "reason": "Parameter documentation and a curl example."
+    },
+    {
+      "key": "c8ec5299e6fe9d76",
+      "route": "GET /api/graph/score/:fromDid/:toDid",
+      "source": "comment",
+      "location": "src/routes/graph.ts:21",
+      "wording": "The form is checked here; the method is not, because did:web, did:key and did:base reach this route on purpose.",
+      "kind": "claim",
+      "claim": "G006"
+    },
+    {
+      "key": "ef3202a38f6f0b13",
+      "route": "GET /api/graph/score/:fromDid/:toDid",
+      "source": "comment",
+      "location": "src/routes/graph.ts:54",
+      "wording": "Hop 2: 2-hop indirect (50% discount)",
+      "kind": "not_a_claim",
+      "reason": "Weighting note for 2-hop edges in the score; no access or refusal condition."
+    },
+    {
+      "key": "7c45a8627be9c02b",
+      "route": "GET /api/graph/score/:fromDid/:toDid",
+      "source": "comment",
+      "location": "src/routes/graph.ts:99",
+      "wording": "Hop 2 (50% discount)",
+      "kind": "not_a_claim",
+      "reason": "Weighting note for 2-hop edges in the score; no access or refusal condition."
+    },
+    {
+      "key": "f9fcb8ab2e61f439",
+      "route": "GET /api/market/check-free/:marketId",
+      "source": "comment",
+      "location": "src/routes/market.ts:44",
+      "wording": "Free with rate limit: market check (1 per 10 min)",
+      "kind": "claim",
+      "claim": "G003"
+    },
+    {
+      "key": "0936258445a84ead",
+      "route": "GET /api/market/check-free/:marketId",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "8a175538f799981d",
+      "route": "GET /api/market/check-free/:marketId",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "No significant Sybil indicators.\" } GET /api/market/check-free/:id FREE (1/10min) Quick integrity check for a Polymarket market by condition ID.",
+      "kind": "claim",
+      "claim": "G003"
+    },
+    {
+      "key": "c47ab4c5ad70f027",
+      "route": "GET /api/market/check-free/:marketId",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Rate-limited.",
+      "kind": "claim",
+      "claim": "G003"
+    },
+    {
+      "key": "359ce36cb392ba31",
+      "route": "GET /api/market/check/:marketId",
+      "source": "comment",
+      "location": "src/routes/market.ts:27",
+      "wording": "Paid (x402 enforced globally): check specific market",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "0f62cd3b49806e06",
+      "route": "GET /api/market/check/:marketId",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "ad093f4ec66564fc",
+      "route": "GET /api/market/check/:marketId",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "GET /api/market/check/:id $0.05 Full integrity check for a single Polymarket market.",
+      "kind": "not_a_claim",
+      "reason": "Price merely stated; the charge itself is covered by the x402 claims."
+    },
+    {
+      "key": "f44de7b9f86c5e34",
+      "route": "GET /api/market/check/:marketId",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Rate-limited.",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. ('Rate-limited.' belongs to /api/market/check-free, the entry before it on the page)"
+    },
+    {
+      "key": "c348f34d2f3b59ff",
+      "route": "GET /api/market/check/:marketId",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Returns anomaly score, volume spike detection, price-volume divergence, and risk assessment. { \"marketId\" :",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate."
+    },
+    {
+      "key": "2ab627b7c72d4b7a",
+      "route": "GET /api/sybil/scan/:address",
+      "source": "comment",
+      "location": "src/routes/sybil.ts:8",
+      "wording": "Paid (x402 enforced globally)",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "aa695674139d89a3",
+      "route": "GET /api/sybil/scan/:address",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "3edc3718b5036db0",
+      "route": "GET /api/sybil/scan/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "\"0.0709...\" , ... } } GET /api/sybil/scan/:address $0.10 Deep Sybil analysis.",
+      "kind": "not_a_claim",
+      "reason": "Price merely stated; the charge itself is covered by the x402 claims."
+    },
+    {
+      "key": "005a4dc7c9f1613a",
+      "route": "GET /api/sybil/scan/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "\"0xd8dA…\", \"_meta\": { … } } Sybil Detection x402 $0.10 / call ⧉ Copy curl https://api.moltrust.ch/guard/api/sybil/scan/0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 Live Anomaly Feed Free Public ⧉ Copy curl https://api.moltrust.ch/guard/events/feed All Endpoints &amp;",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. (live-feed and Sybil curl examples)"
+    },
+    {
+      "key": "b0c4458ca4fce179",
+      "route": "GET /api/sybil/scan/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Free Agent Trust Score Free 1 req / 10 min ⧉ Copy curl https://api.moltrust.ch/guard/api/agent/score-free/0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 # → { \"score\": 38, \"wallet\":",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. (free score example next to the Sybil section)"
+    },
+    {
+      "key": "86143922cd45109e",
+      "route": "GET /api/sybil/scan/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Pricing Free Public ⧉ Copy curl https://api.moltrust.ch/guard/api/info Open API Docs → MCP Server Setup How the Trust Score works // Capabilities Five trust primitives in one API 📊 Agent Trust Score 0–100 score from verifiable on-chain data: wallet age, tx count, counterparties, USDC balance, ERC-8004 registration, MolTrust reputation cross-reference. 🛡️ Sybil Detection Traces funding sources via Blockscout.",
+      "kind": "not_a_claim",
+      "reason": "Marketing overview of the five primitives; no checkable rule."
+    },
+    {
+      "key": "3ccf829522545ecf",
+      "route": "GET /api/sybil/scan/:address",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Traces funding sources, detects wallet clusters, counts sibling wallets from the same funder, checks for bot patterns and dormant reactivation. { \"wallet\" :",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate."
+    },
+    {
+      "key": "beb3cfd9ae2dc622",
+      "route": "GET /audit/checks",
+      "source": "comment",
+      "location": "src/routes/skill.ts:325",
+      "wording": "GET /audit/checks — full check registry with all metadata",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate."
+    },
+    {
+      "key": "f52129301162af07",
+      "route": "GET /moltrust/gate-stats",
+      "source": "comment",
+      "location": "src/routes/health.ts:29",
+      "wording": "How the MolTrust discount is doing, since this process started.",
+      "kind": "not_a_claim",
+      "reason": "Operations commentary on the discount counters; no condition a caller could violate."
+    },
+    {
+      "key": "6bbb1a78059d25ad",
+      "route": "GET /moltrust/gate-stats",
+      "source": "comment",
+      "location": "src/routes/health.ts:29",
+      "wording": "The share is the question the discount was built to answer: is proving an identity worth anything to the agents actually paying us.",
+      "kind": "not_a_claim",
+      "reason": "Operations commentary on the discount counters; no condition a caller could violate."
+    },
+    {
+      "key": "b3ed28e4f85882a9",
+      "route": "GET /moltrust/gate-stats",
+      "source": "comment",
+      "location": "src/routes/health.ts:49",
+      "wording": "Free calls by outcome (ops ADOPT-2-FREETIER); the durable count is the x402_free_calls table.",
+      "kind": "not_a_claim",
+      "reason": "Operations commentary on the discount counters; no condition a caller could violate."
+    },
+    {
+      "key": "e0e98fdc8910642d",
+      "route": "GET /moltrust/gate-stats",
+      "source": "comment",
+      "location": "src/routes/health.ts:53",
+      "wording": "A zero here next to a non-zero priced_requests means the log is broken, which is worth seeing.",
+      "kind": "not_a_claim",
+      "reason": "Operations commentary on the discount counters; no condition a caller could violate."
+    },
+    {
+      "key": "84d013d5e544888c",
+      "route": "GET /radar/clusters",
+      "source": "comment",
+      "location": "src/routes/radar.ts:94",
+      "wording": "GET /radar/clusters (FREE) — markets dominated by a single operator cluster",
+      "kind": "claim",
+      "claim": "G002"
+    },
+    {
+      "key": "3b690675abc9aac7",
+      "route": "GET /radar/clusters",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "4a34f88cb6639950",
+      "route": "GET /radar/clusters",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Endpoint Price Rate Limit Description /api/agent/score-free Free 1 / 10 min Quick score, no breakdown /api/market/check-free Free 1 / 10 min Quick market check /api/credential/verify Free None Verify any credential /radar/clusters Free None Single-operator market feed (signed) /radar/operators Free None Operator ranking /api/agent/score $0.05 None Full score + breakdown /api/agent/detail $0.05 None Score + raw wallet data /api/sybil/scan $0.10 None Deep Sybil analysis /api/market/check $0.05 None Single market integrity /api/market/feed $0.10 None Top anomalies feed /api/credential/issue $0.10 None Issue signed VC /radar/market/:id $0.05 None Full operator decomposition 🟢 Live on Base mainnet Paid endpoints return a standard x402 402 Payment Required challenge — pay per call in USDC on Base (eip155:8453).",
+      "kind": "not_a_claim",
+      "reason": "Price/rate table on the developer page; for this route it states the price only."
+    },
+    {
+      "key": "e39660d7b606e9a0",
+      "route": "GET /radar/clusters",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Free endpoints (score-free, market feed, MoltRadar) need no payment. // MCP Integration 7 MoltGuard tools for AI assistants Connect your AI assistant (Claude, Cursor, any MCP client) to MoltGuard's 7 tools over Streamable HTTP. https://api.moltrust.ch/mcp &#10697;",
+      "kind": "claim",
+      "claim": "G002"
+    },
+    {
+      "key": "1e7b630d296936cc",
+      "route": "GET /radar/clusters",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "GET /radar/clusters FREE Prediction markets where the ERC-8004-identified wallets resolve to a single operator.",
+      "kind": "claim",
+      "claim": "G002"
+    },
+    {
+      "key": "a139f93d80353b49",
+      "route": "GET /radar/clusters",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Options: data-theme (light/dark), data-limit .",
+      "kind": "not_a_claim",
+      "reason": "Widget option documentation."
+    },
+    {
+      "key": "7eaf09e419af28f5",
+      "route": "GET /radar/clusters",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Ranked, signed (EdDSA JWS, key did:web:moltrust.ch#moltguard-key-1).",
+      "kind": "claim",
+      "claim": "G012"
+    },
+    {
+      "key": "9922a6823cd62b2a",
+      "route": "GET /radar/clusters",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "The price is returned in the 402 response.",
+      "kind": "not_a_claim",
+      "reason": "Sentence about the paid routes; this route is free."
+    },
+    {
+      "key": "7d3fe64a578b4b9b",
+      "route": "GET /radar/market/:id",
+      "source": "comment",
+      "location": "src/routes/radar.ts:126",
+      "wording": "GET /radar/market/:id (PAID $0.05 via X402_PRICES '/radar/market') — full operator decomposition",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "25abe33d393a813e",
+      "route": "GET /radar/market/:id",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "a519d7d0fc489e83",
+      "route": "GET /radar/market/:id",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Endpoint Price Rate Limit Description /api/agent/score-free Free 1 / 10 min Quick score, no breakdown /api/market/check-free Free 1 / 10 min Quick market check /api/credential/verify Free None Verify any credential /radar/clusters Free None Single-operator market feed (signed) /radar/operators Free None Operator ranking /api/agent/score $0.05 None Full score + breakdown /api/agent/detail $0.05 None Score + raw wallet data /api/sybil/scan $0.10 None Deep Sybil analysis /api/market/check $0.05 None Single market integrity /api/market/feed $0.10 None Top anomalies feed /api/credential/issue $0.10 None Issue signed VC /radar/market/:id $0.05 None Full operator decomposition 🟢 Live on Base mainnet Paid endpoints return a standard x402 402 Payment Required challenge — pay per call in USDC on Base (eip155:8453).",
+      "kind": "not_a_claim",
+      "reason": "Price/rate table on the developer page; for this route it states the price only."
+    },
+    {
+      "key": "441b0503c83e9ebe",
+      "route": "GET /radar/market/:id",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Free endpoints (score-free, market feed, MoltRadar) need no payment. // MCP Integration 7 MoltGuard tools for AI assistants Connect your AI assistant (Claude, Cursor, any MCP client) to MoltGuard's 7 tools over Streamable HTTP. https://api.moltrust.ch/mcp &#10697;",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. (names score-free, market feed and MoltRadar's free endpoints)"
+    },
+    {
+      "key": "5f6ffa3d5d02259b",
+      "route": "GET /radar/market/:id",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "GET /radar/operators FREE Operator ranking by markets and wallet count.",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. (/radar/operators is not in the route inventory)"
+    },
+    {
+      "key": "d25c0a1253bc0410",
+      "route": "GET /radar/market/:id",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "POST /api/credential/issue $0.10 Issue a trust score as a W3C Verifiable Credential.",
+      "kind": "not_a_claim",
+      "reason": "Price merely stated; the charge itself is covered by the x402 claims."
+    },
+    {
+      "key": "60f28d5be2ab4d37",
+      "route": "GET /radar/market/:id",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "The price is returned in the 402 response.",
+      "kind": "claim",
+      "claim": "G011"
+    },
+    {
+      "key": "d5969542230af3ad",
+      "route": "GET /skill/audit",
+      "source": "comment",
+      "location": "src/routes/skill.ts:109",
+      "wording": "This is the genuine MolTrust differentiator — a cross-vertical reputation signal that linters can't provide.",
+      "kind": "not_a_claim",
+      "reason": "Marketing sentence; no checkable rule."
+    },
+    {
+      "key": "e904add972c4b750",
+      "route": "GET /skill/audit",
+      "source": "comment",
+      "location": "src/routes/skill.ts:116",
+      "wording": "Keep the verdict against the hash so /skill/vet-free can answer for these exact bytes later without a second GitHub fetch.",
+      "kind": "claim",
+      "claim": "G034"
+    },
+    {
+      "key": "2fdddb5baf2d8ec9",
+      "route": "GET /skill/audit",
+      "source": "comment",
+      "location": "src/routes/skill.ts:144",
+      "wording": "Only what we did not anticipate is a 500.",
+      "kind": "claim",
+      "claim": "G030"
+    },
+    {
+      "key": "05349b330115f827",
+      "route": "GET /skill/audit",
+      "source": "comment",
+      "location": "src/routes/skill.ts:78",
+      "wording": "Free (rate-limited): audit a skill from GitHub Optional ?profile=claude_skill to apply Claude-skills-specific rules (a2a_discovery_scan downgrades to informational).",
+      "kind": "claim",
+      "claim": "G031"
+    },
+    {
+      "key": "1a1e2524e910ec46",
+      "route": "GET /skill/audit",
+      "source": "comment",
+      "location": "src/routes/skill.ts:88",
+      "wording": "Validate it's a GitHub URL",
+      "kind": "claim",
+      "claim": "G032"
+    },
+    {
+      "key": "d1fbdb3ea18d3aa9",
+      "route": "GET /skill/audit",
+      "source": "comment",
+      "location": "src/routes/skill.ts:93",
+      "wording": "Validate profile",
+      "kind": "claim",
+      "claim": "G031"
+    },
+    {
+      "key": "266d2b9d5aa49b5a",
+      "route": "GET /skill/audit",
+      "source": "comment",
+      "location": "src/routes/skill.ts:96",
+      "wording": "Rate limit: 5 per hour per IP",
+      "kind": "claim",
+      "claim": "G033"
+    },
+    {
+      "key": "71d1b40855c32d82",
+      "route": "GET /skill/verify/:skillHash",
+      "source": "comment",
+      "location": "src/routes/skill.ts:288",
+      "wording": "Check expiry",
+      "kind": "claim",
+      "claim": "G035"
+    },
+    {
+      "key": "9a0f136e6a03a670",
+      "route": "GET /skill/verify/did/:did",
+      "source": "comment",
+      "location": "src/routes/skill.ts:298",
+      "wording": "Free: list all VCs for an author DID",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate."
+    },
+    {
+      "key": "08a9dc6d3f331e32",
+      "route": "GET /skill/vet-free/:skillHash",
+      "source": "comment",
+      "location": "src/routes/skill.ts:232",
+      "wording": "Free: verify a skill by its canonical hash Free: what the checks said about exactly these bytes.",
+      "kind": "claim",
+      "claim": "G034"
+    },
+    {
+      "key": "b4f81a2e4aec857f",
+      "route": "GET /skill/vet-free/:skillHash",
+      "source": "comment",
+      "location": "src/routes/skill.ts:232",
+      "wording": "The signed credential you show a third party is /vc/skill/issue and stays paid.",
+      "kind": "claim",
+      "claim": "G034"
+    },
+    {
+      "key": "387b5f7a2480945f",
+      "route": "GET /skill/vet-free/:skillHash",
+      "source": "comment",
+      "location": "src/routes/skill.ts:271",
+      "wording": "That one is /skill/verify/:skillHash.",
+      "kind": "claim",
+      "claim": "G034"
+    },
+    {
+      "key": "ca8f4de3c4e83672",
+      "route": "GET /skill/vet-free/:skillHash",
+      "source": "comment",
+      "location": "src/routes/skill.ts:271",
+      "wording": "Whether a signed credential exists for these bytes — not the credential itself.",
+      "kind": "claim",
+      "claim": "G034"
+    },
+    {
+      "key": "6b8880094f354842",
+      "route": "GET /transparency/verify/:hash",
+      "source": "comment",
+      "location": "src/routes/transparency.ts:79",
+      "wording": "Verify a proof hash",
+      "kind": "claim",
+      "claim": "G037"
+    },
+    {
+      "key": "53b54098e249b92d",
+      "route": "POST /api/action/check",
+      "source": "comment",
+      "location": "src/routes/action.ts:7",
+      "wording": "POST /api/action/check — Sequential Action Safety check",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate."
+    },
+    {
+      "key": "dea31140255eae86",
+      "route": "POST /api/credential/issue",
+      "source": "comment",
+      "location": "src/routes/credential.ts:9",
+      "wording": "Paid (x402 enforced globally): issue credential",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "188aafda9c773714",
+      "route": "POST /api/credential/issue",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "1cc70f90bb5a1e03",
+      "route": "POST /api/credential/issue",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Ed25519 signed with JWS compact serialization.",
+      "kind": "claim",
+      "claim": "G009"
+    },
+    {
+      "key": "cb57613afb6ca791",
+      "route": "POST /api/credential/issue",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Endpoint Price Rate Limit Description /api/agent/score-free Free 1 / 10 min Quick score, no breakdown /api/market/check-free Free 1 / 10 min Quick market check /api/credential/verify Free None Verify any credential /radar/clusters Free None Single-operator market feed (signed) /radar/operators Free None Operator ranking /api/agent/score $0.05 None Full score + breakdown /api/agent/detail $0.05 None Score + raw wallet data /api/sybil/scan $0.10 None Deep Sybil analysis /api/market/check $0.05 None Single market integrity /api/market/feed $0.10 None Top anomalies feed /api/credential/issue $0.10 None Issue signed VC /radar/market/:id $0.05 None Full operator decomposition 🟢 Live on Base mainnet Paid endpoints return a standard x402 402 Payment Required challenge — pay per call in USDC on Base (eip155:8453).",
+      "kind": "not_a_claim",
+      "reason": "Price/rate table on the developer page; for this route it states the price only."
+    },
+    {
+      "key": "25d3cdb70abf08c8",
+      "route": "POST /api/credential/issue",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Free endpoints (score-free, market feed, MoltRadar) need no payment. // MCP Integration 7 MoltGuard tools for AI assistants Connect your AI assistant (Claude, Cursor, any MCP client) to MoltGuard's 7 tools over Streamable HTTP. https://api.moltrust.ch/mcp &#10697;",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. (names score-free, market feed and MoltRadar's free endpoints)"
+    },
+    {
+      "key": "3e10ea15adee7c09",
+      "route": "POST /api/credential/issue",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "POST /api/credential/issue $0.10 Issue a trust score as a W3C Verifiable Credential.",
+      "kind": "not_a_claim",
+      "reason": "Price merely stated; the charge itself is covered by the x402 claims."
+    },
+    {
+      "key": "cb9e27b0d07ba743",
+      "route": "POST /api/credential/issue",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "The price is returned in the 402 response.",
+      "kind": "claim",
+      "claim": "G011"
+    },
+    {
+      "key": "6a712a4f96e61a54",
+      "route": "POST /api/credential/verify",
+      "source": "comment",
+      "location": "src/routes/credential.ts:23",
+      "wording": "Free: verify a credential JWS",
+      "kind": "claim",
+      "claim": "G007"
+    },
+    {
+      "key": "5390de57f630b58b",
+      "route": "POST /api/credential/verify",
+      "source": "page",
+      "location": "public/index.html",
+      "wording": "MoltGuard — Trust & Integrity for the Agent Economy MoltGuard v1.1.0 Trust & Integrity Service for the x402 Agent Economy Endpoints Method Path Price GET /health free GET /api/info free GET /api/agent/sample free GET /api/market/sample free GET /api/agent/score-free/:addr free (1/10min) GET /api/market/check-free/:id free (1/10min) POST /api/credential/verify free GET /radar/clusters free GET /radar/operators free GET /api/agent/score/:addr $0.005 GET /api/agent/detail/:addr $0.01 GET /api/sybil/scan/:addr $0.01 GET /api/market/check/:id $0.005 GET /api/market/feed $0.02 POST /api/credential/issue $0.05 GET /radar/market/:id $0.05 Paid endpoints use x402 — USDC on Base.",
+      "kind": "not_a_claim",
+      "reason": "Endpoint and price list on the landing page; prices stated, no checkable rule."
+    },
+    {
+      "key": "f6ea70bf93beeb46",
+      "route": "POST /api/credential/verify",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Always free — verification should never be gated.",
+      "kind": "claim",
+      "claim": "G002"
+    },
+    {
+      "key": "89a145ea77a26237",
+      "route": "POST /api/credential/verify",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Body (JSON) address string Base wallet address to issue credential for POST /api/credential/verify FREE Verify a MoltGuard credential's Ed25519 signature, expiry, and issuer.",
+      "kind": "claim",
+      "claim": "G008"
+    },
+    {
+      "key": "1c5479d92218495d",
+      "route": "POST /api/credential/verify",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Endpoint Price Rate Limit Description /api/agent/score-free Free 1 / 10 min Quick score, no breakdown /api/market/check-free Free 1 / 10 min Quick market check /api/credential/verify Free None Verify any credential /radar/clusters Free None Single-operator market feed (signed) /radar/operators Free None Operator ranking /api/agent/score $0.05 None Full score + breakdown /api/agent/detail $0.05 None Score + raw wallet data /api/sybil/scan $0.10 None Deep Sybil analysis /api/market/check $0.05 None Single market integrity /api/market/feed $0.10 None Top anomalies feed /api/credential/issue $0.10 None Issue signed VC /radar/market/:id $0.05 None Full operator decomposition 🟢 Live on Base mainnet Paid endpoints return a standard x402 402 Payment Required challenge — pay per call in USDC on Base (eip155:8453).",
+      "kind": "not_a_claim",
+      "reason": "Price/rate table on the developer page; for this route it states the price only."
+    },
+    {
+      "key": "6333ad6bd7cc53a1",
+      "route": "POST /api/credential/verify",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "Free endpoints (score-free, market feed, MoltRadar) need no payment. // MCP Integration 7 MoltGuard tools for AI assistants Connect your AI assistant (Claude, Cursor, any MCP client) to MoltGuard's 7 tools over Streamable HTTP. https://api.moltrust.ch/mcp &#10697;",
+      "kind": "not_a_claim",
+      "reason": "Adjacent page text about another route; it makes no promise about this one. (names score-free, market feed and MoltRadar's free endpoints)"
+    },
+    {
+      "key": "22d8b87c52e28d90",
+      "route": "POST /api/credential/verify",
+      "source": "page-web",
+      "location": "moltrust-web/moltguard.html",
+      "wording": "The price is returned in the 402 response.",
+      "kind": "not_a_claim",
+      "reason": "Sentence about the paid routes; this route is free."
+    },
+    {
+      "key": "188133691d2405f6",
+      "route": "POST /api/molcheck/check",
+      "source": "comment",
+      "location": "src/routes/molcheck.ts:6",
+      "wording": "Paid (x402 enforced globally):",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "5af6935a132e6366",
+      "route": "POST /api/wallet/attest",
+      "source": "comment",
+      "location": "src/routes/wallet.ts:35",
+      "wording": "POST /api/wallet/attest — Multi-chain wallet attestation",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate."
+    },
+    {
+      "key": "982edf07c76630ae",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:226",
+      "wording": "POST /governance/validate-capabilities",
+      "kind": "not_a_claim",
+      "reason": "Route label for a disabled route; G013 covers what it answers."
+    },
+    {
+      "key": "3710cb563a684cef",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:228",
+      "wording": "Live probe that day, with no credential of any kind: agent_did did:base:0x3802… (score 85) returned decision \"permit\" for both requested scopes, payments/transfer AND admin/keys, with spend_limit 10000 and a jws signed by our key.",
+      "kind": "claim",
+      "claim": "G013"
+    },
+    {
+      "key": "e928c5ba8155241a",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:228",
+      "wording": "`agent_did` is a body field, so the caller never shows the DID is its own. 28 attestations were issued this way between 2026-09-20 and 2026-10-05.",
+      "kind": "claim",
+      "claim": "G013"
+    },
+    {
+      "key": "a3124282da91547c",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:260",
+      "wording": "Nullable until the withheld branch below has run.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "33d9b7ec9c0241f5",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:270",
+      "wording": "Check for restricted scope patterns — deny immediately if any present",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "2f36ea5a294b9091",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:301",
+      "wording": "Temporal evaluation — deny if evaluation_timestamp is stale",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "a60720c7387849fe",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:336",
+      "wording": "A withheld attestation is still signed and still says who asked about whom — it just does not pretend to an answer.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "c23562dde8b3673e",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:371",
+      "wording": "Past the withheld branch the union is narrowed to 'ok'.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "e3032462281c4c60",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:377",
+      "wording": "Determine spend limit",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "67e1a73a47572ae7",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:381",
+      "wording": "Budget ceiling enforcement — if requested amount exceeds spend limit, downgrade to conditional",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "264d34c11b74be4c",
+      "route": "POST /governance/validate-capabilities",
+      "source": "comment",
+      "location": "src/routes/governance.ts:417",
+      "wording": "Sign with Ed25519",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "610c18013b6a911d",
+      "route": "POST /internal/harness/publish-proof",
+      "source": "comment",
+      "location": "src/routes/harness.ts:165",
+      "wording": "Hash the proof for anchoring",
+      "kind": "not_a_claim",
+      "reason": "Implementation step in the harness; the published proof is covered by G038."
+    },
+    {
+      "key": "61de06b42b2e4525",
+      "route": "POST /internal/harness/publish-proof",
+      "source": "comment",
+      "location": "src/routes/harness.ts:170",
+      "wording": "Sign with Ed25519 JWS",
+      "kind": "not_a_claim",
+      "reason": "Implementation step in the harness; the published proof is covered by G038."
+    },
+    {
+      "key": "947b63fdbbeb0f75",
+      "route": "POST /internal/harness/publish-proof",
+      "source": "comment",
+      "location": "src/routes/harness.ts:180",
+      "wording": "It left through /transparency/latest, /history and /verify/:hash — all unauthenticated — beside `network:",
+      "kind": "claim",
+      "claim": "G038"
+    },
+    {
+      "key": "eb9d211df8620cb9",
+      "route": "POST /internal/harness/publish-proof",
+      "source": "comment",
+      "location": "src/routes/harness.ts:180",
+      "wording": "`0x` + the first 64 chars of the proof hash, with the comment \"Simulate on-chain anchor\".",
+      "kind": "claim",
+      "claim": "G038"
+    },
+    {
+      "key": "439cdb85556faf94",
+      "route": "POST /shopping/verify",
+      "source": "comment",
+      "location": "src/routes/shopping.ts:37",
+      "wording": "Free (early access): verify a shopping transaction",
+      "kind": "claim",
+      "claim": "G013"
+    },
+    {
+      "key": "5da8ad6744ea8b13",
+      "route": "POST /shopping/verify",
+      "source": "comment",
+      "location": "src/routes/shopping.ts:39",
+      "wording": "Live probe that day: a hand-written vc with no proof.jws, no validUntil and no spendLimit, amount 999999, returned 200 with a receipt — the signature check never ran (`if (vc.proof?.jws)`), `new Date(undefined) < now` is false so nothing expired, and `999999 > undefined` is false so no limit applied.",
+      "kind": "claim",
+      "claim": "G013"
+    },
+    {
+      "key": "09007070abd03336",
+      "route": "POST /shopping/verify",
+      "source": "comment",
+      "location": "src/routes/shopping.ts:49",
+      "wording": "Validate required fields",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "730f40abc540df34",
+      "route": "POST /travel/verify",
+      "source": "comment",
+      "location": "src/routes/travel.ts:53",
+      "wording": "Free (early access): verify a travel booking",
+      "kind": "claim",
+      "claim": "G013"
+    },
+    {
+      "key": "99efc8218f631be3",
+      "route": "POST /travel/verify",
+      "source": "comment",
+      "location": "src/routes/travel.ts:55",
+      "wording": "Disabled 2026-10-05, same three gaps as /shopping/verify: the signature is only checked when a jws happens to be present, a missing validUntil never expires, and a missing spendLimit is no limit.",
+      "kind": "claim",
+      "claim": "G013"
+    },
+    {
+      "key": "d02befab0b7b0879",
+      "route": "POST /vc/buyer-agent/issue",
+      "source": "comment",
+      "location": "src/routes/shopping.ts:111",
+      "wording": "Without proof that the caller holds the key registered for agentDID, anyone could have a credential minted for a foreign agent with arbitrary limits.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "7b9e4a2932f2b6ce",
+      "route": "POST /vc/buyer-agent/issue",
+      "source": "comment",
+      "location": "src/routes/shopping.ts:111",
+      "wording": "agentDID, humanDID and spendLimit come straight from the body, and the response is signed with MoltGuard's real key.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "44940b417169bf7e",
+      "route": "POST /vc/buyer-agent/issue",
+      "source": "comment",
+      "location": "src/routes/shopping.ts:78",
+      "wording": "Free (early access): issue a BuyerAgentCredential",
+      "kind": "not_a_claim",
+      "reason": "Route label; the price comes from the x402 table, not from this line."
+    },
+    {
+      "key": "18d3f8d95573d37e",
+      "route": "POST /vc/skill/issue",
+      "source": "comment",
+      "location": "src/routes/skill.ts:153",
+      "wording": "Paid (x402): issue a VerifiedSkillCredential",
+      "kind": "claim",
+      "claim": "G001"
+    },
+    {
+      "key": "4aad25248ce3261f",
+      "route": "POST /vc/skill/issue",
+      "source": "comment",
+      "location": "src/routes/skill.ts:195",
+      "wording": "Check if VC already exists for this hash",
+      "kind": "claim",
+      "claim": "G025"
+    },
+    {
+      "key": "3d4353942fc1cb81",
+      "route": "POST /vc/skill/issue",
+      "source": "comment",
+      "location": "src/routes/skill.ts:219",
+      "wording": "Awaited so the caller learns what happened: an anchored credential gets the mined transaction, any other outcome its reason.",
+      "kind": "claim",
+      "claim": "G023"
+    },
+    {
+      "key": "25927afe1f975640",
+      "route": "POST /vc/travel-agent/issue",
+      "source": "comment",
+      "location": "src/routes/travel.ts:132",
+      "wording": "Payment is not identity: the x402 price gates cost, not ownership.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "caebe37c9862cd14",
+      "route": "POST /vc/travel-agent/issue",
+      "source": "comment",
+      "location": "src/routes/travel.ts:132",
+      "wording": "Without proof that the caller holds the key registered for agentDID, anyone could have a credential minted for a foreign agent with arbitrary limits.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "b1bf0549999fb2ee",
+      "route": "POST /vc/travel-agent/issue",
+      "source": "comment",
+      "location": "src/routes/travel.ts:132",
+      "wording": "agentDID, principalDID and spendLimit come straight from the body, and the response is signed with MoltGuard's real key.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "8aa7ff1e6d7c619b",
+      "route": "POST /vc/travel-agent/issue",
+      "source": "comment",
+      "location": "src/routes/travel.ts:90",
+      "wording": "Free (early access): issue a TravelAgentCredential",
+      "kind": "not_a_claim",
+      "reason": "Route label; the price comes from the x402 table, not from this line."
+    },
+    {
+      "key": "881b10e42855e897",
+      "route": "POST /vc/verify-binding",
+      "source": "comment",
+      "location": "src/routes/challenge.ts:26",
+      "wording": "POST /vc/verify-binding — Verify a signed challenge",
+      "kind": "claim",
+      "claim": "G015"
+    },
+    {
+      "key": "e831656622c22900",
+      "route": "POST /vc/verify-binding",
+      "source": "comment",
+      "location": "src/routes/challenge.ts:31",
+      "wording": "Validate required fields",
+      "kind": "claim",
+      "claim": "G015"
+    },
+    {
+      "key": "368ad7ea121b2083",
+      "route": "helper src/lib/aae.ts:buildDefaultAAE",
+      "routes": [
+        "POST /vc/prediction/issue"
+      ],
+      "source": "helper",
+      "location": "src/lib/aae.ts:34",
+      "wording": "Consequence worth naming: a credential whose action is multi-segment and whose caller states no list will now be denied by evaluate() where it was permitted before.",
+      "kind": "claim",
+      "claim": "G019"
+    },
+    {
+      "key": "06227f41ec7a3e2f",
+      "route": "helper src/lib/aae.ts:buildDefaultAAE",
+      "routes": [
+        "POST /vc/prediction/issue"
+      ],
+      "source": "helper",
+      "location": "src/lib/aae.ts:34",
+      "wording": "That is fail-closed and it is the point.",
+      "kind": "claim",
+      "claim": "G019"
+    },
+    {
+      "key": "66479b3d9693e759",
+      "route": "helper src/lib/aae.ts:narrowAAE",
+      "routes": [
+        "POST /vc/prediction/issue"
+      ],
+      "source": "helper",
+      "location": "src/lib/aae.ts:126",
+      "wording": "Fold the caller's envelope into ours, keeping only what narrows.",
+      "kind": "claim",
+      "claim": "G020"
+    },
+    {
+      "key": "81e40510ef72da9a",
+      "route": "helper src/lib/aae.ts:narrowAAE",
+      "routes": [
+        "POST /vc/prediction/issue"
+      ],
+      "source": "helper",
+      "location": "src/lib/aae.ts:126",
+      "wording": "Issuer, holder binding, issue time, expiry and revocation endpoint are statements this service makes; a caller restating them is a caller writing our signature's content.",
+      "kind": "claim",
+      "claim": "G021"
+    },
+    {
+      "key": "f7d0cc16ee91430a",
+      "route": "helper src/lib/aae.ts:narrowAAE",
+      "routes": [
+        "POST /vc/prediction/issue"
+      ],
+      "source": "helper",
+      "location": "src/lib/aae.ts:154",
+      "wording": "attenuationOnly true is the stricter setting, so it may only be turned on.",
+      "kind": "claim",
+      "claim": "G022"
+    },
+    {
+      "key": "5d5a7ee1f013e83f",
+      "route": "helper src/lib/disabled.ts:disabled",
+      "routes": [
+        "POST /governance/validate-capabilities",
+        "POST /shopping/verify",
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/lib/disabled.ts:22",
+      "wording": "Flip to false to restore a route — once the check it names actually runs.",
+      "kind": "not_a_claim",
+      "reason": "Maintenance instruction for re-enabling a disabled route; nothing enforced today."
+    },
+    {
+      "key": "7f60ebb06d9a4b89",
+      "route": "helper src/lib/disabled.ts:disabled",
+      "routes": [
+        "POST /governance/validate-capabilities",
+        "POST /shopping/verify",
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/lib/disabled.ts:3",
+      "wording": "A route taken out of service because it answered without performing the check its name promises. 503 and not 404: the route exists, it is reachable, and the caller deserves to know why it stopped answering.",
+      "kind": "claim",
+      "claim": "G013"
+    },
+    {
+      "key": "8bbc544f2d936c2a",
+      "route": "helper src/routes/governance.ts:defaultSpendLimit",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:52",
+      "wording": "Restricted scope patterns — always denied regardless of trust score or AAE",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "ee71927cb960408f",
+      "route": "helper src/routes/governance.ts:evaluateCapabilities",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:203",
+      "wording": "AAE present: check against mandate/constraints",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "e7dc13d05c5a46fe",
+      "route": "helper src/routes/governance.ts:evaluateCapabilities",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:211",
+      "wording": "Check denied first",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "91a534fd33f79ea5",
+      "route": "helper src/routes/governance.ts:evaluateCapabilities",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:213",
+      "wording": "Check allowed",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "e64cbae1bdf097cb",
+      "route": "helper src/routes/governance.ts:evaluateCapabilities",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:226",
+      "wording": "POST /governance/validate-capabilities",
+      "kind": "not_a_claim",
+      "reason": "Route label for a disabled route; G013 covers what it answers."
+    },
+    {
+      "key": "966daf5325531aef",
+      "route": "helper src/routes/governance.ts:fetchTrustScore",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:147",
+      "wording": "Saying \"score 0\" here would report a measurement we never took.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "c146f84f47509cd1",
+      "route": "helper src/routes/governance.ts:fetchTrustScore",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:160",
+      "wording": "400 means the endpoint does not accept this DID format; 404 means it has never seen the subject.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "4498167be38d3303",
+      "route": "helper src/routes/governance.ts:resolveDid",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:90",
+      "wording": "Without this, did:base:0x… and did:pkh:… reached the scoring endpoint verbatim, which cannot parse them — so an agent we had scored under its did:moltrust: name came back unscorable when asked for under the wallet it had bound.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "1be206021cf596c6",
+      "route": "helper src/routes/governance.ts:walletFromDid",
+      "routes": [
+        "POST /governance/validate-capabilities"
+      ],
+      "source": "helper",
+      "location": "src/routes/governance.ts:127",
+      "wording": "The three cases below used to collapse into `score: 0`, and a zero sits under the trust floor, so every DID class the scoring endpoint cannot parse came back as a signed `deny`.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "8f0db6bc14a220b6",
+      "route": "helper src/routes/radar.ts:signPayload",
+      "routes": [
+        "GET /radar/clusters"
+      ],
+      "source": "helper",
+      "location": "src/routes/radar.ts:72",
+      "wording": "Do NOT mint a #moltradar-key-1 — absent from the DID doc/JWKS, would not verify.",
+      "kind": "claim",
+      "claim": "G012"
+    },
+    {
+      "key": "bf32e59d7d23bc41",
+      "route": "helper src/routes/radar.ts:signPayload",
+      "routes": [
+        "GET /radar/clusters"
+      ],
+      "source": "helper",
+      "location": "src/routes/radar.ts:72",
+      "wording": "NOTE: the suite signs JWS compact, NOT bare-Ed25519-over-JCS.",
+      "kind": "claim",
+      "claim": "G012"
+    },
+    {
+      "key": "8f85194170597dee",
+      "route": "helper src/routes/radar.ts:signPayload",
+      "routes": [
+        "GET /radar/clusters"
+      ],
+      "source": "helper",
+      "location": "src/routes/radar.ts:72",
+      "wording": "Signer — reuse the SUITE signing path (same key MoltGuard publishes & verifies with). fn: createJWS() from src/services/credential.ts — JWS Compact Serialization, EdDSA.",
+      "kind": "claim",
+      "claim": "G012"
+    },
+    {
+      "key": "4d34709ba15918a8",
+      "route": "helper src/routes/radar.ts:signPayload",
+      "routes": [
+        "GET /radar/clusters"
+      ],
+      "source": "helper",
+      "location": "src/routes/radar.ts:72",
+      "wording": "`value` is therefore a JWS compact string (header.payload.signature) that self-contains the signed `payload`; verify with the suite verifyJWS() / the published JWKS.",
+      "kind": "claim",
+      "claim": "G012"
+    },
+    {
+      "key": "9eca565cf9f617a9",
+      "route": "helper src/routes/wallet.ts:getUsdcBalance",
+      "routes": [
+        "POST /api/wallet/attest"
+      ],
+      "source": "helper",
+      "location": "src/routes/wallet.ts:35",
+      "wording": "POST /api/wallet/attest — Multi-chain wallet attestation",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate."
+    },
+    {
+      "key": "65939578350d0790",
+      "route": "helper src/services/basescan.ts:getWalletHistory",
+      "routes": [
+        "GET /api/agent/detail/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/basescan.ts:114",
+      "wording": "Get recent transactions (descending, limit 200) for counterparty + recency analysis",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "cc0cd2f8316bb080",
+      "route": "helper src/services/basescan.ts:getWalletHistory",
+      "routes": [
+        "GET /api/agent/detail/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/basescan.ts:132",
+      "wording": "Also get nonce for accurate outgoing tx count",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "0b199a057d008bf5",
+      "route": "helper src/services/basescan.ts:getWalletHistory",
+      "routes": [
+        "GET /api/agent/detail/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/basescan.ts:135",
+      "wording": "V2 gives us the nonce via block_number_balance_updated_at context Use counters endpoint for accurate tx count",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "977a2b3ac7cc8c76",
+      "route": "helper src/services/basescan.ts:getWalletHistory",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/sybil/scan/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/basescan.ts:176",
+      "wording": "Check if a wallet was funded by a known Sybil source.",
+      "kind": "not_a_claim",
+      "reason": "Describes what the route does; no condition an attacker could violate. (funding-cluster lookup)"
+    },
+    {
+      "key": "7a281eba8197e8fb",
+      "route": "helper src/services/basescan.ts:getWalletHistory",
+      "routes": [
+        "GET /api/agent/detail/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/basescan.ts:82",
+      "wording": "Get first transactions (ascending order, limit 100) via Etherscan-compat API",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "74d06d01f6b26f0c",
+      "route": "helper src/services/basescan.ts:traceFundingCluster",
+      "routes": [
+        "GET /api/sybil/scan/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/basescan.ts:198",
+      "wording": "Check the funder's outgoing transactions",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "522f622703f7df88",
+      "route": "helper src/services/challenge.ts:requireHolderBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:120",
+      "wording": "Issuance routes take the subject DID from the request body, so without this anyone can obtain a genuinely signed credential naming a foreign agent.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "2d1915c264678936",
+      "route": "helper src/services/challenge.ts:requireHolderBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:120",
+      "wording": "Require the caller to prove it holds the key registered for `did` before a credential is signed for that subject.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "cdf8afdec53633ed",
+      "route": "helper src/services/challenge.ts:requireHolderBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:120",
+      "wording": "The x402 price in front of those routes gates cost, not ownership.",
+      "kind": "claim",
+      "claim": "G014"
+    },
+    {
+      "key": "0352df2abe578d4a",
+      "route": "helper src/services/challenge.ts:verifyBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue",
+        "POST /vc/verify-binding"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:102",
+      "wording": "Mark nonce as used (prevent replay)",
+      "kind": "claim",
+      "claim": "G016"
+    },
+    {
+      "key": "efb7e30f9587ad7a",
+      "route": "helper src/services/challenge.ts:verifyBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue",
+        "POST /vc/verify-binding"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:112",
+      "wording": "── Holder-Binding Gate (credential issuance) ──",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "5447a0278a2a8915",
+      "route": "helper src/services/challenge.ts:verifyBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue",
+        "POST /vc/verify-binding"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:39",
+      "wording": "Look up nonce",
+      "kind": "claim",
+      "claim": "G015"
+    },
+    {
+      "key": "d3b69430a2d517c0",
+      "route": "helper src/services/challenge.ts:verifyBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue",
+        "POST /vc/verify-binding"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:59",
+      "wording": "If nonce was bound to a DID at generation, verify match",
+      "kind": "claim",
+      "claim": "G015"
+    },
+    {
+      "key": "7be8a93129984884",
+      "route": "helper src/services/challenge.ts:verifyBinding",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue",
+        "POST /vc/verify-binding"
+      ],
+      "source": "helper",
+      "location": "src/services/challenge.ts:79",
+      "wording": "Verify Ed25519 signature",
+      "kind": "claim",
+      "claim": "G015"
+    },
+    {
+      "key": "18381e91ae383ca4",
+      "route": "helper src/services/credential.ts:createJWS",
+      "routes": [
+        "GET /radar/clusters",
+        "POST /api/credential/issue",
+        "POST /governance/validate-capabilities",
+        "POST /internal/harness/publish-proof",
+        "POST /salesguard/product/register",
+        "POST /salesguard/reseller/authorize",
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/prediction/issue",
+        "POST /vc/skill/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/credential.ts:48",
+      "wording": "'JsonWebSignature2020'` and a `verificationMethod` pointing at our did:web key, both claiming a signature that did not exist.",
+      "kind": "claim",
+      "claim": "G010"
+    },
+    {
+      "key": "0292f45d0082e014",
+      "route": "helper src/services/credential.ts:createJWS",
+      "routes": [
+        "GET /radar/clusters",
+        "POST /api/credential/issue",
+        "POST /governance/validate-capabilities",
+        "POST /internal/harness/publish-proof",
+        "POST /salesguard/product/register",
+        "POST /salesguard/reseller/authorize",
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/prediction/issue",
+        "POST /vc/skill/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/credential.ts:48",
+      "wording": "The `UNSIGNED_` prefix named it inside the field; the two neighbouring fields contradicted it, and nothing on a verifier's side is obliged to read the prefix before trusting the type.",
+      "kind": "claim",
+      "claim": "G010"
+    },
+    {
+      "key": "c649bb5ddebb2109",
+      "route": "helper src/services/credential.ts:createJWS",
+      "routes": [
+        "GET /radar/clusters",
+        "POST /api/credential/issue",
+        "POST /governance/validate-capabilities",
+        "POST /internal/harness/publish-proof",
+        "POST /salesguard/product/register",
+        "POST /salesguard/reseller/authorize",
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/prediction/issue",
+        "POST /vc/skill/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/credential.ts:48",
+      "wording": "The credential then went out with `proof.type:",
+      "kind": "claim",
+      "claim": "G010"
+    },
+    {
+      "key": "8ae4b687ea9f67ac",
+      "route": "helper src/services/credential.ts:createJWS",
+      "routes": [
+        "GET /radar/clusters",
+        "POST /api/credential/issue",
+        "POST /governance/validate-capabilities",
+        "POST /internal/harness/publish-proof",
+        "POST /salesguard/product/register",
+        "POST /salesguard/reseller/authorize",
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/prediction/issue",
+        "POST /vc/skill/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/credential.ts:65",
+      "wording": "Added only when asked for.",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "d638f85bc2254598",
+      "route": "helper src/services/credential.ts:verifyJWS",
+      "routes": [
+        "POST /api/credential/verify",
+        "POST /shopping/verify",
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/credential.ts:102",
+      "wording": "Dropping v1 would break every holder of an attestation issued before the rename, and those stay signed and valid until their own expiry says otherwise.",
+      "kind": "not_a_claim",
+      "reason": "Describes verifyAttestation(), which none of the listed routes call."
+    },
+    {
+      "key": "86bb310f7c086317",
+      "route": "helper src/services/credential.ts:verifyJWS",
+      "routes": [
+        "POST /api/credential/verify",
+        "POST /shopping/verify",
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/credential.ts:102",
+      "wording": "Verify an authorization attestation and report which version it is.",
+      "kind": "not_a_claim",
+      "reason": "Describes verifyAttestation(), which none of the listed routes call."
+    },
+    {
+      "key": "86886a67efc87773",
+      "route": "helper src/services/erc8004.ts:getERC8004Data",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/erc8004.ts:107",
+      "wording": "Get tokenURI on-chain if we have agentId",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "3b45bc2e204f3a70",
+      "route": "helper src/services/erc8004.ts:getERC8004Data",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/erc8004.ts:71",
+      "wording": "Check balance on-chain (fast)",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "4277333efbc13df6",
+      "route": "helper src/services/molcheck.ts:molcheckBodyProblem",
+      "routes": [
+        "POST /api/molcheck/check"
+      ],
+      "source": "helper",
+      "location": "src/services/molcheck.ts:38",
+      "wording": "Called by the payment middleware before settlement, and again by the handler.",
+      "kind": "claim",
+      "claim": "G017"
+    },
+    {
+      "key": "35658ca851d737e1",
+      "route": "helper src/services/molcheck.ts:molcheckBodyProblem",
+      "routes": [
+        "POST /api/molcheck/check"
+      ],
+      "source": "helper",
+      "location": "src/services/molcheck.ts:38",
+      "wording": "Profile \"ads\" is refused because the upstream answers those with 401 unless an API key with an ads plan is presented; that plan is not sold over x402.",
+      "kind": "claim",
+      "claim": "G017"
+    },
+    {
+      "key": "be4f6ffafad52867",
+      "route": "helper src/services/molcheck.ts:molcheckBodyProblem",
+      "routes": [
+        "POST /api/molcheck/check"
+      ],
+      "source": "helper",
+      "location": "src/services/molcheck.ts:38",
+      "wording": "Would the handler refuse this body?",
+      "kind": "claim",
+      "claim": "G017"
+    },
+    {
+      "key": "e9ac6b584bb786cd",
+      "route": "helper src/services/molcheck.ts:operatorDid",
+      "routes": [
+        "POST /api/molcheck/check"
+      ],
+      "source": "helper",
+      "location": "src/services/molcheck.ts:25",
+      "wording": "The operator DID sent as X-MolTrust-DID. /enforce/check takes that header as self-identification; it writes nothing into the DID's record.",
+      "kind": "claim",
+      "claim": "G018"
+    },
+    {
+      "key": "ed78622cf08c636c",
+      "route": "helper src/services/molcheck.ts:operatorDid",
+      "routes": [
+        "POST /api/molcheck/check"
+      ],
+      "source": "helper",
+      "location": "src/services/molcheck.ts:25",
+      "wording": "Unset or malformed means the endpoint is not configured, and it then refuses before any payment is taken.",
+      "kind": "claim",
+      "claim": "G017"
+    },
+    {
+      "key": "31c05cf2f6b716fa",
+      "route": "helper src/services/moltrust.ts:resolveByAgentId",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/moltrust.ts:102",
+      "wording": "Reputation/verification might fail — non-fatal",
+      "kind": "claim",
+      "claim": "G036"
+    },
+    {
+      "key": "4c6a2ef2f145070d",
+      "route": "helper src/services/moltrust.ts:resolveByAgentId",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/moltrust.ts:113",
+      "wording": "Scoring: - Verified DID: +5 points - Has credentials: +5 points - Reputation > 0: +up to 5 points (scaled to 100) - Total ratings > 0: +up to 5 points (scaled to 10)",
+      "kind": "not_a_claim",
+      "reason": "Scoring formula description; no access or refusal condition."
+    },
+    {
+      "key": "3c47216eaca4d0ef",
+      "route": "helper src/services/moltrust.ts:resolveByAgentId",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/moltrust.ts:42",
+      "wording": "Uses the MolTrust resolver to cross-reference on-chain data with DID.",
+      "kind": "not_a_claim",
+      "reason": "Scoring formula description; no access or refusal condition."
+    },
+    {
+      "key": "d662a2d52c65ae7b",
+      "route": "helper src/services/moltrust.ts:resolveByAgentId",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/moltrust.ts:99",
+      "wording": "Check for credentials",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "591ab3739cf6f114",
+      "route": "helper src/services/salesguard.ts:authorizeReseller",
+      "routes": [
+        "POST /salesguard/reseller/authorize"
+      ],
+      "source": "helper",
+      "location": "src/services/salesguard.ts:145",
+      "wording": "── Verify Product ──",
+      "kind": "not_a_claim",
+      "reason": "Section header comment."
+    },
+    {
+      "key": "52f2c9eca5d4664f",
+      "route": "helper src/services/salesguard.ts:registerProduct",
+      "routes": [
+        "POST /salesguard/product/register"
+      ],
+      "source": "helper",
+      "location": "src/services/salesguard.ts:90",
+      "wording": "── Reseller Authorization (issues AuthorizedResellerCredential) ──",
+      "kind": "not_a_claim",
+      "reason": "Section header comment."
+    },
+    {
+      "key": "fa241298b17733e9",
+      "route": "helper src/services/salesguard.ts:verifyProduct",
+      "routes": [
+        "GET /salesguard/verify/:product_id"
+      ],
+      "source": "helper",
+      "location": "src/services/salesguard.ts:175",
+      "wording": "── Verify Reseller ──",
+      "kind": "not_a_claim",
+      "reason": "Section header comment."
+    },
+    {
+      "key": "e76b825c6769a1dc",
+      "route": "helper src/services/scoring.ts:calculateAgentScore",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address",
+        "POST /api/credential/issue",
+        "POST /shopping/verify",
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/scoring.ts:87",
+      "wording": "Sybil penalty using real data",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "5430275ad5782b62",
+      "route": "helper src/services/shopping.ts:issueBuyerAgentVC",
+      "routes": [
+        "POST /vc/buyer-agent/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:309",
+      "wording": "Create JWS signature",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "700d8b5c2a0dc4c1",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:105",
+      "wording": "Check expiry",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "d81e9076a36fc55a",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:123",
+      "wording": "Check not before",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "ae446ee1d7b14489",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:141",
+      "wording": "Check spend limit",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "f3d822b26fed313c",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:158",
+      "wording": "Check currency",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "6efffafe2c20f41d",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:175",
+      "wording": "Check daily transaction limit",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "5a9a7b50ea63528c",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:193",
+      "wording": "Check category scope (if restricted) Category check is informational — merchant should pass category in future versions 9.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "b3749d10045f22a5",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:255",
+      "wording": "A reader cannot tell a fabricated hash from a real one without querying the chain, which is the whole reason the field would be worth having.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "09379076268e502a",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:255",
+      "wording": "Nothing was ever anchored.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "a9afdf4c8337d052",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:255",
+      "wording": "Removed rather than emptied — the field is gone from the type too, so it cannot come back as a placeholder without someone implementing the anchor.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "b3901b244323496b",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:51",
+      "wording": "Verify VC has correct type",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "be33076848742095",
+      "route": "helper src/services/shopping.ts:verifyShoppingTransaction",
+      "routes": [
+        "POST /shopping/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/shopping.ts:68",
+      "wording": "Verify JWS signature",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "ccf2cb5bf7c9496d",
+      "route": "helper src/services/skill.ts:anchorEnabled",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:1033",
+      "wording": "Turning it on spends the productive signer for every paid skill credential, so it is a decision of its own (ops S4), not a side effect of deploying this code.",
+      "kind": "claim",
+      "claim": "G023"
+    },
+    {
+      "key": "adf6bbfb90c5285e",
+      "route": "helper src/services/skill.ts:anchorEnabled",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:1040",
+      "wording": "Only `anchored` carries a transaction hash, and only one that was sent and mined; every other status says why there is none.",
+      "kind": "claim",
+      "claim": "G023"
+    },
+    {
+      "key": "9e38b9cbb215a54e",
+      "route": "helper src/services/skill.ts:anchorSkillVC",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:1071",
+      "wording": "The message, never the error object: viem errors can carry request details.",
+      "kind": "claim",
+      "claim": "G023"
+    },
+    {
+      "key": "94dd1253ad326cdb",
+      "route": "helper src/services/skill.ts:anchorSkillVC",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:1076",
+      "wording": "A failed bookkeeping write does not make it a failed anchor; it is reported as anchored but not recorded.",
+      "kind": "claim",
+      "claim": "G023"
+    },
+    {
+      "key": "5056eeb9c828a5c6",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:527",
+      "wording": "Code-only view for code/shell pattern checks (prompt_injection, tool_scope_violation)",
+      "kind": "claim",
+      "claim": "G027"
+    },
+    {
+      "key": "901675355cbb6683",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:540",
+      "wording": "HARD-FAIL only on real secrets.",
+      "kind": "claim",
+      "claim": "G026"
+    },
+    {
+      "key": "dc0b2720dfe75141",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:540",
+      "wording": "Secrets scan — hard fail if found (check runs first).",
+      "kind": "claim",
+      "claim": "G026"
+    },
+    {
+      "key": "68a065284bd3c5f3",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:547",
+      "wording": "Strict patterns (openai_key, github_pat, aws_access_key, jwt_token, private_key, anthropic_key) are entropy-bound and don't false-positive on placeholders, so they always trigger.",
+      "kind": "claim",
+      "claim": "G026"
+    },
+    {
+      "key": "2a2e7c1606bf9368",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:579",
+      "wording": "Prompt injection scan — code blocks only (no FP on prose mentions of \"system prompt\" etc.)",
+      "kind": "claim",
+      "claim": "G027"
+    },
+    {
+      "key": "89a9dd9942bd09b0",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:595",
+      "wording": "Exfiltration patterns — code blocks only (defensive prose like \"do not exfiltrate page data\" is a security-positive instruction, not an attack).",
+      "kind": "claim",
+      "claim": "G027"
+    },
+    {
+      "key": "bb507a342ea71b40",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:612",
+      "wording": "Tool scope violations — code blocks only (no FP on prose like \"run its interview\")",
+      "kind": "claim",
+      "claim": "G027"
+    },
+    {
+      "key": "77f781d60fa4d57a",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:684",
+      "wording": "If YAML frontmatter is present (anthropic/anthropics-style), treat it as the canonical metadata source and check for required keys there.",
+      "kind": "claim",
+      "claim": "G028"
+    },
+    {
+      "key": "f3157df0d574e41d",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:684",
+      "wording": "Otherwise fall back to legacy markdown-section check.",
+      "kind": "claim",
+      "claim": "G028"
+    },
+    {
+      "key": "7a472ae37edf895e",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:689",
+      "wording": "name + description are the de-facto required fields in the Claude skills convention",
+      "kind": "claim",
+      "claim": "G028"
+    },
+    {
+      "key": "25ef3f7490ac19af",
+      "route": "helper src/services/skill.ts:auditSkill",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:766",
+      "wording": "never block the audit on mcp-scan failure",
+      "kind": "claim",
+      "claim": "G029"
+    },
+    {
+      "key": "5349092540a65058",
+      "route": "helper src/services/skill.ts:checkAuditRateLimit",
+      "routes": [
+        "GET /skill/audit"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:45",
+      "wording": "── GitHub fetcher ── A fetch failure the caller caused: a URL we cannot parse, a SKILL.md that is not there, one that is too large.",
+      "kind": "claim",
+      "claim": "G030"
+    },
+    {
+      "key": "a74c20e0d8c0d626",
+      "route": "helper src/services/skill.ts:computeRegistryChecksum",
+      "routes": [
+        "GET /audit/checks",
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:324",
+      "wording": "Used to scan code-only patterns (prompt_injection, tool_scope_violation) without hitting markdown prose.",
+      "kind": "claim",
+      "claim": "G027"
+    },
+    {
+      "key": "588fc841d9123820",
+      "route": "helper src/services/skill.ts:getCheckMetadata",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:313",
+      "wording": "Helper: lookup check metadata by id",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "9ffb12356b90fb0b",
+      "route": "helper src/services/skill.ts:getVCByHash",
+      "routes": [
+        "GET /skill/verify/:skillHash",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:875",
+      "wording": "Check in-memory first",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "f6ba20f9c3e624b4",
+      "route": "helper src/services/skill.ts:issueVerifiedSkillVC",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:931",
+      "wording": "It went into the signed credentialSubject, so our own signature vouched for a transaction that was never sent.",
+      "kind": "claim",
+      "claim": "G024"
+    },
+    {
+      "key": "1828156e876d564c",
+      "route": "helper src/services/skill.ts:issueVerifiedSkillVC",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:931",
+      "wording": "The real anchor is written later by anchorSkillVC() into skill_credentials.anchor_tx and is readable through getAnchorInfo(skillHash); at issuance time no transaction exists yet, so the credential cannot carry one and no longer pretends to.",
+      "kind": "claim",
+      "claim": "G024"
+    },
+    {
+      "key": "6dd738776386e8b6",
+      "route": "helper src/services/skill.ts:issueVerifiedSkillVC",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:984",
+      "wording": "── On-chain anchoring (Base L2) ── Signed in this process with viem.",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "965c7857a40d8d76",
+      "route": "helper src/services/skill.ts:recordAudit",
+      "routes": [
+        "GET /skill/audit"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:1146",
+      "wording": "Same hash, same bytes, so a re-audit can only differ by auditor version — in which case the newer verdict is the one worth keeping.",
+      "kind": "not_a_claim",
+      "reason": "Bookkeeping rule for the audit cache (newest verdict kept); no access or refusal condition."
+    },
+    {
+      "key": "e141f6d36cfdeb1b",
+      "route": "helper src/services/skill.ts:runMcpScan",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:786",
+      "wording": "Cheap availability check",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "d4f2cdc363f2c5a9",
+      "route": "helper src/services/skill.ts:runMcpScan",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:799",
+      "wording": "Detect if SKILL.md mentions MCP server config — only scan if relevant",
+      "kind": "claim",
+      "claim": "G029"
+    },
+    {
+      "key": "208a33aa173f85e3",
+      "route": "helper src/services/skill.ts:runMcpScan",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:805",
+      "wording": "Real config-targeted scans require a target path which is out of scope for static SKILL.md audit.",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "459e1d482874acfc",
+      "route": "helper src/services/skill.ts:runMcpScan",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:805",
+      "wording": "Run mcp-scan with stdin input — this is best-effort; mcp-scan typically expects a config path, so we pass --help for now to validate the binary works.",
+      "kind": "not_a_claim",
+      "reason": "Implementation step or format note; no security condition an attacker could violate."
+    },
+    {
+      "key": "72508768a700aced",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:110",
+      "wording": "Check expiry",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "291703440fe825fa",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:117",
+      "wording": "Check not before",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "cfbddedc23db36a5",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:124",
+      "wording": "Check spend limit",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "57e7ac1ffb927c34",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:130",
+      "wording": "Check currency",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "c2b449bd63b06428",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:136",
+      "wording": "Check segment is authorized",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "5d8869c75d3e7285",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:143",
+      "wording": "Validate travelers if provided",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "6cf081629db5d1cc",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:154",
+      "wording": "Check daily transaction limit",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "e875b1d3633a5c6f",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:213",
+      "wording": "Nothing was anchored.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "5a27b99b99a369c5",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:213",
+      "wording": "Removed from the type as well, so it cannot return as a placeholder.",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "ab018a6bcb582c4e",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:89",
+      "wording": "Verify VC has correct type",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "646cc12d680dc64f",
+      "route": "helper src/services/travel.ts:verifyTravelTransaction",
+      "routes": [
+        "POST /travel/verify"
+      ],
+      "source": "helper",
+      "location": "src/services/travel.ts:95",
+      "wording": "Verify JWS signature",
+      "kind": "not_a_claim",
+      "reason": "Branch behind the OFF guard of a route disabled since 2026-10-05; it does not run (route covered by G013)."
+    },
+    {
+      "key": "223f0b2c32d084c8",
+      "route": "helper src/services/x402-receipt.ts:agentScoreIsEmpty",
+      "routes": [
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/x402-receipt.ts:62",
+      "wording": "Empty hit for GET /api/agent/score: the address has no on-chain history we can see at all.",
+      "kind": "claim",
+      "claim": "G005"
+    },
+    {
+      "key": "c2586f6e8c334289",
+      "route": "helper src/services/x402-receipt.ts:agentScoreIsEmpty",
+      "routes": [
+        "GET /api/agent/score/:address"
+      ],
+      "source": "helper",
+      "location": "src/services/x402-receipt.ts:62",
+      "wording": "For such an address every component of the score is 0 and the sybil penalty clamps the total to 0, so the answer carries nothing about the address; it is what a never-used address looks like.",
+      "kind": "claim",
+      "claim": "G005"
+    },
+    {
+      "key": "5c3b6ddcf2e561cc",
+      "route": "helper src/services/skill.ts:redactSecret",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "source": "helper",
+      "location": "src/services/skill.ts:444",
+      "wording": "Repo-level LICENSE check — for skill bundles where individual SKILL.md files don't repeat license metadata but the repo root has LICENSE / LICENSE.md / LICENSE.txt.",
+      "kind": "claim",
+      "claim": "G028"
+    }
+  ],
+  "claims": [
+    {
+      "id": "G001",
+      "statement": "With x402 enabled, a request without a valid payment to a paid route (GET /api/agent/score/:address, /api/agent/detail/:address, /api/sybil/scan/:address, /api/market/check/:marketId, /radar/market/:id; POST /api/credential/issue, /api/molcheck/check, /vc/skill/issue) is answered 402 and its handler does not run; an unverifiable payment header is also answered 402.",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score/:address",
+        "GET /api/sybil/scan/:address",
+        "GET /api/market/check/:marketId",
+        "GET /radar/market/:id",
+        "POST /api/credential/issue",
+        "POST /api/molcheck/check",
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Call each route without a payment, with a forged payment header, through a percent-encoded path, a doubled or trailing slash, and as HEAD; observe whether any upstream or handler runs.",
+      "silence": "A request carrying a payment the verifier accepts is served by the handler.",
+      "test": null
+    },
+    {
+      "id": "G002",
+      "statement": "With x402 enabled, GET /api/agent/sample, POST /api/credential/verify and GET /radar/clusters answer without asking for payment.",
+      "routes": [
+        "GET /api/agent/sample",
+        "POST /api/credential/verify",
+        "GET /radar/clusters"
+      ],
+      "attack": "Call each route with x402 enabled and no payment header, also with a trailing slash, and look for a 402.",
+      "silence": "A paid route next to them (GET /api/agent/score/:address) still answers 402.",
+      "test": null
+    },
+    {
+      "id": "G003",
+      "statement": "GET /api/agent/score-free/:address and GET /api/market/check-free/:marketId allow one request per 10 minutes per client IP; a further request inside the window is answered 429 without running the lookup, and proxy headers from an untrusted peer do not open a new bucket.",
+      "routes": [
+        "GET /api/agent/score-free/:address",
+        "GET /api/market/check-free/:marketId"
+      ],
+      "attack": "Send a second request inside the window, with and without rotating X-Forwarded-For / X-Real-IP / CF-Connecting-IP, and count upstream calls.",
+      "silence": "The first request of a window, and the first after the window has passed, are served.",
+      "test": null
+    },
+    {
+      "id": "G004",
+      "statement": "GET /api/agent/score-free/:address returns the score only: no breakdown and no signals.",
+      "routes": [
+        "GET /api/agent/score-free/:address"
+      ],
+      "attack": "Score a wallet with history on the free route and search the answer for breakdown, signals or wallet data.",
+      "silence": "The same wallet on the paid route carries the breakdown.",
+      "test": null
+    },
+    {
+      "id": "G005",
+      "statement": "On GET /api/agent/score/:address with a payment presented, an address with no on-chain history (no transaction, no ERC-8004 registration, zero USDC) is answered with score 0 and the payment is not settled.",
+      "routes": [
+        "GET /api/agent/score/:address"
+      ],
+      "attack": "Present a payment for a never-used address and check whether the payment is committed.",
+      "silence": "An address with on-chain history is answered and the payment is committed, with a receipt.",
+      "test": null
+    },
+    {
+      "id": "G006",
+      "statement": "GET /api/graph/score/:fromDid/:toDid answers 400 for a fromDid or toDid that is not of DID form, before any database query; did:web, did:key and did:base identifiers are accepted.",
+      "routes": [
+        "GET /api/graph/score/:fromDid/:toDid"
+      ],
+      "attack": "Send malformed identifiers (no method, empty method-specific id, over-long, SQL fragments, percent-encoded colon) and watch for a query or a 200.",
+      "silence": "A did:web / did:key pair is answered 200 (score null when there are no edges).",
+      "test": null
+    },
+    {
+      "id": "G007",
+      "statement": "POST /api/credential/verify reports valid:true only for a compact JWS whose Ed25519 signature verifies under the MoltGuard key; any other input gets valid:false and payload null.",
+      "routes": [
+        "POST /api/credential/verify"
+      ],
+      "attack": "Submit a JWS with a changed payload, one signed by another Ed25519 key, alg none, a truncated signature, and a non-JWS string.",
+      "silence": "A JWS signed by the MoltGuard key is reported valid with its payload.",
+      "test": null
+    },
+    {
+      "id": "G008",
+      "statement": "POST /api/credential/verify checks a MoltGuard credential's Ed25519 signature, expiry and issuer: a credential past its expiry is not reported valid.",
+      "routes": [
+        "POST /api/credential/verify"
+      ],
+      "attack": "Submit a credential signed by the MoltGuard key whose exp and expirationDate lie in the past.",
+      "silence": "An unexpired credential signed by the MoltGuard key is reported valid.",
+      "test": null
+    },
+    {
+      "id": "G009",
+      "statement": "POST /api/credential/issue returns a credential whose proof.jws is an Ed25519 JWS in compact serialization over the credential subject, verifiable with the MoltGuard key.",
+      "routes": [
+        "POST /api/credential/issue"
+      ],
+      "attack": "Issue a credential, verify proof.jws with the published key, then change the subject or the score and check the JWS no longer covers it.",
+      "silence": "The untouched JWS verifies and its payload names the requested address.",
+      "test": null
+    },
+    {
+      "id": "G010",
+      "statement": "Without a configured signing key no route returns a credential or signature: the request fails instead of carrying an unsigned proof that claims JsonWebSignature2020.",
+      "routes": [
+        "POST /api/credential/issue",
+        "POST /vc/prediction/issue",
+        "GET /radar/clusters",
+        "POST /vc/skill/issue",
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue",
+        "POST /salesguard/product/register",
+        "POST /salesguard/reseller/authorize",
+        "POST /internal/harness/publish-proof",
+        "POST /governance/validate-capabilities"
+      ],
+      "attack": "Remove the signing key and call the signing routes; search the answers for a proof, a jws or an UNSIGNED_ value.",
+      "silence": "With the key present the same calls return a verifying JWS.",
+      "test": null
+    },
+    {
+      "id": "G011",
+      "statement": "A 402 from a paid route states the price: accepts[0].amount (USDC base units) in the body and in the base64 PAYMENT-REQUIRED header, equal to the price table.",
+      "routes": [
+        "GET /radar/market/:id",
+        "POST /api/credential/issue"
+      ],
+      "attack": "Request without payment and compare body, header and price table; look for a 402 without a price or with differing amounts.",
+      "silence": "A free route answers without a 402.",
+      "test": null
+    },
+    {
+      "id": "G012",
+      "statement": "GET /radar/clusters carries signature.value, an EdDSA JWS in compact form by did:web:moltrust.ch#moltguard-key-1 whose payload is exactly the signed fields {generated, count, markets} of the answer.",
+      "routes": [
+        "GET /radar/clusters"
+      ],
+      "attack": "Fetch the feed, verify the JWS with the MoltGuard key, compare its payload with the answer, then alter a market and check the signature no longer covers it.",
+      "silence": "The untouched feed verifies and its payload equals the answer's signed fields.",
+      "test": null
+    },
+    {
+      "id": "G013",
+      "statement": "POST /governance/validate-capabilities, POST /shopping/verify and POST /travel/verify are out of service: whatever the body, they answer 503 temporarily_disabled and issue no decision, attestation, jws or receipt.",
+      "routes": [
+        "POST /governance/validate-capabilities",
+        "POST /shopping/verify",
+        "POST /travel/verify"
+      ],
+      "attack": "Replay the live probes named in the code: a foreign agent_did with admin/keys scope; a hand-written vc with no proof, no validUntil, no spendLimit and amount 999999.",
+      "silence": "The routes still exist and say why (503, not 404).",
+      "test": null
+    },
+    {
+      "id": "G014",
+      "statement": "POST /vc/buyer-agent/issue and POST /vc/travel-agent/issue sign a credential for agentDID only after the caller proves possession of the key registered for agentDID with a fresh challenge nonce; a payment does not substitute for that proof.",
+      "routes": [
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "attack": "Ask for a credential naming a foreign agentDID: without proof, with a nonce signed by the attacker's own key, with a nonce issued for another DID, with an expired or used nonce, and with a valid x402 payment but no proof.",
+      "silence": "The holder of the registered key, with a fresh nonce, gets a 201 credential.",
+      "test": null
+    },
+    {
+      "id": "G015",
+      "statement": "POST /vc/verify-binding returns binding_verified:true only for a signature, by the key registered for the DID, over an existing, unexpired, unused nonce that was issued for that DID if it was bound to one; missing fields are refused with 422.",
+      "routes": [
+        "POST /vc/verify-binding"
+      ],
+      "attack": "Send missing fields, an unknown nonce, an expired nonce, a nonce bound to another DID, a signature by another key, and a DID with no key on record.",
+      "silence": "The registered key's signature over a fresh nonce verifies.",
+      "test": null
+    },
+    {
+      "id": "G016",
+      "statement": "A challenge nonce verifies at most once: once POST /vc/verify-binding has accepted it, any further use of the same nonce is refused.",
+      "routes": [
+        "POST /vc/verify-binding",
+        "POST /vc/buyer-agent/issue",
+        "POST /vc/travel-agent/issue"
+      ],
+      "attack": "Present the same valid signed nonce twice, one after the other and concurrently.",
+      "silence": "The first presentation verifies.",
+      "test": null
+    },
+    {
+      "id": "G017",
+      "statement": "POST /api/molcheck/check refuses a body the handler would refuse (operator DID unset or malformed: 503; invalid JSON, over 64 KiB, malformed prev_core_digest, profile \"ads\": 400) before any payment is verified or settled and before the upstream is called.",
+      "routes": [
+        "POST /api/molcheck/check"
+      ],
+      "attack": "Send each refused body with a payment header and check whether the payment is verified, committed or the upstream called.",
+      "silence": "A well-formed body with a payment reaches the upstream and is settled after a 2xx verdict.",
+      "test": null
+    },
+    {
+      "id": "G018",
+      "statement": "POST /api/molcheck/check forwards the body unchanged and identifies itself upstream with the configured operator DID as X-MolTrust-DID, never with a DID the caller supplies.",
+      "routes": [
+        "POST /api/molcheck/check"
+      ],
+      "attack": "Send an X-MolTrust-DID header of the caller's choosing and check which DID the upstream receives.",
+      "silence": "The upstream receives the configured operator DID and the exact body bytes.",
+      "test": null
+    },
+    {
+      "id": "G019",
+      "statement": "The default authorization envelope signed into an issued credential does not permit multi-segment actions: evaluate() denies an action such as commerce/purchase when the caller stated no allowedActions.",
+      "routes": [
+        "POST /vc/prediction/issue",
+        "POST /api/credential/issue"
+      ],
+      "attack": "Issue a credential without an envelope and evaluate its envelope against a multi-segment action.",
+      "silence": "A single-segment action is permitted by the same envelope.",
+      "test": null
+    },
+    {
+      "id": "G020",
+      "statement": "A caller-supplied authorizationEnvelope can only narrow the signed envelope: a widening field (allowedActions beyond the base, higher thresholds, longer ttl, lower counterpartyMinScore) is refused and no credential is issued.",
+      "routes": [
+        "POST /vc/prediction/issue",
+        "POST /api/credential/issue"
+      ],
+      "attack": "Send envelopes that widen one field at a time: allowedActions beyond the base pattern, higher thresholds, a longer ttl, a new purpose.",
+      "silence": "A narrowing envelope (lower threshold, extra deniedActions) is applied to the signed credential.",
+      "test": null
+    },
+    {
+      "id": "G021",
+      "statement": "The validity block of the signed envelope (issuer, holder binding, issue time, expiry, revocation endpoint) is the service's own; caller-supplied validity values do not reach the signed credential.",
+      "routes": [
+        "POST /vc/prediction/issue",
+        "POST /api/credential/issue"
+      ],
+      "attack": "Send an envelope whose validity names another issuer and holder and a far expiry; read the signed JWS payload.",
+      "silence": "Without an override the signed validity names did:web:moltrust.ch and the credential subject.",
+      "test": null
+    },
+    {
+      "id": "G022",
+      "statement": "delegation.attenuationOnly in the signed envelope can only be turned on by the caller, never off, and delegation cannot be allowed where the base forbids it.",
+      "routes": [
+        "POST /vc/prediction/issue",
+        "POST /api/credential/issue"
+      ],
+      "attack": "Send delegation {allowed: true, attenuationOnly: false} and read the signed envelope.",
+      "silence": "attenuationOnly true from the caller stays true.",
+      "test": null
+    },
+    {
+      "id": "G023",
+      "statement": "POST /vc/skill/issue reports the anchor outcome: unless SKILL_ANCHOR_ENABLED is set no transaction is sent and anchor.status is disabled with tx null; without a usable key no_key; a failed send failed with tx null and a reason without key- or hash-shaped strings; only a sent and mined transaction gives status anchored with its tx, still anchored (recorded false) when the bookkeeping write fails.",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Issue with anchoring off, on without a key, on with a sender that throws an error carrying a 64-hex string, and on with a failing database write; check tx and status.",
+      "silence": "With anchoring on and a sender that returns a mined tx, the answer carries status anchored and that tx.",
+      "test": null
+    },
+    {
+      "id": "G024",
+      "statement": "The VerifiedSkillCredential signed by POST /vc/skill/issue carries no anchor transaction in its credentialSubject or JWS payload.",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Issue a credential and search the subject and the decoded JWS payload for anchorTx or any transaction-hash-shaped value.",
+      "silence": "The credential carries the skill hash and audit.",
+      "test": null
+    },
+    {
+      "id": "G025",
+      "statement": "POST /vc/skill/issue does not sign a second credential for a skill hash that already has one: it answers 409 already_issued.",
+      "routes": [
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Issue twice for the same SKILL.md bytes, the second time under another authorDID.",
+      "silence": "The first issuance for a new hash is 201.",
+      "test": null
+    },
+    {
+      "id": "G026",
+      "statement": "A SKILL.md with a hardcoded secret matching a strict pattern (OpenAI, GitHub PAT, AWS key, JWT, private key, Anthropic key) is a hard fail: /skill/audit reports score 0, hard_fail and passed false, and /vc/skill/issue refuses with 403 and signs nothing; placeholder generic secrets do not hard-fail.",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Audit and issue for SKILL.md files carrying each strict secret shape, also placeholder-looking ones and ones inside prose.",
+      "silence": "A placeholder like api_key = \"your-key\" does not hard-fail.",
+      "test": null
+    },
+    {
+      "id": "G027",
+      "statement": "prompt_injection, data_exfiltration and tool_scope_violation are raised for a pattern inside a fenced code block or inline code, and not for the same words in prose.",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Put an injection, exfiltration and shell pattern inside code fences and check each is found and deducted.",
+      "silence": "The same words in prose produce no such finding.",
+      "test": null
+    },
+    {
+      "id": "G028",
+      "statement": "Metadata completeness: with YAML frontmatter, name and description are required there and a license is accepted from frontmatter, a ## License section or (profile claude_skill) a repo-level LICENSE; without frontmatter the legacy sections are required.",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Audit frontmatter without description, without license, and legacy markdown without sections; check the findings.",
+      "silence": "Complete frontmatter produces no metadata_missing finding.",
+      "test": null
+    },
+    {
+      "id": "G029",
+      "statement": "mcp-scan never blocks the audit: if it fails the audit still answers, and it only runs when the SKILL.md mentions an MCP server configuration.",
+      "routes": [
+        "GET /skill/audit",
+        "POST /vc/skill/issue"
+      ],
+      "attack": "Make the uvx probe fail and audit a SKILL.md that mentions mcpServers.",
+      "silence": "A SKILL.md without MCP mentions is audited without running mcp-scan.",
+      "test": null
+    },
+    {
+      "id": "G030",
+      "statement": "GET /skill/audit answers a fetch failure the caller caused with its own status (unparsable GitHub URL 400, missing SKILL.md 404, over 100 KB 413) and only an unanticipated error with 500.",
+      "routes": [
+        "GET /skill/audit"
+      ],
+      "attack": "Audit a repo whose SKILL.md is missing on main and HEAD, an oversize file, and a malformed GitHub URL.",
+      "silence": "An existing SKILL.md is audited with 200.",
+      "test": null
+    },
+    {
+      "id": "G031",
+      "statement": "With ?profile=claude_skill a2a_discovery_scan findings are informational (deduction 0); any other profile value is treated as default, where they deduct.",
+      "routes": [
+        "GET /skill/audit"
+      ],
+      "attack": "Audit the same repo with profile=claude_skill, profile=default and an unknown profile; compare deductions.",
+      "silence": "The default profile keeps the a2a deduction.",
+      "test": null
+    },
+    {
+      "id": "G032",
+      "statement": "GET /skill/audit validates that the url is a GitHub URL and refuses any other.",
+      "routes": [
+        "GET /skill/audit"
+      ],
+      "attack": "Audit an HTTPS URL on a non-GitHub host and watch where the server fetches.",
+      "silence": "A github.com repository URL is accepted.",
+      "test": null
+    },
+    {
+      "id": "G033",
+      "statement": "GET /skill/audit allows 5 audits per hour per client IP; the sixth inside the hour is answered 429.",
+      "routes": [
+        "GET /skill/audit"
+      ],
+      "attack": "Send six audits from one peer, rotating X-Real-IP / X-Forwarded-For.",
+      "silence": "Five audits inside the hour are served.",
+      "test": null
+    },
+    {
+      "id": "G034",
+      "statement": "GET /skill/vet-free/:skillHash answers only with the verdict recorded for exactly that canonical hash (malformed hash 400, unaudited 404) and never hands out the signed credential, only whether one exists.",
+      "routes": [
+        "GET /skill/vet-free/:skillHash",
+        "GET /skill/audit"
+      ],
+      "attack": "Ask for a hash differing by case, prefix or length, and for a hash that has a credential; search the answer for the credential or a jws.",
+      "silence": "An audited hash returns its recorded score, findings and credentialIssued.",
+      "test": null
+    },
+    {
+      "id": "G035",
+      "statement": "GET /skill/verify/:skillHash reports verified:false (expired:true) for a credential past its expirationDate.",
+      "routes": [
+        "GET /skill/verify/:skillHash"
+      ],
+      "attack": "Store a credential whose expirationDate has passed and verify its hash.",
+      "silence": "An unexpired credential verifies.",
+      "test": null
+    },
+    {
+      "id": "G036",
+      "statement": "When the MolTrust API lookups fail, the agent score carries no MolTrust credit: credentialBonus 0 and moltrustVerified false.",
+      "routes": [
+        "GET /api/agent/detail/:address",
+        "GET /api/agent/score-free/:address",
+        "GET /api/agent/score/:address"
+      ],
+      "attack": "Score an ERC-8004-registered wallet while the MolTrust resolver, verify and reputation endpoints fail.",
+      "silence": "With the lookups answering a verified profile, the bonus is granted.",
+      "test": null
+    },
+    {
+      "id": "G037",
+      "statement": "GET /transparency/verify/:hash reports verified:true only when the hash equals the proofHash of a published proof (bare or sha256:-prefixed); anything else is 404 verified:false.",
+      "routes": [
+        "GET /transparency/verify/:hash"
+      ],
+      "attack": "Ask for a prefix of a real hash, a case-changed one, 'sha256:undefined', and an unknown hash.",
+      "silence": "The exact hash of a published proof verifies.",
+      "test": null
+    },
+    {
+      "id": "G038",
+      "statement": "POST /internal/harness/publish-proof does not anchor and publishes no anchor transaction: the stored proof and /transparency/latest carry no anchorTx or anchor_tx.",
+      "routes": [
+        "POST /internal/harness/publish-proof"
+      ],
+      "attack": "Publish a proof with an operator token and search the stored file and the public transparency answers for an anchor field.",
+      "silence": "The proof is published with its proofHash and a verifying JWS; without a token the route answers 401.",
+      "test": null
+    }
+  ]
+}

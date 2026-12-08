@@ -45,7 +45,7 @@ jobs:
         run: npm test
 
   redteam-inventory:
-    name: redteam inventory (docs/claims/routes.json matches the code)
+    name: redteam inventory and claims register (docs/claims/ matches the code)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -53,3 +53,6 @@ jobs:
 
       - name: Route inventory is current (ops REDTEAM-1, K1)
         run: python3 scripts/redteam/inventory.py --check
+
+      - name: Every claim candidate has a register entry (ops REDTEAM-1, K2)
+        run: python3 scripts/redteam/claims.py --check

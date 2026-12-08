@@ -1872,7 +1872,7 @@
       "key": "965c7857a40d8d76"
     },
     {
-      "route": "helper src/services/skill.ts:repoHasLicense",
+      "route": "helper src/services/skill.ts:redactSecret",
       "source": "helper",
       "location": "src/services/skill.ts:444",
       "wording": "Repo-level LICENSE check — for skill bundles where individual SKILL.md files don't repeat license metadata but the repo root has LICENSE / LICENSE.md / LICENSE.txt.",
@@ -1880,7 +1880,7 @@
         "GET /skill/audit",
         "POST /vc/skill/issue"
       ],
-      "key": "5eab158c741441a9"
+      "key": "5c3b6ddcf2e561cc"
     },
     {
       "route": "helper src/services/skill.ts:runMcpScan",

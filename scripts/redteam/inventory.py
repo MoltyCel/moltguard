@@ -182,7 +182,7 @@ class Functions:
             return ""
         _, bodies, imps = self.load(path)
         out = []
-        for name in set(re.findall(r"\b(\w+)\s*\(", text)):
+        for name in sorted(set(re.findall(r"\b(\w+)\s*\(", text))):
             if name in bodies and (path, name) not in seen:
                 seen.add((path, name))
                 out.append(bodies[name])

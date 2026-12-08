@@ -147,7 +147,7 @@ def helper_candidates(routes: list[dict]) -> list[dict]:
             nxt_frontier = []
             for fpath, text in frontier:
                 _, bodies, imps = fns.load(fpath)
-                for name in set(re.findall(r"\b(\w+)\s*\(", text)):
+                for name in sorted(set(re.findall(r"\b(\w+)\s*\(", text))):
                     if name in bodies:
                         target, exported = fpath, name
                     elif name in imps:
