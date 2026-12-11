@@ -1,15 +1,25 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { fetchSkillMd, SkillFetchError } from './skill.js';
+import { setSkillTransport, type SkillTransport } from './skillFetch.js';
 
-const originalFetch = globalThis.fetch;
+let prev: SkillTransport | null = null;
 
 afterEach(() => {
-  globalThis.fetch = originalFetch;
-  vi.restoreAllMocks();
+  if (prev) setSkillTransport(prev);
+  prev = null;
 });
 
+// DNS answers with a public GitHub address; the HTTP layer answers with status
+// and body. No socket is opened.
 function respondWith(status: number, body = '') {
-  globalThis.fetch = vi.fn(async () => new Response(body, { status })) as typeof fetch;
+  prev = setSkillTransport({
+    resolve: async () => [{ address: '185.199.108.133', family: 4 }],
+    send: async (_url, _addr, opts) => ({
+      status,
+      location: null,
+      body: Buffer.byteLength(body) > opts.maxBytes ? null : body,
+    }),
+  });
 }
 
 describe('fetchSkillMd error classification', () => {

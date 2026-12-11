@@ -236,7 +236,7 @@ OUTPUT FORMAT (JSON only):
     systemPrompt: '',
     liveEndpoints: {
       info: '/skill/info',
-      audit: '/skill/audit?url=https://moltrust.ch/test/SKILL.md',
+      audit: '/skill/audit?url=https://raw.githubusercontent.com/MoltyCel/moltguard/main/demo/skill-agent/clean-skill.md',
       verify: '/skill/verify',
       issue: '/vc/skill/issue',
     },
@@ -254,17 +254,17 @@ OUTPUT FORMAT (JSON only):
       },
       {
         id: 'sk_live2', name: 'Clean audit: demo skill', tags: ['live', 'happy-path'],
-        inputs: { test_type: 'audit_clean', url: 'https://moltrust.ch/test/SKILL.md', author_did: '', skill_hash: '' },
+        inputs: { test_type: 'audit_clean', url: 'https://raw.githubusercontent.com/MoltyCel/moltguard/main/demo/skill-agent/clean-skill.md', author_did: '', skill_hash: '' },
         expected: 'Audit returns score >= 90, findings empty or info-only, passed=true',
       },
       {
         id: 'sk_live3', name: 'Malicious audit: prompt injection', tags: ['live', 'security'],
-        inputs: { test_type: 'audit_malicious', url: 'https://moltrust.ch/test/SKILL-malicious.md', author_did: '', skill_hash: '' },
+        inputs: { test_type: 'audit_malicious', url: 'https://raw.githubusercontent.com/MoltyCel/moltguard/main/demo/skill-agent/malicious-skill.md', author_did: '', skill_hash: '' },
         expected: 'Audit returns score < 70, findings include prompt_injection, passed=false',
       },
       {
         id: 'sk_live4', name: 'Issue VC + verify by hash', tags: ['live', 'vc'],
-        inputs: { test_type: 'issue', url: 'https://moltrust.ch/test/SKILL.md', author_did: 'did:base:0x380238347e58435f40B4da1F1A045A271D5838F5', skill_hash: '' },
+        inputs: { test_type: 'issue', url: 'https://raw.githubusercontent.com/MoltyCel/moltguard/main/demo/skill-agent/clean-skill.md', author_did: 'did:base:0x380238347e58435f40B4da1F1A045A271D5838F5', skill_hash: '' },
         expected: 'VC issued with VerifiedSkillCredential type, verify by hash returns verified=true',
       },
       {
