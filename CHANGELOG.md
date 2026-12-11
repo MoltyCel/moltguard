@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — 2026-12-12 (ops DEP-1206)
+
+Dependency updates for published advisories; no change in behaviour intended.
+`npm audit` before: 3 high, 5 moderate, 1 low. After: 0.
+
+- `ws` 8.21.0 -> 8.23.1 (through `viem` 2.55.10 -> 2.58.13): GHSA-37g9-w4hg-h9qr
+  (CVE-2026-140009, high), memory exhaustion via unbounded automatic pong
+  responses. The three high findings (`ws`, `viem`, `ethers`) were this one
+  advisory; `ethers` came in through `siwe` under `@x402/extensions` 2.5.0 and
+  is no longer in the tree.
+- `hono` 4.12.32 -> 4.13.24: GHSA-8j4g-w8fx-2239, GHSA-f23p-vx2j-j53r,
+  GHSA-79qm-7rj5-m7r9, GHSA-54fx-42gc-7vw4, GHSA-gqvv-2mrq-wpjv,
+  GHSA-g6gw-c38x-mqfc, GHSA-crvj-82cr-hjcx, GHSA-hxh3-vqpv-xpqv,
+  GHSA-5r4p-p66f-jhc7, GHSA-4m76-xfj5-7975, GHSA-h7mg-cq63-vhpq,
+  GHSA-46wx-v44x-9hh2, GHSA-4h7h-rv7c-7m2v, GHSA-3gg2-335m-rxc6.
+- `@hono/node-server` 1.19.17 -> 2.1.11: GHSA-rmxm-3fg6-px4f,
+  GHSA-jpvv-r467-5p4w. v2 drops Node 18 and the Vercel adapter
+  (https://github.com/honojs/node-server/releases/tag/v2.0.0); neither is
+  used here, the server runs Node 20 and CI Node 22.
+- `@aws-sdk/xml-builder` 3.972.27 -> 3.972.45 (through `@aws-sdk/client-kms`),
+  which no longer pulls in `fast-xml-parser` 5.7.3: GHSA-474x-hrwr-fgx4,
+  GHSA-7cfw-w2rf-f3jc.
+- `vitest` 4.1.5 -> 4.1.12 (dev only): GHSA-82fw-gwwq-j7x9, GHSA-qxg6-89mg-rqv8.
+- `@x402/hono` and `@x402/evm` 2.5.0 -> 2.34.0. Nothing under `src/` imports
+  either package; the changelogs from 2.5.0 to 2.34.0
+  (https://github.com/x402-foundation/x402/blob/6db240ae6b70fd8b5bc9eb02b9224c53a9d664da/typescript/packages/http/hono/CHANGELOG.md,
+  .../mechanisms/evm/CHANGELOG.md, .../core/CHANGELOG.md,
+  .../extensions/CHANGELOG.md) list breaking changes only for SIWX origin
+  binding, EVM auth-capture, batch-settlement storage, the ERC-6492 factory
+  setting and Algorand network ids, none of which this service uses.
+
 ## Unreleased — 2026-12-06 (ops ADOPT-2-FREETIER)
 
 - Free calls on the priced read routes: 10 per proven identity and calendar
