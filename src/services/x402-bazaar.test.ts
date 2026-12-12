@@ -12,6 +12,7 @@ import {
   GUARD_PREFIX,
   maskAddresses,
   EXAMPLE_WALLET,
+  EXAMPLE_DID,
   EXAMPLE_CONDITION_ID,
 } from './x402-bazaar.js';
 import { X402_PRICES, X402_FREE_PATHS, matchPriceKey, addressParamProblem, idParamProblem } from '../middleware/x402-prices.js';
@@ -207,7 +208,7 @@ describe('no 20-byte address in an outward field, except where one belongs', () 
   // The published example values (X402-FIX): our documented test wallet and a
   // public Polymarket condition id. Allowed by value, so a caller's address in
   // the same field is still caught.
-  const EXAMPLES = new Set([EXAMPLE_WALLET, EXAMPLE_CONDITION_ID]);
+  const EXAMPLES = new Set([EXAMPLE_WALLET, EXAMPLE_DID, EXAMPLE_CONDITION_ID]);
 
   /** Every field of the 402 body, as `path -> value`, flattened. */
   function fields(value: unknown, at = ''): Array<[string, string]> {
