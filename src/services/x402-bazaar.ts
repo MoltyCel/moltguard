@@ -28,6 +28,11 @@ import { matchPriceKey } from '../middleware/x402-prices.js';
 export const EXAMPLE_WALLET = '0xd8f5bB747f7459BF3e1cc1aD041E2cA57B946C38';
 export const EXAMPLE_MARKET_ID = '1301552';
 export const EXAMPLE_CONDITION_ID = '0xc781e58a292d54eea740c30117a52fc6382d0aa282f286997032e7f4b6862ccd';
+// GUARD-EXAMPLE (2026-12-12): the POST bodies and output examples still read
+// "0x…", "did:base:0x…", "sha256:…" and "eyJ…", and catalogues copy them as
+// they stand. Every address in an example now comes from EXAMPLE_WALLET; a
+// value we cannot show for real reads 'string', as elsewhere in this table.
+export const EXAMPLE_DID = `did:base:${EXAMPLE_WALLET}`;
 
 /** Prefix the router is mounted behind. `resource.url` and `routeTemplate` both carry it. */
 export const GUARD_PREFIX = '/guard';
@@ -235,8 +240,8 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
         type: ['VerifiableCredential'],
         issuer: 'did:web:moltrust.ch',
         issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: 'did:base:0x…' },
-        jws: 'eyJhbGciOiJFZERTQSIs…',
+        credentialSubject: { id: EXAMPLE_DID },
+        jws: 'string',
       },
     },
   },
@@ -260,9 +265,9 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
         record: {
           core: {
             enforce_version: '3.0',
-            mandate_digest: 'sha256:…',
-            transaction_digest: 'sha256:…',
-            action_digest: 'sha256:…',
+            mandate_digest: 'string',
+            transaction_digest: 'string',
+            action_digest: 'string',
             verdict: 'PERMIT',
             grant_index: 0,
             trace: [],
@@ -279,7 +284,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       'Audit an agent skill from its repository and issue a W3C Verifiable Credential over the result. Blocked on a hard fail or a score below 70.',
     bodyType: 'json',
     body: {
-      authorDID: 'did:base:0x…',
+      authorDID: EXAMPLE_DID,
       repositoryUrl: 'https://github.com/owner/repo',
     },
     output: {
@@ -289,8 +294,8 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
         type: ['VerifiableCredential'],
         issuer: 'did:web:moltrust.ch',
         issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: 'did:base:0x…' },
-        jws: 'eyJhbGciOiJFZERTQSIs…',
+        credentialSubject: { id: EXAMPLE_DID },
+        jws: 'string',
       },
     },
   },
@@ -299,7 +304,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     description:
       'Issue a W3C Verifiable Credential over a wallet prediction track record. The wallet must be linked first via POST /prediction/wallet-link.',
     bodyType: 'json',
-    body: { address: '0x…', did: 'did:base:0x…' },
+    body: { address: EXAMPLE_WALLET, did: EXAMPLE_DID },
     output: {
       type: 'json',
       example: {
@@ -307,8 +312,8 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
         type: ['VerifiableCredential'],
         issuer: 'did:web:moltrust.ch',
         issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: 'did:base:0x…' },
-        jws: 'eyJhbGciOiJFZERTQSIs…',
+        credentialSubject: { id: EXAMPLE_DID },
+        jws: 'string',
       },
     },
   },
@@ -318,7 +323,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       'Issue a buyer-agent authorization credential: spend limit, validity, merchant and category bounds.',
     bodyType: 'json',
     body: {
-      agentDID: 'did:base:0x…',
+      agentDID: EXAMPLE_DID,
       humanDID: 'did:web:example.com',
       spendLimit: 300,
       currency: 'USDC',
@@ -331,8 +336,8 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
         type: ['VerifiableCredential'],
         issuer: 'did:web:moltrust.ch',
         issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: 'did:base:0x…' },
-        jws: 'eyJhbGciOiJFZERTQSIs…',
+        credentialSubject: { id: EXAMPLE_DID },
+        jws: 'string',
       },
     },
   },
@@ -342,7 +347,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       'Issue a travel-agent authorization credential: spend limit, cabin and destination bounds, delegation chain.',
     bodyType: 'json',
     body: {
-      agentDID: 'did:base:0x…',
+      agentDID: EXAMPLE_DID,
       principalDID: 'did:web:example.com',
       spendLimit: 5000,
       currency: 'USDC',
@@ -355,8 +360,8 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
         type: ['VerifiableCredential'],
         issuer: 'did:web:moltrust.ch',
         issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: 'did:base:0x…' },
-        jws: 'eyJhbGciOiJFZERTQSIs…',
+        credentialSubject: { id: EXAMPLE_DID },
+        jws: 'string',
       },
     },
   },
