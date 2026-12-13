@@ -11,6 +11,7 @@ import {
 } from '../services/x402-receipt.js';
 import { buildPaymentRequirements, buildResourceInfo } from '../services/x402-authorization.js';
 import { buildExtensions } from '../services/x402-bazaar.js';
+import { withMoltrustExtension, attestationLink } from '../services/x402-moltrust-ext.js';
 import { gateFor, type Decision } from './moltrust-gate.js';
 import { gateBlock, parseOperatorDid } from './gate-invite.js';
 import { recordGateDecision } from '../services/gateLog.js';
@@ -324,6 +325,7 @@ export function createX402Middleware(): MiddlewareHandler {
         detail: gate.detail,
         via: gate.allowed ? (gate.via ?? 'score') : null,
         invited,
+        net: networkOf(getClientIp(c)),
       });
     };
 
@@ -438,7 +440,11 @@ export function createX402Middleware(): MiddlewareHandler {
       // CDP's validator reports 21 of 25 checks skipped for that one reason, and
       // the bazaar extension we built is never looked at. The catalogue was empty
       // because of a five-character header, not because of anything in the body.
-      const payload = {
+      // Plus the small `moltrust` entry (ops ADOPT-6-NUDGE): free allowance
+      // and attestation route, the same for every caller, dropped when it
+      // would take the header past HEADER_BUDGET (the 502 of 2026-12-13).
+      // Challenge only; settlement rebuilds from buildExtensions().
+      const payload = withMoltrustExtension({
         x402Version: 2,
         resource: buildResourceInfo(method, path),
         // Same function the settle call uses. Written out separately, the
@@ -453,7 +459,7 @@ export function createX402Middleware(): MiddlewareHandler {
           const extensions = buildExtensions(method, path);
           return extensions ? { extensions } : {};
         })(),
-      };
+      }, isCredentialIssuance(path));
 
       // What the gate decided, next to the price it produced, and on
       // `attestation_missing` the invitation to register. Body only: the
@@ -462,8 +468,12 @@ export function createX402Middleware(): MiddlewareHandler {
       if (block?.invite) gateStats.invited += 1;
       logGate(Boolean(block?.invite));
 
+      const help = attestationLink(gate?.reason);
       return {
-        headers: { 'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64') },
+        headers: {
+          'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64'),
+          ...(help ? { Link: help } : {}),
+        },
         body: {
           error: 'Payment Required',
           ...(failure ? { paymentError: failure.reason, paymentErrorDetail: failure.detail } : {}),

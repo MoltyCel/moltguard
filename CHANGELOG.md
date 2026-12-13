@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — 2026-12-13 (ops ADOPT-6-NUDGE)
+
+- x402: the 402 challenge on the priced read routes carries a small second
+  entry in `extensions`, `moltrust` (`{ info, schema }` as x402 v2 section
+  5.1.2 defines it): `free_calls_per_month`, `attestation_url_template`
+  (`GET /skill/trust-score/{did}`, free), `attestation_header`, `docs`. The
+  proofs and all header names stay in the body. Static per route; not on
+  credential issuance; dropped where it would take PAYMENT-REQUIRED past
+  3072 bytes. The first version of this (#84, an entry of about 2.7 KB
+  encoded) pushed the header block past nginx's 4k `proxy_buffer_size`: every
+  priced route answered 502 from 2026-12-13 05:28Z until the revert (#85).
+  `x402-header-budget.test.ts` now pins the size for every priced route.
+  Settlement still rebuilds its own extensions (bazaar only). `accepts`,
+  prices and the gate decision are unchanged.
+- Gate denial `attestation_missing`: `moltrustGate.attestation` names the
+  attestation route and headers as fields (without needing an operator DID),
+  and the 402 carries `Link: <https://moltrust.ch/developers.html?from=gate>; rel="help"`.
+  No change on any other reason.
+- Measurement: `gate_sources` (created on first use, pruned after 90 days
+  with `gate_decisions`) records the caller network and reason of every gate
+  decision, so a turned-away source that later brings an attestation can be
+  counted.
+
 ## Unreleased — 2026-12-13 (ops MG-402-ADDRESS)
 
 - x402: `resource.url` in the 402 (body and `PAYMENT-REQUIRED` header) and in
