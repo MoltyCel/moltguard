@@ -18,6 +18,8 @@ import {
   getEcosystemTrustScore,
   AUDITOR_VERSION,
   SkillFetchError,
+  SKILL_URL_RULE,
+  parseSkillUrl,
   recordAudit,
   normalizeSkillHash,
   getAuditByHash,
@@ -39,7 +41,7 @@ app.get('/skill/info', (c) => {
       free: [
         'GET /skill/info — This endpoint',
         'GET /skill/schema — VerifiedSkillCredential JSON schema',
-        'GET /skill/audit?url=<github-url> — Security audit (5/hr/IP)',
+        'GET /skill/audit?url=<github-url> — Security audit (5/hr/IP); github.com repository or raw.githubusercontent.com file URL only',
         'GET /skill/verify/:skillHash — Verify skill by hash',
         'GET /skill/verify/did/:did — All VCs for an author DID',
       ],
@@ -85,9 +87,13 @@ app.get('/skill/audit', async (c) => {
     return c.json({ error: 'missing_param', message: 'url query parameter is required (GitHub URL)' }, 400);
   }
 
-  // Validate it's a GitHub URL
-  if (!url.startsWith('https://')) {
-    return c.json({ error: 'invalid_url', message: 'HTTPS URL required' }, 400);
+  // Only GitHub is fetched; checked before the rate limit so a refused URL
+  // does not use up the caller's hour. fetchSkillMd checks again, including
+  // the resolved address and every redirect.
+  try {
+    parseSkillUrl(url);
+  } catch {
+    return c.json({ error: 'invalid_url', message: SKILL_URL_RULE }, 400);
   }
 
   // Validate profile
@@ -161,8 +167,10 @@ app.post('/vc/skill/issue', async (c) => {
   if (!repositoryUrl || typeof repositoryUrl !== 'string') {
     return c.json({ error: 'missing_field', message: 'repositoryUrl is required (GitHub URL)' }, 400);
   }
-  if (!repositoryUrl.startsWith('https://')) {
-    return c.json({ error: 'invalid_url', message: 'HTTPS URL required' }, 400);
+  try {
+    parseSkillUrl(repositoryUrl);
+  } catch {
+    return c.json({ error: 'invalid_url', message: SKILL_URL_RULE }, 400);
   }
 
   try {

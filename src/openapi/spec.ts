@@ -898,14 +898,15 @@ export const spec: OpenAPIV3_1.Document = {
       get: {
         tags: ['skill-verification'],
         summary: 'Audit a GitHub repo for skill integrity (free, rate-limited 5/hr)',
-        description: '8-point security audit (canonicalized auditor v1.2.0). Deductive scoring 100 → findings. Rate-limited 5 requests per hour per IP.',
+        description: '8-point security audit (canonicalized auditor v1.2.0). Deductive scoring 100 → findings. Rate-limited 5 requests per hour per IP. Fetches only from github.com and raw.githubusercontent.com over https: other hosts, redirects to other hosts and names that resolve to non-public addresses are refused with 400.',
         operationId: 'getSkillAudit',
         parameters: [
-          { name: 'url', in: 'query', required: true, schema: { type: 'string', format: 'uri' }, description: 'GitHub repository URL' },
+          { name: 'url', in: 'query', required: true, schema: { type: 'string', format: 'uri' }, description: 'https URL on github.com (repository; main/SKILL.md is read, HEAD as fallback) or raw.githubusercontent.com (SKILL.md file). No other host is accepted.' },
           { name: 'profile', in: 'query', required: false, schema: { type: 'string' }, description: 'Optional audit profile' },
         ],
         responses: {
           '200': { description: 'Audit result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SkillAuditResult' } } } },
+          '400': { description: 'invalid_url (not an https URL on github.com or raw.githubusercontent.com, or a redirect off those hosts) or blocked_address (the host resolves to a non-public address)' },
           '429': { description: 'Rate limit exceeded', content: { 'application/json': { schema: { '$ref': '#/components/schemas/RateLimitError' } } } },
         },
       },
@@ -952,7 +953,7 @@ export const spec: OpenAPIV3_1.Document = {
       post: {
         tags: ['skill-verification'],
         summary: 'Issue a VerifiedSkillCredential (paid)',
-        description: 'Premium VC issuance. Anchors hash on-chain (Base L2). Returns W3C VC with Ed25519 JWS proof.',
+        description: 'Premium VC issuance. Anchors hash on-chain (Base L2). Returns W3C VC with Ed25519 JWS proof. Body: authorDID and repositoryUrl, an https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md file); other hosts, redirects off those hosts and names that resolve to non-public addresses are refused with 400.',
         operationId: 'issueSkillVC',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '5.00', currency: 'USDC', chain: 'eip155:8453' } } as any),

@@ -8,6 +8,7 @@ import { query } from './db.js';
 import { CONFIG } from '../config.js';
 import { envOrSecretsFile } from '../secretsFile.js';
 import { childEnv } from '../childEnv.js';
+import { SkillFetchError, parseSkillUrl, guardedGet } from './skillFetch.js';
 import { createHash as cryptoHash } from 'node:crypto';
 import type {
   AuditFinding,
@@ -44,54 +45,55 @@ export function checkAuditRateLimit(ip: string): boolean {
 
 // ── GitHub fetcher ──
 
-/**
- * A fetch failure the caller caused: a URL we cannot parse, a SKILL.md that is
- * not there, one that is too large. Carries the status the route should answer
- * with, so "the repo has no SKILL.md" stops being reported as a server fault.
- */
-export class SkillFetchError extends Error {
-  constructor(message: string, readonly status: 400 | 404 | 413, readonly code: string) {
-    super(message);
-    this.name = 'SkillFetchError';
-  }
-}
+// SkillFetchError and the URL/address rules live in skillFetch.ts; re-exported
+// here because routes and tests import them from this module.
+export { SkillFetchError, SKILL_URL_RULE, parseSkillUrl } from './skillFetch.js';
 
+// Byte cap while reading, so an oversized body is not buffered whole. The
+// 100KB limit itself stays on characters, as before.
+const MAX_SKILL_BYTES = MAX_SKILL_SIZE * 4;
+
+/**
+ * Fetch SKILL.md from GitHub. Accepts a github.com repository URL (reads
+ * main/SKILL.md, falls back to HEAD) or a raw.githubusercontent.com file URL;
+ * every other URL is refused with 400 before anything is fetched. See
+ * skillFetch.ts for the address and redirect checks.
+ */
 export async function fetchSkillMd(githubUrl: string): Promise<{
   content: string;
   name: string;
   version: string;
 }> {
-  // Normalize URL to raw content
+  const url = parseSkillUrl(githubUrl);
   let rawUrl: string;
-  if (githubUrl.includes('raw.githubusercontent.com')) {
-    rawUrl = githubUrl;
-  } else if (githubUrl.includes('github.com')) {
-    const match = githubUrl.match(/github\.com\/([^/]+)\/([^/]+)/);
+  if (url.hostname === 'raw.githubusercontent.com') {
+    rawUrl = url.href;
+  } else {
+    const match = url.pathname.match(/^\/([^/]+)\/([^/]+)/);
     if (!match) throw new SkillFetchError('Invalid GitHub URL', 400, 'invalid_url');
     const [, org, repo] = match;
     const cleanRepo = repo.replace(/\.git$/, '');
     rawUrl = `https://raw.githubusercontent.com/${org}/${cleanRepo}/main/SKILL.md`;
-  } else {
-    // Accept any HTTPS URL as direct link to SKILL.md content
-    rawUrl = githubUrl;
   }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), GITHUB_TIMEOUT);
+  const opts = { signal: controller.signal, maxBytes: MAX_SKILL_BYTES };
 
   try {
-    const resp = await fetch(rawUrl, { signal: controller.signal });
-    if (!resp.ok) {
+    let resp = await guardedGet(rawUrl, opts);
+    if (resp.status < 200 || resp.status >= 300) {
       // Try HEAD branch as fallback
-      const headUrl = rawUrl.replace('/main/', '/HEAD/');
-      const resp2 = await fetch(headUrl, { signal: controller.signal });
-      if (!resp2.ok) throw new SkillFetchError(`SKILL.md not found (HTTP ${resp.status})`, 404, 'skill_md_not_found');
-      const content = await resp2.text();
-      if (content.length > MAX_SKILL_SIZE) throw new SkillFetchError('SKILL.md exceeds 100KB limit', 413, 'skill_md_too_large');
-      return { content, ...extractMeta(content) };
+      const first = resp.status;
+      resp = await guardedGet(rawUrl.replace('/main/', '/HEAD/'), opts);
+      if (resp.status < 200 || resp.status >= 300) {
+        throw new SkillFetchError(`SKILL.md not found (HTTP ${first})`, 404, 'skill_md_not_found');
+      }
     }
-    const content = await resp.text();
-    if (content.length > MAX_SKILL_SIZE) throw new SkillFetchError('SKILL.md exceeds 100KB limit', 413, 'skill_md_too_large');
+    const content = resp.body;
+    if (content === null || content.length > MAX_SKILL_SIZE) {
+      throw new SkillFetchError('SKILL.md exceeds 100KB limit', 413, 'skill_md_too_large');
+    }
     return { content, ...extractMeta(content) };
   } finally {
     clearTimeout(timeout);
@@ -431,14 +433,24 @@ export function isPlaceholderSecret(matchedLine: string): boolean {
   return false;
 }
 
-function redactSecret(line: string): string {
-  return line.replace(
+// Masks every secret the scan can report. Token-shaped secrets keep their first
+// four characters; key = "value" assignments (generic_secret,
+// aws_secret_config) keep the key name, the value becomes ***. If any
+// SECRETS_PATTERNS entry still matches afterwards, the line is dropped
+// entirely, so a finding never carries a secret in clear.
+export function redactSecret(line: string): string {
+  const masked = line.replace(
     /\b(sk-[a-zA-Z0-9]+|ghp_[a-zA-Z0-9]+|github_pat_[a-zA-Z0-9_]+|AKIA[0-9A-Z]+|eyJ[a-zA-Z0-9._-]+|xox[abpr]-[a-zA-Z0-9-]+|sk-ant-[a-zA-Z0-9_-]+)\b/g,
     (match) => match.substring(0, 4) + '***[REDACTED]'
   ).replace(
     /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
     '-----BEGIN ***[REDACTED] PRIVATE KEY-----'
+  ).replace(
+    /((?:password|passwd|pwd|secret|api[_-]?key|auth[_-]?token|aws_secret_access_key)\s*[:=]\s*)(["']?)[^\s"']+\2/gi,
+    (_m, key: string, quote: string) => `${key}${quote}***${quote}`
   );
+  if (SECRETS_PATTERNS.some((p) => p.regex.test(masked))) return '***[REDACTED LINE]';
+  return masked;
 }
 
 // Repo-level LICENSE check — for skill bundles where individual SKILL.md files
