@@ -241,8 +241,13 @@ describe('settle after a successful answer: GET /api/agent/score', () => {
     // of its own, so look for what only the handler's answer contains.
     expect(text).not.toContain('base-23456700');
     expect(text).not.toContain('"walletAge":15');
-    expect(text).not.toContain(TARGET);
     const body = JSON.parse(text);
+    // The address the caller asked about goes back in resource.url, the URL
+    // that was called (MG-402-ADDRESS), and nowhere else.
+    const called = `https://api.moltrust.ch/guard/api/agent/score/${TARGET}`;
+    expect(body.resource.url).toBe(called);
+    expect(body.x402.resource.url).toBe(called);
+    expect(text.split(TARGET).length - 1).toBe(2);
     expect(body.paymentError).toBe('settlement_rejected');
     expect(body.accepts[0].amount).toBe('10000');
     expect(res.headers.get('PAYMENT-REQUIRED')).toBeTruthy();

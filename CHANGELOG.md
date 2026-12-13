@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — 2026-12-13 (ops MG-402-ADDRESS)
+
+- x402: `resource.url` in the 402 (body and `PAYMENT-REQUIRED` header) and in
+  the settle payload is the URL that was called, e.g.
+  `https://api.moltrust.ch/guard/api/agent/score/0x…40 hex`, not the route
+  template `…/score/:address`. The catalogue entry is unchanged: the
+  facilitator keys it on origin + bazaar `routeTemplate`
+  (`@x402/extensions` `extractDiscoveryInfo`), so the caller's address stays
+  out of it. A test feeds every priced route through that function. Priced
+  paths without a valid template keep their addresses masked. Routes without
+  a path parameter are unchanged. Prices unchanged.
+- `/guard/mcp` answers 308 to `https://api.moltrust.ch/mcp` with a JSON body
+  naming the MCP endpoint and server card, instead of a bare 404. MoltGuard
+  has no MCP server; clients that know `/guard/` from an x402 catalogue append
+  `/mcp` to it.
+
 ## Unreleased — 2026-12-12 (ops DEP-1206)
 
 Dependency updates for published advisories; no change in behaviour intended.
