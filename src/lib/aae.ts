@@ -62,11 +62,14 @@ export function buildDefaultAAE(
 /** Does `pattern` from the base cover `candidate` from the caller? */
 function covers(pattern: string, candidate: string): boolean {
   if (pattern === '**' || pattern === candidate) return true;
-  if (pattern === '*') return !candidate.includes('/');
+  // A multi-segment wildcard in the candidate spans any number of segments,
+  // so a single-segment pattern never covers it.
+  const singleSegment = (s: string) => !s.includes('/') && !s.includes('**');
+  if (pattern === '*') return singleSegment(candidate);
   if (pattern.endsWith('/**')) return candidate.startsWith(pattern.slice(0, -2));
   if (pattern.endsWith('/*')) {
     const head = pattern.slice(0, -1);
-    return candidate.startsWith(head) && !candidate.slice(head.length).includes('/');
+    return candidate.startsWith(head) && singleSegment(candidate.slice(head.length));
   }
   return false;
 }
