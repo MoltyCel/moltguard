@@ -11,7 +11,6 @@ import {
 } from '../services/x402-receipt.js';
 import { buildPaymentRequirements, buildResourceInfo } from '../services/x402-authorization.js';
 import { buildExtensions } from '../services/x402-bazaar.js';
-import { buildMoltrustExtension, attestationLink, MOLTRUST_EXTENSION_KEY } from '../services/x402-moltrust-ext.js';
 import { gateFor, type Decision } from './moltrust-gate.js';
 import { gateBlock, parseOperatorDid } from './gate-invite.js';
 import { recordGateDecision } from '../services/gateLog.js';
@@ -325,7 +324,6 @@ export function createX402Middleware(): MiddlewareHandler {
         detail: gate.detail,
         via: gate.allowed ? (gate.via ?? 'score') : null,
         invited,
-        net: networkOf(getClientIp(c)),
       });
     };
 
@@ -452,13 +450,8 @@ export function createX402Middleware(): MiddlewareHandler {
         // omit this and the endpoint stays unfindable however often it is
         // paid for.
         ...(() => {
-          // Plus the `moltrust` entry (ops ADOPT-6-NUDGE): free allowance and
-          // the attestation route as fields, the same for every caller.
-          // Challenge only; settlement rebuilds from buildExtensions().
-          const extensions: Record<string, unknown> = { ...(buildExtensions(method, path) ?? {}) };
-          const own = buildMoltrustExtension(isCredentialIssuance(path));
-          if (own) extensions[MOLTRUST_EXTENSION_KEY] = own;
-          return Object.keys(extensions).length ? { extensions } : {};
+          const extensions = buildExtensions(method, path);
+          return extensions ? { extensions } : {};
         })(),
       };
 
@@ -469,12 +462,8 @@ export function createX402Middleware(): MiddlewareHandler {
       if (block?.invite) gateStats.invited += 1;
       logGate(Boolean(block?.invite));
 
-      const help = attestationLink(gate?.reason);
       return {
-        headers: {
-          'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64'),
-          ...(help ? { Link: help } : {}),
-        },
+        headers: { 'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64') },
         body: {
           error: 'Payment Required',
           ...(failure ? { paymentError: failure.reason, paymentErrorDetail: failure.detail } : {}),

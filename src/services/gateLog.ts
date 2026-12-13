@@ -52,10 +52,6 @@ function pruneOccasionally(): void {
   lastPrune = now;
   query(`DELETE FROM gate_decisions WHERE ts < now() - interval '${RETENTION_DAYS} days'`)
     .catch((err) => console.warn(`[gate-log] prune failed: ${(err as Error).message}`));
-  if (sourcesReady) {
-    query(`DELETE FROM gate_sources WHERE ts < now() - interval '${RETENTION_DAYS} days'`)
-      .catch((err) => console.warn(`[gate-log] prune failed: ${(err as Error).message}`));
-  }
 }
 
 export interface GateDecisionRow {
@@ -75,49 +71,6 @@ export interface GateDecisionRow {
   via?: "score" | "track_record" | null;
   /** The 402 that answered this request carried a registration invite. */
   invited?: boolean;
-  /**
-   * The caller's network (/24, IPv6 /48), as the free tier counts it. Written
-   * to gate_sources, not gate_decisions: `attestation_missing` carries no DID,
-   * so the network is the only thing that links a turned-away request to a
-   * later one that brought an attestation (ops ADOPT-6-NUDGE, measurement).
-   */
-  net?: string | null;
-}
-
-let sourcesReady: Promise<void> | null = null;
-
-/**
- * Created on first use, like x402_free_calls: no manual migration step that a
- * deploy could miss. Pruned with gate_decisions.
- */
-function ensureSources(): Promise<void> {
-  if (!sourcesReady) {
-    sourcesReady = query(`
-      CREATE TABLE IF NOT EXISTS gate_sources (
-        ts     TIMESTAMPTZ NOT NULL DEFAULT now(),
-        net    TEXT NOT NULL,
-        reason TEXT NOT NULL,
-        did    TEXT
-      );
-      CREATE INDEX IF NOT EXISTS gate_sources_net_ts ON gate_sources (net, ts);
-      COMMENT ON TABLE gate_sources IS
-        'One row per gate decision with the caller network (ops ADOPT-6-NUDGE). Written by moltguard src/services/gateLog.ts.';
-    `).then(() => undefined, (err) => {
-      sourcesReady = null;
-      throw err;
-    });
-  }
-  return sourcesReady;
-}
-
-function recordSource(row: GateDecisionRow): void {
-  if (!row.net) return;
-  ensureSources()
-    .then(() => query(
-      `INSERT INTO gate_sources (net, reason, did) VALUES ($1, $2, $3)`,
-      [row.net, row.reason, row.did ?? null],
-    ))
-    .catch(complain);
 }
 
 /**
@@ -160,7 +113,6 @@ function insertBase(row: GateDecisionRow) {
 /** Record one decision. Never throws, never awaited. */
 export function recordGateDecision(row: GateDecisionRow): void {
   pruneOccasionally();
-  recordSource(row);
   const written = () => { gateLogStats.written += 1; };
   if (hasInvited === false) {
     insertBase(row).then(written).catch(complain);
