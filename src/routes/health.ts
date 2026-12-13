@@ -8,6 +8,7 @@ import { gateLogStats } from '../services/gateLog.js';
 import { gateStats } from '../middleware/x402.js';
 import { freeTierStats, FREE_CALLS_PER_MONTH, NET_DAILY_CAP, HOW_TEXT } from '../services/free-tier.js';
 import type { ApiInfo } from '../types/index.js';
+import { API_INFO_ENDPOINTS } from './api-info-endpoints.js';
 
 const app = new Hono();
 
@@ -77,47 +78,7 @@ app.get('/api/info', (c) => {
           },
         }
       : {}),
-    endpoints: {
-      free: [
-        'GET  /health',
-        'GET  /api/info',
-        'GET  /api/agent/sample',
-        'GET  /api/market/sample',
-        'GET  /api/agent/score-free/:address  (1/10min)',
-        'GET  /api/market/check-free/:id      (1/10min)',
-        'POST /api/credential/verify',
-        'GET  /skill/info',
-        'GET  /skill/schema',
-        'GET  /skill/audit?url=<github-url>   (5/hr)',
-        'GET  /skill/verify/:skillHash',
-        'GET  /skill/verify/did/:did',
-        'GET  /shopping/info',
-        'GET  /shopping/schema',
-        'GET  /shopping/receipt/:id',
-        'POST /shopping/verify',
-        'GET  /travel/info',
-        'GET  /travel/schema',
-        'GET  /travel/receipt/:id',
-        'GET  /travel/trip/:tripId',
-        'POST /travel/verify',
-        'POST /prediction/wallet-link',
-        'GET  /prediction/wallet/:address',
-        'GET  /prediction/leaderboard',
-      ],
-      paid: [
-        'GET  /api/agent/score/:address    ($0.01)',
-        'GET  /api/agent/detail/:address   ($0.01)',
-        'GET  /api/sybil/scan/:address     ($0.02)',
-        'GET  /api/market/check/:id        ($0.01)',
-        'GET  /api/market/feed             ($0.02)',
-        'POST /api/credential/issue        ($0.02)',
-        'POST /vc/skill/issue              ($5.00)',
-        'GET  /prediction/integrity/:id    ($0.02)',
-        'POST /vc/prediction/issue         ($5.00)',
-        'POST /vc/buyer-agent/issue        ($5.00)',
-        'POST /vc/travel-agent/issue       ($5.00)',
-      ],
-    },
+    endpoints: API_INFO_ENDPOINTS,
     pricing: {
       currency: 'USDC',
       chain: CONFIG.isTestnet ? 'Base Sepolia' : 'Base',
