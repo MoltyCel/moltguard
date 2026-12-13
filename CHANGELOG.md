@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — 2026-12-13 (ops ADOPT-6-NUDGE)
+
+- x402: the 402 challenge on the priced read routes carries a second entry in
+  `extensions`, `moltrust` (`{ info, schema }` as x402 v2 section 5.1.2
+  defines it): the monthly free allowance, the three ways to prove an
+  identity for it (headers named), and the free attestation route
+  `GET /skill/trust-score/{did}` with the headers to send it in. Static per
+  route, so `PAYMENT-REQUIRED` stays identical for every caller; not on
+  credential issuance. Settlement still rebuilds its own extensions
+  (bazaar only), so nothing a client echoes reaches the facilitator.
+  `accepts`, prices and the gate decision are unchanged.
+- Gate denial `attestation_missing`: `moltrustGate.attestation` names the
+  attestation route and headers as fields (without needing an operator DID),
+  and the 402 carries `Link: <https://moltrust.ch/developers.html?from=gate>; rel="help"`.
+  No change on any other reason.
+- Measurement: `gate_sources` (created on first use, pruned after 90 days
+  with `gate_decisions`) records the caller network and reason of every gate
+  decision, so a turned-away source that later brings an attestation can be
+  counted.
+
 ## Unreleased — 2026-12-13 (ops MG-402-ADDRESS)
 
 - x402: `resource.url` in the 402 (body and `PAYMENT-REQUIRED` header) and in
