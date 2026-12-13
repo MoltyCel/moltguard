@@ -99,8 +99,15 @@ export async function verifyBinding(
     return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err.message}` };
   }
 
-  // 5. Mark nonce as used (prevent replay)
-  await query('UPDATE vc_challenges SET used = TRUE WHERE nonce = $1', [nonce]);
+  // 5. Mark nonce as used (prevent replay). The read in step 1 and this write
+  // are two statements, so only the request whose UPDATE flips the row wins.
+  const consumed = await query(
+    'UPDATE vc_challenges SET used = TRUE WHERE nonce = $1 AND used = FALSE',
+    [nonce]
+  );
+  if (!consumed.rowCount) {
+    return { verified: false, error: 'nonce_already_used', status: 409, detail: 'This nonce has already been consumed (replay protection).' };
+  }
 
   return {
     verified: true,
