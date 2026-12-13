@@ -42,9 +42,34 @@ export interface Invite {
   text: string;
 }
 
+/**
+ * On `attestation_missing`, the way to the attestation as fields (ops
+ * ADOPT-6-NUDGE). `detail` says the same in a sentence; a client acts on
+ * fields. Unlike the invite this needs no operator: the attestation is free
+ * for any registered DID, and naming where it comes from credits no one.
+ */
+export interface AttestationHint {
+  url_template: string;
+  header: string;
+  also_send: string[];
+  price: 'free';
+  register_challenge_url: string;
+  docs: string;
+}
+
+export const ATTESTATION_HINT: AttestationHint = {
+  url_template: 'https://api.moltrust.ch/skill/trust-score/{did}',
+  header: 'x-moltrust-attestation',
+  also_send: ['x-moltrust-timestamp', 'x-moltrust-proof'],
+  price: 'free',
+  register_challenge_url: CHALLENGE_URL,
+  docs: 'https://moltrust.ch/developers.html?from=gate',
+};
+
 export interface GateBlock {
   reason: string;
   detail: string;
+  attestation?: AttestationHint;
   invite?: Invite;
 }
 
@@ -75,6 +100,7 @@ export function gateBlock(gate: Decision, operatorDid: string | null): GateBlock
   return {
     reason: gate.reason,
     detail: gate.detail,
+    ...(gate.reason === 'attestation_missing' ? { attestation: ATTESTATION_HINT } : {}),
     ...(invite ? { invite } : {}),
   };
 }
