@@ -17,6 +17,7 @@ import {
 } from './x402-bazaar.js';
 import { X402_PRICES, X402_FREE_PATHS, matchPriceKey, addressParamProblem, idParamProblem } from '../middleware/x402-prices.js';
 import { buildResourceInfo, buildPaymentRequirements } from './x402-authorization.js';
+import { extractDiscoveryInfo } from '@x402/extensions/bazaar';
 
 describe('the catalogue covers exactly what we charge for', () => {
   it('every priced endpoint has an entry', () => {
@@ -172,8 +173,9 @@ describe('service metadata stays inside what a facilitator will keep', () => {
 
   it('rides on resource, where clients echo it, and does not disturb the v2 fields', () => {
     const r = buildResourceInfo('GET', '/api/agent/score/0xabc') as any;
-    // The route, not the request: a facilitator catalogues this string.
-    expect(r.url).toBe('https://api.moltrust.ch/guard/api/agent/score/:address');
+    // The URL that was called (MG-402-ADDRESS). The catalogue key comes from
+    // the extension's routeTemplate, see the block on catalogue entries below.
+    expect(r.url).toBe('https://api.moltrust.ch/guard/api/agent/score/0xabc');
     expect(r.description).toBe(BAZAAR_ENDPOINTS['GET /api/agent/score'].description);
     expect(r.mimeType).toBe('application/json');
     expect(r.serviceName).toBe(SERVICE_NAME);
@@ -186,7 +188,8 @@ describe('service metadata stays inside what a facilitator will keep', () => {
     const r = buildResourceInfo('GET', `/api/agent/detail/${paid}`) as any;
     expect(r.description).not.toContain(paid);
     expect(r.description).not.toContain('/api/agent/detail');
-    expect(r.url).not.toContain(paid);
+    // The caller's own address, sent back to the caller: the URL they called.
+    expect(r.url).toBe(`https://api.moltrust.ch/guard/api/agent/detail/${paid}`);
   });
 
   it('masks an address even on a priced path the table does not describe', () => {
@@ -198,13 +201,15 @@ describe('service metadata stays inside what a facilitator will keep', () => {
   });
 });
 
-// An address is allowed to leave the process in the two fields that exist to
-// carry one: the USDC contract and the wallet that gets paid. Anywhere else in
-// an outward payload it is something about a caller or about us that nobody
-// asked us to publish — and the catalogue entry is permanent and public.
+// An address is allowed to leave the process in the fields that exist to carry
+// one: the USDC contract, the wallet that gets paid, and in the 402 the URL the
+// caller called (their own path, sent back to them). Anywhere else in an
+// outward payload it is something about a caller or about us that nobody asked
+// us to publish — and the catalogue entry is permanent and public.
 describe('no 20-byte address in an outward field, except where one belongs', () => {
   const ADDRESS = /0x[0-9a-fA-F]{40}/;
   const ALLOWED = new Set(['asset', 'payTo']);
+  const calledUrl = (path: string) => `https://api.moltrust.ch${GUARD_PREFIX}${path}`;
   // The published example values (X402-FIX): our documented test wallet and a
   // public Polymarket condition id. Allowed by value, so a caller's address in
   // the same field is still caught.
@@ -243,12 +248,31 @@ describe('no 20-byte address in an outward field, except where one belongs', () 
     const takesParam = entry && 'routeTemplate' in entry && entry.routeTemplate;
     const path = takesParam ? `${route}/${PAID}` : route;
 
-    it(`${key} publishes no address outside asset and payTo`, () => {
+    it(`${key} publishes no address outside asset, payTo and the called URL`, () => {
       const offenders = fields(outwardBody(method, path))
         .filter(([, v]) => ADDRESS.test(v))
         .filter(([at]) => !ALLOWED.has(at.split('.').pop() ?? ''))
+        .filter(([at, v]) => !(at === 'resource.url' && v === calledUrl(path)))
         .filter(([, v]) => !EXAMPLES.has(v));
       expect(offenders, `fields carrying an address: ${JSON.stringify(offenders)}`).toEqual([]);
+    });
+
+    // The catalogue entry, as the facilitator writes it from our settle
+    // payload: @x402/extensions' own extractDiscoveryInfo, not a copy of it.
+    // This is what the 2026-10-05 fix protected, and it must still hold with
+    // the concrete URL in resource.url.
+    it(`${key} catalogue entry carries no caller address`, () => {
+      const body = outwardBody(method, path);
+      const entryOut = extractDiscoveryInfo(
+        body as any, body.accepts[0] as any,
+      ) as Record<string, unknown> | null;
+      expect(entryOut, 'the facilitator would not catalogue this endpoint at all').not.toBeNull();
+      expect(entryOut!.resourceUrl).toBe(
+        `https://api.moltrust.ch${(entry as any).routeTemplate ?? `${GUARD_PREFIX}${route}`}`,
+      );
+      const offenders = fields(entryOut)
+        .filter(([, v]) => v.includes(PAID));
+      expect(offenders, `catalogue fields carrying the caller: ${JSON.stringify(offenders)}`).toEqual([]);
     });
   }
 
@@ -258,8 +282,53 @@ describe('no 20-byte address in an outward field, except where one belongs', () 
     const offenders = fields(body)
       .filter(([, v]) => ADDRESS.test(v))
       .filter(([at]) => !ALLOWED.has(at.split('.').pop() ?? ''))
+      .filter(([at, v]) => !(at === 'resource.url' && v === calledUrl(`/api/agent/score/${PAID}`)))
       .filter(([, v]) => !EXAMPLES.has(v));
     expect(offenders.map(([at]) => at)).toEqual(['resource.description']);
+  });
+
+  it('the catalogue check is not vacuous: without routeTemplate the caller is in the key', () => {
+    const body: any = outwardBody('GET', `/api/agent/score/${PAID}`);
+    delete body.extensions.bazaar.routeTemplate;
+    const entryOut = extractDiscoveryInfo(body, body.accepts[0]) as any;
+    expect(entryOut.resourceUrl).toContain(PAID);
+  });
+});
+
+// MG-402-ADDRESS (2026-12-13): the 402 named the route template as the URL to
+// pay for. One case per priced route: resource.url is the URL that was called,
+// in the PAYMENT-REQUIRED header and in the body alike (both come from here).
+describe('resource.url is the URL that was called', () => {
+  const VALUE: Record<string, string> = {
+    address: '0x1a2B3c4D5e6F7a8B9c0D1e2F3a4B5c6D7e8F9a0B',
+    marketId: '1339767',
+    market_id: EXAMPLE_CONDITION_ID,
+    id: EXAMPLE_CONDITION_ID,
+  };
+  for (const key of Object.keys(X402_PRICES)) {
+    const [method, route] = key.split(' ');
+    const tpl = (BAZAAR_ENDPOINTS[key] as any)?.routeTemplate as string | undefined;
+    if (tpl) {
+      const path = tpl.slice(GUARD_PREFIX.length).replace(/:([A-Za-z_]+)/g, (_m, n) => VALUE[n]);
+      it(`${key}: ${path}`, () => {
+        expect(path).not.toContain(':');
+        expect(buildResourceInfo(method, path).url).toBe(`https://api.moltrust.ch${GUARD_PREFIX}${path}`);
+      });
+      // A literal placeholder is what that caller called; it is not filled in.
+      it(`${key}: the bare template answers with itself`, () => {
+        expect(buildResourceInfo(method, tpl.slice(GUARD_PREFIX.length)).url).toBe(`https://api.moltrust.ch${tpl}`);
+      });
+    } else {
+      // Silence check: a route without a placeholder reads as it did before.
+      it(`${key}: unchanged, no placeholder`, () => {
+        expect(buildResourceInfo(method, route).url).toBe(`https://api.moltrust.ch${GUARD_PREFIX}${route}`);
+      });
+    }
+  }
+
+  it('origin and prefix are fixed, whatever the path holds', () => {
+    const r = buildResourceInfo('GET', '/api/agent/score/a b');
+    expect(r.url).toBe('https://api.moltrust.ch/guard/api/agent/score/a%20b');
   });
 });
 

@@ -12,7 +12,7 @@
 import type { Address } from 'viem';
 import {
   SERVICE_NAME, SERVICE_TAGS, SERVICE_ICON_URL, SERVICE_DESCRIPTION,
-  GUARD_PREFIX, bazaarEntryFor, maskAddresses,
+  GUARD_PREFIX, bazaarEntryFor, maskAddresses, isValidRouteTemplate,
 } from './x402-bazaar.js';
 
 export const USDC_DECIMALS = 6;
@@ -279,16 +279,26 @@ export function buildPaymentRequirements(
 /**
  * ResourceInfo per @x402/core: what is being bought, separate from the terms.
  *
- * Both fields describe the route, not the request. They used to be built from
- * the concrete path, so the address of whoever paid first ended up in the
- * public catalogue entry — ours did, from 2026-09-23 until 2026-10-05. The
- * route template and the table's own sentence say the same thing about the
- * endpoint without saying anything about a caller.
+ * `url` is the URL that was called, as @x402/core's own server builds it. Up
+ * to 2026-12-13 it was the route template, and a buyer who asked for
+ * /score/0xabc… was told to pay for /score/:address (MG-402-ADDRESS).
+ *
+ * The template went in on 2026-10-05 to keep the payer's address out of the
+ * public catalogue entry; ours stood there from 2026-09-23. That protection now
+ * rests where the catalogue key is made: the facilitator (@x402/extensions,
+ * extractDiscoveryInfo) keys the entry on origin + bazaar `routeTemplate` and
+ * takes only the origin from `resource.url`. So the concrete path goes out
+ * only where the extension carries a valid template; every other priced path
+ * keeps its addresses masked. The description is the table's sentence, never
+ * the path. Origin and prefix are fixed, not taken from the Host header; the
+ * query string is left off, no priced route reads one.
  */
 export function buildResourceInfo(method: string, path: string) {
   const entry = bazaarEntryFor(method, path);
-  const route = (entry && 'routeTemplate' in entry && entry.routeTemplate)
-    || `${GUARD_PREFIX}${maskAddresses(path)}`;
+  const keyedByTemplate = entry?.method === 'GET'
+    && typeof entry.routeTemplate === 'string'
+    && isValidRouteTemplate(entry.routeTemplate);
+  const route = `${GUARD_PREFIX}${keyedByTemplate ? encodeURI(path) : maskAddresses(path)}`;
   return {
     url: `https://api.moltrust.ch${route}`,
     description: entry?.description ?? SERVICE_DESCRIPTION,
