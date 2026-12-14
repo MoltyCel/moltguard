@@ -1,5 +1,6 @@
 // MT Skill Verification routes — audit, issue, verify endpoints
 import { Hono } from 'hono';
+import { getClientIp } from '../middleware/clientIp.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,
@@ -99,10 +100,9 @@ app.get('/skill/audit', async (c) => {
   // Validate profile
   const profile: AuditProfile = profileParam === 'claude_skill' ? 'claude_skill' : 'default';
 
-  // Rate limit: 5 per hour per IP
-  const ip = c.req.header('x-real-ip')
-    || c.req.header('x-forwarded-for')?.split(',').pop()?.trim()
-    || 'unknown';
+  // Rate limit: 5 per hour per IP. The client IP comes from getClientIp, which
+  // reads forwarding headers only from a trusted proxy, like the other limits.
+  const ip = getClientIp(c);
   if (!checkAuditRateLimit(ip)) {
     return c.json({ error: 'rate_limited', message: 'Audit rate limit: 5 per hour. Try again later.' }, 429);
   }
