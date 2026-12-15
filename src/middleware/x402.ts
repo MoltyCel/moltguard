@@ -25,6 +25,9 @@ import {
 import { getClientIp } from './clientIp.js';
 import { HEADER_PROOF } from './moltrust-gate.js';
 
+/** Why a payment did not unlock the request; `txHash` when it was settled anyway. */
+type PaymentFailure = { reason: string; detail: string; txHash?: string };
+
 /** Routes that mint a signed credential — never waived by a hackathon key. */
 const CREDENTIAL_ISSUANCE = [
   '/vc/skill/issue',
@@ -431,7 +434,7 @@ export function createX402Middleware(): MiddlewareHandler {
     // The 402, as a value: the normal path sends it with c.json, the
     // settle-after-answer path builds a Response from it when settlement fails
     // after the handler has already answered.
-    const paymentRequired = (failure: { reason: string; detail: string } | null) => {
+    const paymentRequired = (failure: PaymentFailure | null) => {
       // The x402 object, built once and sent twice: base64 in the header, and
       // bare at the top level of the body.
       //
@@ -473,10 +476,15 @@ export function createX402Middleware(): MiddlewareHandler {
         headers: {
           'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64'),
           ...(help ? { Link: help } : {}),
+          // Settled but not yet readable: the same request again collects it.
+          ...(failure?.txHash ? { 'Retry-After': '5' } : {}),
         },
         body: {
           error: 'Payment Required',
           ...(failure ? { paymentError: failure.reason, paymentErrorDetail: failure.detail } : {}),
+          // The transaction that already paid for this request. Present only
+          // when money has moved; do not pay again, repeat the request.
+          ...(failure?.txHash ? { paymentTransaction: failure.txHash } : {}),
           ...(block ? { moltrustGate: block } : {}),
           // Free calls left for this caller, when they reset, and the free
           // attestation that earns the discount. Body only, like moltrustGate.
@@ -506,7 +514,7 @@ export function createX402Middleware(): MiddlewareHandler {
       })).toString('base64'),
     ];
 
-    let failure: { reason: string; detail: string } | null = null;
+    let failure: PaymentFailure | null = null;
     const priceKey = matchPriceKey(method, path);
     if (paymentHeader && priceKey !== null && SETTLE_AFTER_ANSWER.has(priceKey)) {
       // Settle after a successful answer (X402-DOOR, round 1). The handler runs
@@ -594,7 +602,7 @@ export function createX402Middleware(): MiddlewareHandler {
         // Settlement failed after the handler answered: the answer is
         // discarded unread and the caller gets the ordinary 402.
         const { headers: challengeHeaders, body: challenge } = paymentRequired(
-          { reason: outcome.reason, detail: outcome.detail });
+          { reason: outcome.reason, detail: outcome.detail, txHash: outcome.txHash });
         const headers = new Headers(baseHeaders);
         headers.delete('content-length');
         headers.set('Content-Type', 'application/json');
@@ -613,7 +621,7 @@ export function createX402Middleware(): MiddlewareHandler {
         logGate(false);
         return next();
       }
-      failure = { reason: outcome.reason, detail: outcome.detail };
+      failure = { reason: outcome.reason, detail: outcome.detail, txHash: outcome.txHash };
     }
 
     const { headers: challengeHeaders, body: challenge } = paymentRequired(failure);

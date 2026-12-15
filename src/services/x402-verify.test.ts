@@ -24,7 +24,7 @@ vi.mock('viem', async (importOriginal) => {
   };
 });
 
-const { verifyPayment } = await import('./x402-verify.js');
+const { verifyPayment, __testing } = await import('./x402-verify.js');
 const { CONFIG } = await import('../config.js');
 
 const WALLET = '0x380238347e58435f40B4da1F1A045A271D5838F5';
@@ -407,7 +407,10 @@ describe('EIP-3009 settlement', () => {
   });
 
   it('does not serve on a settle response alone', async () => {
-    // The facilitator names a transaction that is not on the chain.
+    // The facilitator names a transaction our node never shows. Nothing is
+    // served; the nonce stays bound to that transaction (no release) and the
+    // answer names it, so the payer can come back for it.
+    __testing.setReceiptWait(20, 5);
     settleMock.mockResolvedValue({ ok: true, txHash: SETTLED_TX });
     getTransactionReceipt.mockRejectedValue(
       Object.assign(new Error('not found'), { name: 'TransactionReceiptNotFoundError' }),
@@ -416,7 +419,17 @@ describe('EIP-3009 settlement', () => {
     const result = await verifyPayment(authHeader(), 0.05, '/api/agent/score', WALLET);
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe('tx_not_settled');
+    if (!result.ok) {
+      expect(result.reason).toBe('settlement_pending');
+      expect(result.txHash).toBe(SETTLED_TX);
+    }
+    expect(getTransactionReceipt.mock.calls.length).toBeGreaterThan(1);
+    const releases = queryMock.mock.calls.filter((c) =>
+      String(c[0]).includes('DELETE FROM x402_authorizations'),
+    );
+    expect(releases).toHaveLength(0);
+    const bind = queryMock.mock.calls.find((c) => String(c[0]).includes('UPDATE x402_authorizations'));
+    expect(bind?.[1]).toEqual(['0x' + 'ab'.repeat(32), PAYER.toLowerCase(), SETTLED_TX]);
   });
 
   it('rejects a settlement that moved less than the price', async () => {
