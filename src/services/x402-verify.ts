@@ -49,7 +49,28 @@ export type VerifyOutcome =
   // receipt that proves the transfer. Null only where a stubbed chain client
   // returns a receipt without one.
   | { ok: true; txHash: string; paid: bigint; payer: string | null; block: number | null }
-  | { ok: false; reason: string; detail: string };
+  // `txHash` is set when money has already moved for this request (a settlement
+  // whose receipt the RPC node has not shown us yet). The caller repeats the
+  // same request with the same payment header and gets the answer.
+  | { ok: false; reason: string; detail: string; txHash?: string };
+
+/**
+ * How long a facilitator settlement is given to show up at our RPC node.
+ *
+ * The facilitator answers as soon as its own node has the block; ours can be a
+ * block or two behind. Reading once turned a paid call into a 402
+ * tx_not_settled (agent/score, 2026-12-14, block 70499771). Base produces a
+ * block every two seconds, so 15 s covers several blocks of lag while keeping
+ * the request well inside any proxy timeout. Mutable for tests only.
+ */
+const RECEIPT_WAIT = { timeoutMs: 15_000, intervalMs: 750 };
+
+/**
+ * Prefix on x402_receipts.path while a settled transaction has not been served.
+ * The row blocks the direct-transfer rail from reusing the hash in the
+ * meantime; the prefix is dropped by the one request that serves it.
+ */
+const PENDING_PREFIX = 'pending:';
 
 // Same construction as services/chain.ts.
 const chain = CONFIG.isTestnet ? baseSepolia : base;
@@ -174,6 +195,31 @@ async function usdcPaidTo(
   return { total, payer, block };
 }
 
+type SettlementRead =
+  | { found: true; settlement: { total: bigint; payer: string | null; block: number | null } | null }
+  | { found: false; lastError: string };
+
+/**
+ * usdcPaidTo(), repeated until the receipt is there or RECEIPT_WAIT.timeoutMs
+ * has passed. Only for a hash a facilitator has just settled: that transaction
+ * exists, so "not found" and RPC errors mean "not yet", not "never".
+ */
+async function waitForSettlement(txHash: Hash, recipient: string): Promise<SettlementRead> {
+  const deadline = Date.now() + RECEIPT_WAIT.timeoutMs;
+  let lastError = 'unknown error';
+  for (;;) {
+    try {
+      return { found: true, settlement: await usdcPaidTo(txHash, recipient) };
+    } catch (err: any) {
+      lastError = err?.name === 'TransactionReceiptNotFoundError'
+        ? 'receipt not yet available'
+        : String(err?.message ?? err);
+    }
+    if (Date.now() + RECEIPT_WAIT.intervalMs > deadline) return { found: false, lastError };
+    await new Promise((resolve) => setTimeout(resolve, RECEIPT_WAIT.intervalMs));
+  }
+}
+
 /**
  * Record a settled x402 payment so the revenue rail has a row, not just a
  * spent-receipt marker. Never fails the request: the caller has already paid
@@ -249,12 +295,76 @@ async function claimNonce(nonce: string, path: string, amount: number): Promise<
   return (result.rowCount ?? 0) > 0;
 }
 
+/**
+ * Free a nonce that has not been settled. A row that already names a
+ * transaction stays: money has moved for it, and the row is what lets the
+ * payer collect the answer with the same authorization.
+ */
 async function releaseNonce(nonce: string): Promise<void> {
   try {
-    await query('DELETE FROM x402_authorizations WHERE nonce = $1', [nonce]);
+    await query('DELETE FROM x402_authorizations WHERE nonce = $1 AND tx_hash IS NULL', [nonce]);
   } catch {
     // A stuck row costs one unusable nonce; failing the request is worse.
   }
+}
+
+/**
+ * Free a nonce whose settlement the chain has refused (reverted, or moved less
+ * than the price), together with the hold on its transaction hash.
+ */
+async function dropSettlement(nonce: string, txHash: string): Promise<void> {
+  try {
+    await query('DELETE FROM x402_authorizations WHERE nonce = $1', [nonce]);
+  } catch {
+    // As in releaseNonce.
+  }
+  await releaseTxHash(txHash);
+}
+
+/**
+ * A nonce that is already claimed: has it been settled and not yet served,
+ * for this payer and this path? Then the transaction it names is returned and
+ * the request resumes at the receipt read, with no second settlement.
+ */
+async function pendingSettlement(nonce: string, payer: string, path: string): Promise<string | null> {
+  let row: { tx_hash: string | null; payer: string | null; path: string; receipt_path: string | null } | undefined;
+  try {
+    const result = await query(
+      `SELECT a.tx_hash, a.payer, a.path, r.path AS receipt_path
+         FROM x402_authorizations a
+         LEFT JOIN x402_receipts r ON r.tx_hash = lower(a.tx_hash)
+        WHERE a.nonce = $1`,
+      [nonce],
+    );
+    row = result?.rows?.[0];
+  } catch {
+    return null;
+  }
+  if (!row || !row.tx_hash) return null;
+  // The nonce is public once the transaction is mined, and EIP-3009 nonces are
+  // per signer: someone else can sign their own authorization with this nonce.
+  // Only the payer who settled it may collect.
+  if (!row.payer || row.payer.toLowerCase() !== payer.toLowerCase()) return null;
+  if (row.path !== path) return null;
+  // Served already (the prefix is gone), or the hold row was never written.
+  if (row.receipt_path !== null && !row.receipt_path.startsWith(PENDING_PREFIX)) return null;
+  return row.tx_hash;
+}
+
+/**
+ * Mark a settled transaction as served. Exactly one request wins: the insert
+ * if no hold row exists, the update if it still carries the pending prefix.
+ */
+async function serveSettlement(txHash: string, path: string, amount: number): Promise<boolean> {
+  await ensureReplayTable();
+  const result = await query(
+    `INSERT INTO x402_receipts (tx_hash, path, amount_usdc)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (tx_hash) DO UPDATE SET path = EXCLUDED.path
+       WHERE x402_receipts.path LIKE '${PENDING_PREFIX}%'`,
+    [txHash.toLowerCase(), path, amount],
+  );
+  return (result.rowCount ?? 0) > 0;
 }
 
 /** The EIP-712 type USDC (FiatToken v2) signs for transferWithAuthorization. */
@@ -321,7 +431,9 @@ async function authorizationSignatureValid(
 }
 
 type PrecheckedAuthorization =
-  | { ok: true; checked: Extract<AuthorizationCheck, { ok: true }> }
+  // `pendingTx`: this authorization was settled by an earlier request that ran
+  // out of time reading the receipt; commit resumes there.
+  | { ok: true; checked: Extract<AuthorizationCheck, { ok: true }>; pendingTx?: string }
   | { ok: false; reason: string; detail: string };
 
 /**
@@ -353,6 +465,20 @@ async function precheckAuthorization(
 
   const claimed = await claimNonce(checked.nonce, path, expectedPrice);
   if (!claimed) {
+    const pendingTx = await pendingSettlement(checked.nonce, checked.payer, path);
+    if (pendingTx) {
+      // Resuming hands out a paid answer, so the signature is checked here
+      // even where the facilitator would otherwise have done it: it will not
+      // be asked again.
+      if (!verifySignature && !(await authorizationSignatureValid(checked, path, expectedPrice, recipient))) {
+        return {
+          ok: false,
+          reason: 'invalid_signature',
+          detail: 'The signature does not recover to authorization.from under the USDC EIP-712 domain.',
+        };
+      }
+      return { ok: true, checked, pendingTx };
+    }
     return {
       ok: false,
       reason: 'authorization_replayed',
@@ -368,8 +494,15 @@ async function precheckAuthorization(
  *
  * The facilitator says a transaction exists. That is a claim, and it is checked
  * with the same usdcPaidTo() the direct-transfer path uses — no 200 is issued
- * on the strength of a signature or a /verify answer. Every failure releases
- * the nonce, so the same authorization can be presented again.
+ * on the strength of a signature or a /verify answer.
+ *
+ * Before settlement, every failure releases the nonce, so the same
+ * authorization can be presented again. After settlement the money has moved:
+ * the nonce is bound to the transaction at once, and the receipt is read with
+ * waitForSettlement(). If it is still not there when RECEIPT_WAIT runs out,
+ * the binding stays, the answer names the transaction (`settlement_pending`),
+ * and the same request with the same authorization resumes here via
+ * `pendingTx`, without a second settlement.
  */
 async function commitAuthorization(
   checked: Extract<AuthorizationCheck, { ok: true }>,
@@ -377,64 +510,87 @@ async function commitAuthorization(
   path: string,
   recipient: string,
   method: string,
+  pendingTx?: string,
 ): Promise<VerifyOutcome> {
-  const requirements = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
-  // Hand the facilitator a PaymentPayload in the shape @x402/core defines:
-  // resource and accepted at the top, the scheme's own payload underneath.
-  // What the caller sent is normalised rather than forwarded, so a client that
-  // echoes a stale or edited offer cannot smuggle it past us into settlement.
-  // The catalogue entry is written from this payload, not from the challenge.
-  // The extension is rebuilt here rather than taken from what the caller
-  // echoed, for the same reason `accepted` is: a payer must not get to write
-  // our listing. A client that ignored the extension entirely still registers
-  // the endpoint by paying for it.
-  const extensions = buildExtensions(method, path);
-  const settled = await settle(
-    {
-      x402Version: 2,
-      resource: buildResourceInfo(method, path),
-      accepted: requirements,
-      payload: checked.payload.payload,
-      ...(extensions ? { extensions } : {}),
-    },
-    requirements,
-  );
-  if (!settled.ok) {
-    await releaseNonce(checked.nonce);
-    return { ok: false, reason: settled.reason, detail: settled.detail };
-  }
+  let txHash: string;
+  if (pendingTx) {
+    txHash = pendingTx;
+  } else {
+    const requirements = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
+    // Hand the facilitator a PaymentPayload in the shape @x402/core defines:
+    // resource and accepted at the top, the scheme's own payload underneath.
+    // What the caller sent is normalised rather than forwarded, so a client that
+    // echoes a stale or edited offer cannot smuggle it past us into settlement.
+    // The catalogue entry is written from this payload, not from the challenge.
+    // The extension is rebuilt here rather than taken from what the caller
+    // echoed, for the same reason `accepted` is: a payer must not get to write
+    // our listing. A client that ignored the extension entirely still registers
+    // the endpoint by paying for it.
+    const extensions = buildExtensions(method, path);
+    const settled = await settle(
+      {
+        x402Version: 2,
+        resource: buildResourceInfo(method, path),
+        accepted: requirements,
+        payload: checked.payload.payload,
+        ...(extensions ? { extensions } : {}),
+      },
+      requirements,
+    );
+    if (!settled.ok) {
+      await releaseNonce(checked.nonce);
+      return { ok: false, reason: settled.reason, detail: settled.detail };
+    }
 
-  if (!/^0x[a-fA-F0-9]{64}$/.test(settled.txHash)) {
-    await releaseNonce(checked.nonce);
-    return {
-      ok: false,
-      reason: 'settlement_rejected',
-      detail: `Facilitator returned "${settled.txHash}", which is not a transaction hash.`,
-    };
-  }
-
-  let settlement: { total: bigint; payer: string | null; block: number | null } | null;
-  try {
-    settlement = await usdcPaidTo(settled.txHash as Hash, recipient);
-  } catch (err: any) {
-    await releaseNonce(checked.nonce);
-    if (err?.name === 'TransactionReceiptNotFoundError') {
+    if (!/^0x[a-fA-F0-9]{64}$/.test(settled.txHash)) {
+      await releaseNonce(checked.nonce);
       return {
         ok: false,
-        reason: 'tx_not_settled',
-        detail: 'The facilitator named a transaction that is not on Base.',
+        reason: 'settlement_rejected',
+        detail: `Facilitator returned "${settled.txHash}", which is not a transaction hash.`,
       };
     }
+    txHash = settled.txHash;
+
+    // The nonce is spent: bind it to the transaction before the chain is read,
+    // so a receipt that is late cannot cost the payer the answer. The hold row
+    // in x402_receipts keeps the direct-transfer rail from reusing the hash
+    // while it is not yet served.
+    try {
+      await query('UPDATE x402_authorizations SET nonce = nonce, payer = $2, tx_hash = $3 WHERE nonce = $1', [
+        checked.nonce,
+        checked.payer,
+        txHash,
+      ]);
+    } catch (err: any) {
+      console.error('[x402] could not bind nonce to settlement', txHash, err?.message ?? err);
+    }
+    try {
+      await claimTxHash(txHash, PENDING_PREFIX + path, expectedPrice);
+    } catch (err: any) {
+      console.error('[x402] could not hold settled tx', txHash, err?.message ?? err);
+    }
+  }
+
+  const read = await waitForSettlement(txHash as Hash, recipient);
+  if (!read.found) {
+    console.warn(
+      `[x402] settlement ${txHash} not readable after ${RECEIPT_WAIT.timeoutMs} ms (${read.lastError}); nonce kept`,
+    );
     return {
       ok: false,
-      reason: 'chain_unavailable',
-      detail: `Could not read the settlement from Base: ${err?.message ?? 'unknown error'}`,
+      reason: 'settlement_pending',
+      detail: `Payment settled in ${txHash}, but the receipt was not readable from Base within `
+        + `${RECEIPT_WAIT.timeoutMs / 1000} s. Repeat the same request with the same payment header; `
+        + 'it will not be charged again.',
+      txHash,
     };
   }
 
+  const settlement = read.settlement;
   const required = BigInt(Math.round(expectedPrice * 10 ** USDC_DECIMALS));
   if (settlement === null || settlement.total < required) {
-    await releaseNonce(checked.nonce);
+    await dropSettlement(checked.nonce, txHash);
     return {
       ok: false,
       reason: 'insufficient_payment',
@@ -442,22 +598,18 @@ async function commitAuthorization(
     };
   }
 
-  // The nonce is spent; bind it to what settled it, and claim the hash in the
-  // direct-transfer ledger too so one payment cannot be reused through the
-  // other path.
-  try {
-    await query('UPDATE x402_authorizations SET nonce = nonce, payer = $2, tx_hash = $3 WHERE nonce = $1', [
-      checked.nonce,
-      checked.payer,
-      settled.txHash,
-    ]);
-  } catch {
-    // Bookkeeping only; the nonce row already blocks the replay.
+  // One answer per payment: of an original request still waiting and a retry
+  // that resumed, only the first to get here serves.
+  if (!(await serveSettlement(txHash, path, expectedPrice))) {
+    return {
+      ok: false,
+      reason: 'authorization_replayed',
+      detail: `The payment in ${txHash} has already been used for a request.`,
+    };
   }
-  await claimTxHash(settled.txHash, path, expectedPrice);
 
   await recordPaymentEvent(
-    settled.txHash,
+    txHash,
     settlement.payer ?? checked.payer,
     recipient,
     settlement.total,
@@ -466,7 +618,7 @@ async function commitAuthorization(
 
   return {
     ok: true,
-    txHash: settled.txHash,
+    txHash,
     paid: settlement.total,
     payer: settlement.payer ?? checked.payer,
     block: settlement.block,
@@ -488,7 +640,7 @@ async function settleAuthorization(
 ): Promise<VerifyOutcome> {
   const pre = await precheckAuthorization(decoded, expectedPrice, path, recipient, false);
   if (!pre.ok) return pre;
-  return commitAuthorization(pre.checked, expectedPrice, path, recipient, method);
+  return commitAuthorization(pre.checked, expectedPrice, path, recipient, method, pre.pendingTx);
 }
 
 /**
@@ -646,11 +798,11 @@ export async function preparePayment(
   if (isAuthorizationPayload(receipt)) {
     const pre = await precheckAuthorization(receipt, expectedPrice, path, recipient, true);
     if (!pre.ok) return pre;
-    const { checked } = pre;
+    const { checked, pendingTx } = pre;
     return {
       ok: true,
       rail: 'eip3009',
-      commit: () => commitAuthorization(checked, expectedPrice, path, recipient, method),
+      commit: () => commitAuthorization(checked, expectedPrice, path, recipient, method, pendingTx),
       release: () => releaseNonce(checked.nonce),
     };
   }
@@ -665,4 +817,13 @@ export async function preparePayment(
   };
 }
 
-export const __testing = { parseReceiptHeader, usdcPaidTo };
+export const __testing = {
+  parseReceiptHeader,
+  usdcPaidTo,
+  RECEIPT_WAIT,
+  /** Shorten the receipt wait so a test does not sit out 15 s. */
+  setReceiptWait(timeoutMs: number, intervalMs: number) {
+    RECEIPT_WAIT.timeoutMs = timeoutMs;
+    RECEIPT_WAIT.intervalMs = intervalMs;
+  },
+};
