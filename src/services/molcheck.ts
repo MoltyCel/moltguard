@@ -11,6 +11,8 @@
 // refuse a body is still checked first, by the payment middleware, so such a
 // request is answered before any nonce is claimed or the upstream is called.
 
+import { prepaidHeaders } from './evidence-quota.js';
+
 /** The MolTrust API, reachable on loopback from the MoltGuard process. */
 export const MOLCHECK_UPSTREAM =
   process.env.MOLCHECK_UPSTREAM_URL || 'http://127.0.0.1:8000/enforce/check';
@@ -93,7 +95,9 @@ export async function runMolCheck(
   try {
     const r = await fetchImpl(MOLCHECK_UPSTREAM, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-MolTrust-DID': did },
+      // The call was paid here (x402 or the caller's receipt quota); the prepaid
+      // token keeps the API from counting it again on the operator DID.
+      headers: { 'Content-Type': 'application/json', 'X-MolTrust-DID': did, ...prepaidHeaders() },
       body: raw,
       signal: controller.signal,
     });

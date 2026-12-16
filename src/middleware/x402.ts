@@ -18,6 +18,7 @@ import { recordGateDecision } from '../services/gateLog.js';
 import { paymentAddress } from '../paymentAddress.js';
 import { planCovers, FAIR_USE_PER_AGENT_MONTH } from '../services/plan-coverage.js';
 import { molcheckBodyProblem } from '../services/molcheck.js';
+import { chargeFromQuota, QUOTA_COVERED_PRICE_KEYS } from '../services/evidence-quota.js';
 import {
   walletIdentity, gateIdentity, apiKeyIdentity, consumeFreeCall, releaseFreeCall, freeTierBlock,
   networkOf, monthReset, type FreeOutcome, type Identity,
@@ -357,6 +358,35 @@ export function createX402Middleware(): MiddlewareHandler {
       }
       if (coverage.reason === 'fair_use') {
         c.header('X-MolTrust-Plan', `fair-use-reached; fair-use=${FAIR_USE_PER_AGENT_MONTH}`);
+      }
+    }
+
+    // A key with an account pays MolCheck from its receipt quota instead of per
+    // call (ops BELEG-ZAEHLUNG-1216, services/evidence-quota.ts). Checked after
+    // the agent plan, so Base and Scale keep their coverage, and before the free
+    // calls, which the quota is far larger than. The body is checked first: a
+    // body the handler refuses must not use up a receipt. Used up on Free
+    // without a card, or a lookup that fails: priced per call as before, and the
+    // 402 names the next step.
+    const quotaPriceKey = matchPriceKey(method, path);
+    if (apiKey && !paymentPresented && quotaPriceKey && QUOTA_COVERED_PRICE_KEYS.has(quotaPriceKey)) {
+      const raw = await c.req.text();
+      const problem = molcheckBodyProblem(raw);
+      if (problem) return c.json({ error: problem.error, message: problem.message }, problem.status);
+      const quota = await chargeFromQuota(apiKey, quotaPriceKey, raw);
+      if (quota.status === 'covered') {
+        c.header('X-MolTrust-Charged', 'no; reason=receipt_quota');
+        if (quota.used !== null && quota.limit !== null) {
+          c.header('X-MolTrust-Evidence-Used', String(quota.used));
+          c.header('X-MolTrust-Evidence-Limit', String(quota.limit));
+        }
+        if (quota.plan) c.header('X-MolTrust-Evidence-Plan', quota.plan);
+        logGate(false);
+        return next();
+      }
+      if (quota.status === 'exhausted') {
+        c.header('X-MolTrust-Evidence-Quota', 'exhausted');
+        if (quota.upgrade) c.header('X-MolTrust-Evidence-Upgrade', quota.upgrade);
       }
     }
 
