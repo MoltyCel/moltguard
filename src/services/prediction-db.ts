@@ -29,19 +29,35 @@ export interface MarketEvent {
   event_timestamp?: string;
 }
 
-export async function upsertWallet(address: string, platform: string, linkedDid?: string): Promise<PredictionWallet> {
+/**
+ * Register a wallet for tracking. Never touches linked_did.
+ *
+ * Until 2026-12-16 this also took the DID from the request body and wrote it
+ * with COALESCE, so any caller could bind any wallet to any DID and replace an
+ * existing binding. Binding is now setLinkedDid(), called only after the route
+ * has checked a wallet signature and proof of possession of the DID.
+ */
+export async function upsertWallet(address: string, platform: string): Promise<PredictionWallet> {
   const addr = address.toLowerCase();
   const result = await query(
-    `INSERT INTO prediction_wallets (address, platform, linked_did, linked_at)
-     VALUES ($1, $2, $3::text, CASE WHEN $3::text IS NOT NULL THEN NOW() ELSE NULL END)
-     ON CONFLICT (address) DO UPDATE SET
-       linked_did = COALESCE($3::text, prediction_wallets.linked_did),
-       linked_at = CASE WHEN $3::text IS NOT NULL AND prediction_wallets.linked_did IS NULL THEN NOW() ELSE prediction_wallets.linked_at END,
-       updated_at = NOW()
+    `INSERT INTO prediction_wallets (address, platform)
+     VALUES ($1, $2)
+     ON CONFLICT (address) DO UPDATE SET updated_at = NOW()
      RETURNING *`,
-    [addr, platform, linkedDid || null]
+    [addr, platform]
   );
   return result.rows[0];
+}
+
+/** Bind a wallet to a DID. Callers must have verified both proofs first. */
+export async function setLinkedDid(address: string, did: string): Promise<PredictionWallet | null> {
+  const result = await query(
+    `UPDATE prediction_wallets SET linked_did = $2, linked_at = NOW(), updated_at = NOW()
+     WHERE address = $1
+     RETURNING *`,
+    [address.toLowerCase(), did]
+  );
+  return result.rows[0] || null;
 }
 
 export async function getWallet(address: string): Promise<PredictionWallet | null> {

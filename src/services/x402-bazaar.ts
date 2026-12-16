@@ -281,11 +281,14 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
   'POST /vc/skill/issue': {
     method: 'POST',
     description:
-      'Audit an agent skill from its repository and issue a W3C Verifiable Credential over the result. Blocked on a hard fail or a score below 70.',
+      'Audit an agent skill from its repository and issue a W3C Verifiable Credential over the result. Blocked on a hard fail or a score below 70. '
+      + 'Requires proof of possession of authorDID (GET /vc/challenge?did=<authorDID>, Ed25519 signature over the nonce with the registered key, '
+      + 'proof: { nonce, signatureB64url }), and authorDID must be the author: in the SKILL.md frontmatter. Refusals are not charged.',
     bodyType: 'json',
     body: {
       authorDID: EXAMPLE_DID,
       repositoryUrl: 'https://github.com/owner/repo',
+      proof: { nonce: 'hex nonce from GET /vc/challenge', signatureB64url: 'base64url Ed25519 signature' },
     },
     output: {
       type: 'json',
@@ -302,9 +305,16 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
   'POST /vc/prediction/issue': {
     method: 'POST',
     description:
-      'Issue a W3C Verifiable Credential over a wallet prediction track record. The wallet must be linked first via POST /prediction/wallet-link.',
+      'Issue a W3C Verifiable Credential over a wallet prediction track record, to the DID in the body. Requires proof of possession of that DID '
+      + '(GET /vc/challenge?did=<did>, Ed25519 signature over the nonce, proof: { nonce, signatureB64url }) and walletSignature: personal_sign by the wallet '
+      + 'over "MolTrust prediction wallet v1\\naction: issue\\naddress: <address lowercase>\\ndid: <did>\\nnonce: <nonce>". Refusals are not charged.',
     bodyType: 'json',
-    body: { address: EXAMPLE_WALLET, did: EXAMPLE_DID },
+    body: {
+      address: EXAMPLE_WALLET,
+      did: EXAMPLE_DID,
+      proof: { nonce: 'hex nonce from GET /vc/challenge', signatureB64url: 'base64url Ed25519 signature' },
+      walletSignature: 'EIP-191 signature by the wallet, 65 bytes hex',
+    },
     output: {
       type: 'json',
       example: {

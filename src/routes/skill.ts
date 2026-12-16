@@ -1,6 +1,7 @@
 // MT Skill Verification routes — audit, issue, verify endpoints
 import { Hono } from 'hono';
 import { getClientIp } from '../middleware/clientIp.js';
+import { requireHolderBinding } from '../services/challenge.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,
@@ -159,10 +160,10 @@ app.get('/skill/audit', async (c) => {
 // Paid (x402): issue a VerifiedSkillCredential
 app.post('/vc/skill/issue', async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
-  const { authorDID, repositoryUrl, authorizationEnvelope } = body;
+  const { authorDID, repositoryUrl, authorizationEnvelope, proof } = body;
 
   if (!authorDID || typeof authorDID !== 'string') {
-    return c.json({ error: 'missing_field', message: 'authorDID is required (e.g. did:base:0x...)' }, 400);
+    return c.json({ error: 'missing_field', message: 'authorDID is required (a DID registered at MolTrust with a public key)' }, 400);
   }
   if (!repositoryUrl || typeof repositoryUrl !== 'string') {
     return c.json({ error: 'missing_field', message: 'repositoryUrl is required (GitHub URL)' }, 400);
@@ -173,11 +174,45 @@ app.post('/vc/skill/issue', async (c) => {
     return c.json({ error: 'invalid_url', message: SKILL_URL_RULE }, 400);
   }
 
+  // authorDID comes from the body and becomes the credential subject, signed
+  // with MoltGuard's key. The caller proves it holds the key registered for
+  // that DID before anything is fetched or signed. Payment gates cost, not
+  // ownership; a refused request is not charged.
+  const pop = await requireHolderBinding(authorDID, proof);
+  if (!pop.ok) {
+    return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
+  }
+
   try {
     // Fetch and audit
     const { content, name, version } = await fetchSkillMd(repositoryUrl);
     const skillHash = canonicalSkillHash(content);
     const audit = await auditSkill(content, repositoryUrl);
+
+    // One credential per skill hash, so whoever is issued first owns the hash.
+    // The file itself names its author: `author: <did>` in the SKILL.md
+    // frontmatter, inside the hashed bytes. Only that DID can be issued a
+    // credential for these bytes. A first payer who is not the author is
+    // refused and the hash stays free for the author.
+    // Line endings normalised first: the skill hash ignores CRLF, and so must
+    // the author line, or a Windows-saved file would name no author.
+    const declaredAuthor = parseFrontmatter(content.replace(/\r\n?/g, '\n'))?.author?.trim();
+    if (!declaredAuthor) {
+      return c.json({
+        error: 'author_not_declared',
+        message: 'The SKILL.md frontmatter names no author. Add `author: <your DID>` to the frontmatter, '
+          + 'then request issuance for that DID.',
+        skillHash,
+      }, 422);
+    }
+    if (declaredAuthor !== authorDID) {
+      return c.json({
+        error: 'author_mismatch',
+        message: 'authorDID is not the author named in the SKILL.md frontmatter. '
+          + 'Only the declared author can be issued a credential for this skill.',
+        skillHash,
+      }, 403);
+    }
 
     if (audit.hard_fail) {
       return c.json({

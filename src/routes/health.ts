@@ -92,6 +92,29 @@ app.get('/api/info', (c) => {
       covers: 'the paid read routes above; not credential issuance',
       how: HOW_TEXT,
     },
+    // Since 2026-12-16 every issuance route signs only for a DID the caller
+    // has proven it holds. Paying does not stand in for that proof.
+    credential_issuance: {
+      holder_binding:
+        'Required. GET /vc/challenge?did=<subject DID>, sign the nonce (hex-decoded bytes) with the Ed25519 key '
+        + 'registered for that DID, send proof: { nonce, signatureB64url }. Without it the route answers 401 '
+        + 'and nothing is charged.',
+      routes: [
+        'POST /vc/skill/issue (subject: authorDID)',
+        'POST /vc/prediction/issue (subject: did)',
+        'POST /vc/buyer-agent/issue (subject: agentDID)',
+        'POST /vc/travel-agent/issue (subject: agentDID)',
+        'POST /prediction/wallet-link (when did is sent)',
+      ],
+      prediction_wallet:
+        'POST /prediction/wallet-link with did and POST /vc/prediction/issue also need walletSignature: '
+        + 'personal_sign (EIP-191) by the wallet over "MolTrust prediction wallet v1\\naction: <link|issue>\\n'
+        + 'address: <address lowercase>\\ndid: <did>\\nnonce: <nonce>", same nonce as proof. '
+        + 'An existing binding is replaced only with both signatures.',
+      skill_author:
+        'POST /vc/skill/issue issues only to the DID named as author: in the SKILL.md frontmatter (403 author_mismatch, '
+        + '422 author_not_declared).',
+    },
     signing: {
       algorithm: 'EdDSA (Ed25519)',
       verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',

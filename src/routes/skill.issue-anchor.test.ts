@@ -3,7 +3,11 @@
 // sent, and an anchor that is off or fails says so instead of vanishing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const AUTHOR = vi.hoisted(() => 'did:base:0x' + '1'.repeat(40));
+
 vi.mock('../services/db.js', () => ({ query: vi.fn(async () => ({ rows: [] })) }));
+// Holder binding has its own test (skill.holder-binding.test.ts); here it passes.
+vi.mock('../services/challenge.js', () => ({ requireHolderBinding: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../services/credential.js', async (orig) => ({
   ...(await orig<typeof import('../services/credential.js')>()),
   createJWS: vi.fn(async () => 'header.payload.signature'),
@@ -12,7 +16,7 @@ vi.mock('../services/skill.js', async (orig) => {
   const actual = await orig<typeof import('../services/skill.js')>();
   return {
     ...actual,
-    fetchSkillMd: vi.fn(async () => ({ content: '# skill\n', name: 'demo', version: '1.0.0' })),
+    fetchSkillMd: vi.fn(async () => ({ content: `---\nauthor: ${AUTHOR}\n---\n# skill\n`, name: 'demo', version: '1.0.0' })),
     auditSkill: vi.fn(async () => ({ score: 95, findings: [], hard_fail: false })),
     getVCByHash: vi.fn(async () => null),
     storeVC: vi.fn(async () => {}),
@@ -45,7 +49,7 @@ async function issue() {
   const r = await app.request('/vc/skill/issue', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ authorDID: 'did:base:0x' + '1'.repeat(40), repositoryUrl: 'https://github.com/example/skill' }),
+    body: JSON.stringify({ authorDID: AUTHOR, repositoryUrl: 'https://github.com/example/skill' }),
   });
   return { status: r.status, body: (await r.json()) as any };
 }
