@@ -5,7 +5,7 @@ resolve to a single operator. Two read endpoints over `radar_store.json`
 (written by `moltradar_store_writer.py` on the 6h scan cadence). Same response idioms as the
 rest of the suite: `_meta`, EdDSA signature, x402 paid tiers. Mounted at `/radar/*`.
 
-**x402 tiering** (enforced by the global x402 middleware via the path table): `/radar/clusters` and `/radar/operators` are **free**; only `/radar/market/:id` is **paid** ($0.05, `X402_PRICES` entry `'/radar/market'`).
+**x402 tiering** (enforced by the global x402 middleware via the path table): `/radar/clusters` and `/radar/operators` are **free**; only `/radar/market/:id` is **paid** ($0.01, `X402_PRICES` entry `'GET /radar/market'`; $0.05 until 2026-11-03).
 
 > **Definition that matters:** `identifiedWallets` = wallets in this market that carry an
 > ERC-8004 identity — **not** Polymarket's total holder count. A `SINGLE_OPERATOR` flag means
@@ -71,7 +71,7 @@ Markets dominated by a single operator cluster, ranked.
 
 ---
 
-## 2. `GET /radar/market/:id`  — $0.05 (x402)
+## 2. `GET /radar/market/:id`  — $0.01 (x402)
 
 Full operator decomposition for one market (backs the detail view).
 
