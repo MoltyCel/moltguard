@@ -6,19 +6,41 @@ import { createJWS } from "../services/credential.js";
 import { PredictionTrackCredentialType } from "../schemas/PredictionTrackCredential.js";
 import { query as dbQuery } from "../services/db.js";
 import { resolveAAE } from "../lib/aae.js";
+import { requireHolderBinding } from "../services/challenge.js";
+import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 
 const prediction = new Hono();
 
 // POST /prediction/wallet-link
 prediction.post("/wallet-link", async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
-  const { address, platform = "polymarket", did } = body;
+  const { address, platform = "polymarket", did, proof, walletSignature } = body;
   if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
     return c.json({ error: "Invalid wallet address" }, 400);
   }
+  if (did !== undefined && did !== null && (typeof did !== "string" || !did)) {
+    return c.json({ error: "invalid_field", message: "did must be a non-empty string" }, 400);
+  }
 
-  // Upsert wallet
-  const wallet = await db.upsertWallet(address, platform, did);
+  // Without a DID this only registers the wallet for tracking and leaves any
+  // binding as it is. With a DID it binds, and that takes two proofs: the
+  // wallet signs a message naming the DID, and the DID's registered key signs
+  // the same challenge nonce. An existing binding is replaced only this way.
+  if (did) {
+    const walletProof = await verifyPredictionWalletSignature("link", address, did, proof?.nonce, walletSignature);
+    if (!walletProof.ok) {
+      return c.json({ error: walletProof.error, message: walletProof.detail }, walletProof.status as any);
+    }
+    const pop = await requireHolderBinding(did, proof);
+    if (!pop.ok) {
+      return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
+    }
+  }
+
+  let wallet = await db.upsertWallet(address, platform);
+  if (did) {
+    wallet = (await db.setLinkedDid(address, did)) ?? wallet;
+  }
 
   // Sync from Polymarket
   const activity = await fetchWalletActivity(address);
@@ -190,12 +212,31 @@ export const vcPredictionRoute = new Hono();
 
 vcPredictionRoute.post("/issue", async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
-  const { address, did, authorizationEnvelope } = body;
-  if (!address) return c.json({ error: "address required" }, 400);
+  const { address, did, authorizationEnvelope, proof, walletSignature } = body;
+  if (!address || typeof address !== "string" || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    return c.json({ error: "address required (0x followed by 40 hex characters)" }, 400);
+  }
+  if (!did || typeof did !== "string") {
+    return c.json({ error: "missing_field", message: "did is required: the credential is issued to this DID and no other" }, 400);
+  }
+
+  // The subject is the DID in the body, and only after the caller has shown
+  // that it controls both the wallet whose record is signed and that DID. The
+  // stored linked_did is not used: bindings made before 2026-12-16 carry no
+  // proof of either.
+  const walletProof = await verifyPredictionWalletSignature("issue", address, did, proof?.nonce, walletSignature);
+  if (!walletProof.ok) {
+    return c.json({ error: walletProof.error, message: walletProof.detail }, walletProof.status as any);
+  }
 
   const wallet = await db.getWallet(address);
   if (!wallet || wallet.prediction_score === 0) {
     return c.json({ error: "Wallet not found or has no prediction data. Link first via POST /prediction/wallet-link." }, 404);
+  }
+
+  const pop = await requireHolderBinding(did, proof);
+  if (!pop.ok) {
+    return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }
 
   const now = new Date().toISOString();
@@ -206,7 +247,7 @@ vcPredictionRoute.post("/issue", async (c) => {
     issuanceDate: now,
     expirationDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
     credentialSubject: {
-      id: wallet.linked_did || did || `did:base:${wallet.address}`,
+      id: did,
       wallet: wallet.address,
       platform: wallet.platform,
       predictionScore: wallet.prediction_score,
@@ -220,7 +261,7 @@ vcPredictionRoute.post("/issue", async (c) => {
         from: wallet.created_at,
         to: now,
       },
-      authorizationEnvelope: resolveAAE('did:web:moltrust.ch', wallet.linked_did || did || `did:base:${wallet.address}`, authorizationEnvelope, 90 * 86400),
+      authorizationEnvelope: resolveAAE('did:web:moltrust.ch', did, authorizationEnvelope, 90 * 86400),
     },
   };
 

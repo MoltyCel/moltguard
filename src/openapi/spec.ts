@@ -91,6 +91,11 @@ export const spec: OpenAPIV3_1.Document = {
               protocol: { type: 'string', example: 'x402' },
             },
           },
+          credential_issuance: {
+            type: 'object',
+            description: 'Proof of possession of the subject DID required by every issuance route (since 2026-12-16).',
+            additionalProperties: true,
+          },
         },
         required: ['service', 'version', 'description', 'network', 'x402_enabled', 'endpoints'],
       },
@@ -459,6 +464,42 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         description: 'Issued W3C VC — VerifiedSkillCredential type.',
         additionalProperties: true,
+      },
+      HolderProof: {
+        type: 'object',
+        description: 'Proof of possession of the subject DID. Get a nonce from GET /vc/challenge?did=<DID>, '
+          + 'sign its hex-decoded bytes with the Ed25519 key registered for that DID. Single use, valid 5 minutes.',
+        required: ['nonce', 'signatureB64url'],
+        properties: {
+          nonce: { type: 'string', description: 'hex nonce from GET /vc/challenge' },
+          signatureB64url: { type: 'string', description: 'Ed25519 signature over the nonce bytes, base64url' },
+        },
+      },
+      SkillIssueRequest: {
+        type: 'object',
+        required: ['authorDID', 'repositoryUrl', 'proof'],
+        properties: {
+          authorDID: { type: 'string', description: 'Credential subject. Must be the DID named as author: in the SKILL.md frontmatter.' },
+          repositoryUrl: { type: 'string', description: 'https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md)' },
+          proof: { '$ref': '#/components/schemas/HolderProof' },
+          authorizationEnvelope: { type: 'object', additionalProperties: true },
+        },
+      },
+      PredictionWalletProofRequest: {
+        type: 'object',
+        required: ['address'],
+        properties: {
+          address: { type: 'string', pattern: '^0x[a-fA-F0-9]{40}$' },
+          did: { type: 'string', description: 'DID to bind (wallet-link) or credential subject (issue, required there)' },
+          proof: { '$ref': '#/components/schemas/HolderProof' },
+          walletSignature: {
+            type: 'string',
+            description: 'personal_sign (EIP-191) by the wallet over "MolTrust prediction wallet v1\\naction: <link|issue>\\n'
+              + 'address: <address lowercase>\\ndid: <did>\\nnonce: <proof.nonce>". EOA only.',
+          },
+          platform: { type: 'string', default: 'polymarket' },
+          authorizationEnvelope: { type: 'object', additionalProperties: true },
+        },
       },
       VCIssueRequestBase: {
         type: 'object',
@@ -953,16 +994,22 @@ export const spec: OpenAPIV3_1.Document = {
       post: {
         tags: ['skill-verification'],
         summary: 'Issue a VerifiedSkillCredential (paid)',
-        description: 'Premium VC issuance. Anchors hash on-chain (Base L2). Returns W3C VC with Ed25519 JWS proof. Body: authorDID and repositoryUrl, an https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md file); other hosts, redirects off those hosts and names that resolve to non-public addresses are refused with 400.',
+        description: 'Premium VC issuance. Anchors hash on-chain (Base L2). Returns W3C VC with Ed25519 JWS proof. Body: authorDID and repositoryUrl, an https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md file); other hosts, redirects off those hosts and names that resolve to non-public addresses are refused with 400. '
+          + 'Since 2026-12-16 the body also carries proof (HolderProof) for authorDID, and authorDID must equal the author: field of the SKILL.md frontmatter. '
+          + 'Without proof 401; a DID the caller cannot sign for 401 or 403; author mismatch 403; no author declared 422. Refusals are not charged.',
         operationId: 'issueSkillVC',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '5.00', currency: 'USDC', chain: 'eip155:8453' } } as any),
         requestBody: {
           required: true,
-          content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCIssueRequestBase' } } },
+          content: { 'application/json': { schema: { '$ref': '#/components/schemas/SkillIssueRequest' } } },
         },
         responses: {
-          '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VerifiedSkillCredential' } } } },
+          '201': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VerifiedSkillCredential' } } } },
+          '401': { description: 'proof missing, or signature invalid for authorDID' },
+          '403': { description: 'nonce issued for another DID, or authorDID is not the declared author' },
+          '409': { description: 'credential already issued for this skill hash, or nonce already used' },
+          '422': { description: 'SKILL.md frontmatter names no author' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         },
       },
@@ -1166,9 +1213,15 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Leaderboard', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionLeaderboard' } } } } } },
     },
     '/prediction/wallet-link': {
-      post: { tags: ['prediction-markets'], summary: 'Link an EVM wallet to a DID for prediction-track attribution', operationId: 'linkPredictionWallet',
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-        responses: { '200': { description: 'Linked', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletLink' } } } } } },
+      post: { tags: ['prediction-markets'], summary: 'Register a wallet; with did, bind it to that DID', operationId: 'linkPredictionWallet',
+        description: 'Without did: registers the wallet for tracking and leaves any binding unchanged. With did (since 2026-12-16): '
+          + 'needs walletSignature from the wallet (action link) and proof (HolderProof) for the DID over the same nonce; '
+          + 'an existing binding is replaced only with both.',
+        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletProofRequest' } } } },
+        responses: {
+          '200': { description: 'Registered or linked', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletLink' } } } },
+          '401': { description: 'did sent without a valid walletSignature or proof' },
+        } },
     },
     '/prediction/wallet/{address}': {
       get: { tags: ['prediction-markets'], summary: 'Look up wallet → DID linkage', operationId: 'getPredictionWallet',
@@ -1207,12 +1260,16 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/vc/prediction/issue': {
       post: { tags: ['prediction-markets'], summary: 'Issue a PredictionTrackCredential (paid)',
+        description: 'Subject is did from the body (required). Since 2026-12-16 the caller proves both the wallet (walletSignature, action issue) '
+          + 'and the DID (proof, HolderProof) over the same nonce; the stored linked_did is not used. Refusals are not charged.',
         operationId: 'issuePredictionVC',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '5.00', currency: 'USDC', chain: 'eip155:8453' } } as any),
-        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCIssueRequestBase' } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletProofRequest' } } } },
         responses: {
           '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionTrackCredential' } } } },
+          '401': { description: 'walletSignature or proof missing or invalid' },
+          '403': { description: 'nonce issued for another DID' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         } },
     },

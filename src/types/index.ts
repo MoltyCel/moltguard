@@ -29,6 +29,12 @@ export interface ApiInfo {
     covers: string;
     how: string;
   };
+  credential_issuance?: {
+    holder_binding: string;
+    routes: string[];
+    prediction_wallet: string;
+    skill_author: string;
+  };
   signing?: {
     algorithm: string;
     verificationMethod: string;

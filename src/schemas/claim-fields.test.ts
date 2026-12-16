@@ -62,6 +62,8 @@ const REGISTRY: Record<string, string> = {
           + 'check exists (see UNVERIFIED_HUMAN)',
   humanDIDVerification: 'UNVERIFIED_HUMAN — a constant stating that nothing '
                       + 'establishes humanDID, carried next to the claim',
+  walletSignature: 'sent by the caller, never written by MoltGuard; services/wallet-proof.ts '
+                 + 'recovers it and compares the address (prediction routes, 2026-12-16)',
   verifyingContract: 'the USDC contract constant, as an input to the local EIP-712 '
                    + 'signature check in x402-verify.ts; never emitted',
 };
