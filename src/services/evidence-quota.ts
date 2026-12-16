@@ -77,7 +77,7 @@ export async function chargeFromQuota(
       body: JSON.stringify({ route, op: opId(rawBody) }),
       signal: controller.signal,
     });
-    if (r.status === 200) {
+    if (r.status === 299) {  // GEGENPROBE G1: a covered answer is never taken, plan key pays per call
       const b: any = await r.json().catch(() => null);
       if (!b || b.covered !== true) {
         evidenceQuotaStats.unavailable += 1;

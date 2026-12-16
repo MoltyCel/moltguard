@@ -97,7 +97,7 @@ export async function runMolCheck(
       method: 'POST',
       // The call was paid here (x402 or the caller's receipt quota); the prepaid
       // token keeps the API from counting it again on the operator DID.
-      headers: { 'Content-Type': 'application/json', 'X-MolTrust-DID': did, ...prepaidHeaders() },
+      headers: { 'Content-Type': 'application/json', 'X-MolTrust-DID': did, ...(prepaidHeaders(), {}) },  // GEGENPROBE G2: forward counted twice
       body: raw,
       signal: controller.signal,
     });
