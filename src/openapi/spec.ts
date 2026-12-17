@@ -1347,6 +1347,10 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/api/wallet/attest': {
       post: { tags: ['attestation-and-hackathon'], summary: 'Issue a wallet-attestation (DID binding)', operationId: 'attestWallet',
+        description: 'Body: { wallet, did?, proof?, walletSignature? }. Without `did` only the USDC balances are returned and nothing is stored. '
+          + 'With `did` the attestation is stored for that DID only with two proofs over one challenge nonce from GET /vc/challenge?did=<did>: '
+          + '`proof: { nonce, signatureB64url }` signed with the key registered for the DID, and `walletSignature` (EIP-191 personal_sign by `wallet`) over '
+          + '"MolTrust prediction wallet v1\\naction: attest\\naddress: <wallet lowercase>\\ndid: <did>\\nnonce: <nonce>". Missing or invalid proofs: 4xx, nothing stored.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: { '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } } } },
     },

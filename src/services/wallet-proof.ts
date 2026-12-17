@@ -1,7 +1,9 @@
-// Wallet signature for the prediction routes: the wallet owner names the DID.
+// Wallet signature for routes that tie a wallet to a DID: the wallet owner
+// names the DID.
 //
-// /prediction/wallet-link binds a wallet to a DID, and /vc/prediction/issue
-// signs that wallet's track record for a DID. Both need two proofs from the
+// /prediction/wallet-link binds a wallet to a DID, /vc/prediction/issue signs
+// that wallet's track record for a DID, and /api/wallet/attest stores the
+// wallet's USDC balance as the DID's wallet attestation. All need two proofs from the
 // same caller: the wallet signs a message naming the DID and a fresh challenge
 // nonce (EIP-191 personal_sign, checked here), and the DID's registered key
 // signs the same nonce (requireHolderBinding). The nonce is single-use, so one
@@ -10,7 +12,9 @@ import { recoverMessageAddress } from 'viem';
 
 export const PREDICTION_WALLET_MESSAGE_VERSION = 'MolTrust prediction wallet v1';
 
-export type PredictionWalletAction = 'link' | 'issue';
+// The action is part of the signed text, so a signature made for one route
+// does not pass at another.
+export type PredictionWalletAction = 'link' | 'issue' | 'attest';
 
 /** The exact string the wallet signs with personal_sign. */
 export function predictionWalletMessage(
