@@ -4,6 +4,8 @@ import { createPublicClient, http, type Address } from "viem";
 import { base } from "viem/chains";
 import { polygon } from "viem/chains";
 import pool from "../services/db.js";
+import { requireHolderBinding } from "../services/challenge.js";
+import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 
 const app = new Hono();
 
@@ -34,11 +36,30 @@ async function getUsdcBalance(client: any, contract: Address, wallet: Address): 
 
 // POST /api/wallet/attest — Multi-chain wallet attestation
 app.post("/api/wallet/attest", async (c) => {
-  const body = await c.req.json();
-  const { wallet, did } = body;
+  const body = await c.req.json().catch(() => ({} as any));
+  const { wallet, did, proof, walletSignature } = body ?? {};
 
-  if (!wallet || !/^0x[0-9a-fA-F]{40}$/.test(wallet)) {
+  if (typeof wallet !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(wallet)) {
     return c.json({ error: "valid wallet address required" }, 400);
+  }
+  if (did !== undefined && did !== null && typeof did !== "string") {
+    return c.json({ error: "invalid_field", message: "did must be a string" }, 400);
+  }
+
+  // Without a DID this only reports the balances and stores nothing. With a
+  // DID it stores the attestation that the trust score reads, and that takes
+  // the same two proofs as /prediction/wallet-link: the wallet signs a message
+  // naming the DID and the challenge nonce, and the DID's registered key signs
+  // the same nonce. An existing row is replaced only this way.
+  if (did) {
+    const walletProof = await verifyPredictionWalletSignature("attest", wallet, did, proof?.nonce, walletSignature);
+    if (!walletProof.ok) {
+      return c.json({ error: walletProof.error, message: walletProof.detail }, walletProof.status as any);
+    }
+    const pop = await requireHolderBinding(did, proof);
+    if (!pop.ok) {
+      return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
+    }
   }
 
   try {

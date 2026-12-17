@@ -13,6 +13,17 @@ fails when a file calls `createJWS(` and has no row, when a row names a file
 that no longer calls it, when a `binding` route signs before it calls
 `requireHolderBinding(`, or when a `disabled` route has lost its `OFF` guard.
 
+Since 2026-12-17 the same rule covers writes that feed the trust score. A row
+in a table the score reads is a statement about a DID as much as a signed
+credential is: every code path in MoltGuard that writes (`INSERT INTO`,
+`UPDATE`, `DELETE FROM`) one of the tables listed under
+[Score tables](#score-tables) either calls `requireHolderBinding(did, proof)`
+in the route before the write, or stands in the
+[Score writers](#score-writers) table as `exempt` with a reason. The test
+fails when a file writes a score table and has no row there, when a row names
+a file that no longer writes that table, or when a `binding` route writes
+before it calls `requireHolderBinding(`.
+
 ## Origin
 
 On 2026-12-16 an external report showed that `POST /vc/skill/issue` took
@@ -22,6 +33,14 @@ any wallet and any DID without a signature. Both routes signed with MoltGuard's
 key for a DID the caller had not shown to be its own. `requireHolderBinding`
 existed since FIX 11 but was called only in the shopping and travel routes; no
 rule said that a new issuer needs it. This file is that rule.
+
+17.12.2026, external report (wallet attestation writer without holder
+binding): `POST /api/wallet/attest` wrote `wallet_attestations` for any DID
+named in the body, with the USDC balance of any address named next to it. The
+trust score adds `wallet_score` from that row, so a caller could raise or reset
+the term for a DID it does not control. The route signed nothing, so the
+`createJWS(` scan above did not see it. The score tables and writers below
+close that gap.
 
 ## Adding a signer
 
@@ -43,3 +62,31 @@ party with authority over it; the reason says which.
 | src/services/salesguard.ts | src/routes/salesguard.ts | registerProduct( | exempt | issued to a brand authenticated by its API key; reseller authorisation is the brand's statement about a reseller it names |
 | src/routes/radar.ts | src/routes/radar.ts | createJWS( | exempt | signs a market view; no subject DID |
 | src/routes/harness.ts | src/routes/harness.ts | createJWS( | exempt | internal route; subject is MoltGuard itself (`did:web:moltrust.ch#moltguard`) |
+
+## Score tables
+
+Tables the trust score reads (moltrust-api `app/swarm/trust_score.py`). A new
+table the score starts to read goes on this list in the same change. One table
+name per line, in backticks:
+
+- `wallet_attestations`
+- `endorsements`
+- `trust_score_cache`
+- `credentials`
+- `interaction_proofs`
+- `swarm_seeds`
+- `sports_predictions`
+- `agents`
+
+## Score writers
+
+One row per file and table. `write call in route` is the statement or service
+call the `binding` check looks for; `requireHolderBinding(` must come between
+the route registration and it.
+
+| table | writer file | route file | write call in route | rule | reason |
+|---|---|---|---|---|---|
+| wallet_attestations | src/routes/wallet.ts | src/routes/wallet.ts | INSERT INTO wallet_attestations | binding | subject is `did` from the body; the wallet signs a message naming the DID and the nonce too |
+| endorsements | src/routes/webhooks.ts | src/routes/webhooks.ts | UPDATE endorsements | exempt | AEOESS webhook: body verified against the AEOESS JWKS; the DID comes from `did_bridges`, not from the request |
+| trust_score_cache | src/routes/webhooks.ts | src/routes/webhooks.ts | DELETE FROM trust_score_cache | exempt | cache invalidation after a verified AEOESS event; deleting forces a recompute and adds nothing |
+| agents | src/services/challenge.ts | src/routes/challenge.ts | registerPublicKey( | exempt | writes `public_key_hex` only, which the score does not read; replacing a key requires a challenge signed with the key on record (`verifyBinding`) |

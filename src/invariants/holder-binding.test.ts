@@ -1,6 +1,7 @@
 // Enforces docs/invariants/holder-binding-before-signing.md: every file that
-// calls createJWS( has a row in its table, and every `binding` route calls
-// requireHolderBinding( before its signing call.
+// calls createJWS( has a row in its table, every file that writes a table the
+// trust score reads has a row in the score-writer table, and every `binding`
+// route calls requireHolderBinding( before its signing call or its write.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -8,16 +9,45 @@ import { describe, expect, it } from 'vitest';
 const ROOT = join(__dirname, '..', '..');
 const DOC = join(ROOT, 'docs', 'invariants', 'holder-binding-before-signing.md');
 
+/** Lines of one `## <title>` section of the doc. */
+function section(title: string): string[] {
+  const lines = readFileSync(DOC, 'utf8').split('\n');
+  const start = lines.findIndex((l) => l.trim() === `## ${title}`);
+  if (start < 0) return [];
+  const end = lines.findIndex((l, i) => i > start && l.startsWith('## '));
+  return lines.slice(start + 1, end < 0 ? undefined : end);
+}
+
+function cells(line: string): string[] {
+  return line.split('|').slice(1, -1).map((s) => s.trim());
+}
+
 type Row = { signer: string; route: string; call: string; rule: string; reason: string };
 
 function tableRows(): Row[] {
-  const rows: Row[] = [];
-  for (const line of readFileSync(DOC, 'utf8').split('\n')) {
-    if (!line.startsWith('| src/')) continue;
-    const [signer, route, call, rule, reason] = line.split('|').slice(1, 6).map((s) => s.trim());
-    rows.push({ signer, route, call, rule, reason });
-  }
-  return rows;
+  return section('Table')
+    .filter((l) => l.startsWith('| src/'))
+    .map((l) => {
+      const [signer, route, call, rule, reason] = cells(l);
+      return { signer, route, call, rule, reason };
+    });
+}
+
+type WriterRow = { table: string; writer: string; route: string; call: string; rule: string; reason: string };
+
+function scoreTables(): string[] {
+  return section('Score tables')
+    .map((l) => /^- `([a-z_][a-z0-9_]*)`\s*$/.exec(l.trim())?.[1])
+    .filter((t): t is string => !!t);
+}
+
+function writerRows(): WriterRow[] {
+  return section('Score writers')
+    .filter((l) => /^\| [a-z_]/.test(l) && !l.startsWith('| table '))
+    .map((l) => {
+      const [table, writer, route, call, rule, reason] = cells(l);
+      return { table, writer, route, call, rule, reason };
+    });
 }
 
 function sourceFiles(dir: string): string[] {
@@ -37,7 +67,22 @@ function code(path: string): string {
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
+/** requireHolderBinding( between the route registration that holds `call` and `call` itself. */
+function expectGateBefore(routeFile: string, call: string) {
+  const src = code(routeFile);
+  const at = src.lastIndexOf(call);
+  expect(at, `${call} not found in ${routeFile}`).toBeGreaterThan(-1);
+  // The handler starts at the last route registration before the call.
+  const handler = Math.max(...['.post(', '.get(', '.put(', '.patch(', '.delete('].map((m) => src.lastIndexOf(m, at)));
+  expect(handler, `no route registration before ${call} in ${routeFile}`).toBeGreaterThan(-1);
+  const gate = src.lastIndexOf('requireHolderBinding(', at);
+  expect(gate, `no requireHolderBinding( between the handler start and ${call} in ${routeFile}`).toBeGreaterThan(handler);
+}
+
+const files = sourceFiles(join(ROOT, 'src')).map((p) => relative(ROOT, p).split('\\').join('/'));
 const rows = tableRows();
+const tables = scoreTables();
+const writers = writerRows();
 
 describe('invariant: holder binding before signing', () => {
   it('the table has rows and every rule is known', () => {
@@ -49,28 +94,52 @@ describe('invariant: holder binding before signing', () => {
   });
 
   it('every file that calls createJWS( has a row, and every row still calls it', () => {
-    const callers = sourceFiles(join(ROOT, 'src'))
-      .map((p) => relative(ROOT, p).split('\\').join('/'))
-      .filter((p) => /(^|[^.\w])createJWS\(/.test(code(p).replace(/export async function createJWS\(/, '')));
+    const callers = files.filter((p) => /(^|[^.\w])createJWS\(/.test(code(p).replace(/export async function createJWS\(/, '')));
     expect(callers.sort()).toEqual(rows.map((r) => r.signer).sort());
   });
 
   for (const r of rows.filter((x) => x.rule === 'binding')) {
     it(`${r.route}: requireHolderBinding( before ${r.call} in the same handler`, () => {
-      const src = code(r.route);
-      const sign = src.lastIndexOf(r.call);
-      expect(sign, `${r.call} not found in ${r.route}`).toBeGreaterThan(-1);
-      // The handler starts at the last route registration before the signing call.
-      const handler = Math.max(...['.post(', '.get(', '.put(', '.patch(', '.delete('].map((m) => src.lastIndexOf(m, sign)));
-      expect(handler, `no route registration before ${r.call} in ${r.route}`).toBeGreaterThan(-1);
-      const gate = src.lastIndexOf('requireHolderBinding(', sign);
-      expect(gate, `no requireHolderBinding( between the handler start and ${r.call} in ${r.route}`).toBeGreaterThan(handler);
+      expectGateBefore(r.route, r.call);
     });
   }
 
   for (const r of rows.filter((x) => x.rule === 'disabled')) {
     it(`${r.route}: the OFF switch guards the route`, () => {
       expect(code(r.route)).toMatch(/if \(OFF\) return disabled\(/);
+    });
+  }
+});
+
+describe('invariant: holder binding before writing a score table', () => {
+  it('the score tables are listed, and every writer row is complete', () => {
+    expect(tables).toContain('wallet_attestations');
+    expect(writers.length).toBeGreaterThan(0);
+    for (const w of writers) {
+      expect(tables, `${w.writer}: ${w.table} is not a listed score table`).toContain(w.table);
+      expect(['binding', 'exempt'], `${w.writer}: ${w.table}`).toContain(w.rule);
+      expect(w.reason.length, `${w.writer}: ${w.table}: reason`).toBeGreaterThan(10);
+    }
+  });
+
+  it('every file that writes a score table has a row, and every row still writes it', () => {
+    const found: string[] = [];
+    for (const t of tables) {
+      const write = new RegExp(`\\b(INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+"?${t}\\b`, 'i');
+      for (const p of files) if (write.test(code(p))) found.push(`${t} ${p}`);
+    }
+    expect(found.sort()).toEqual(writers.map((w) => `${w.table} ${w.writer}`).sort());
+  });
+
+  for (const w of writers.filter((x) => x.rule === 'binding')) {
+    it(`${w.route}: requireHolderBinding( before ${w.call} in the same handler`, () => {
+      expectGateBefore(w.route, w.call);
+    });
+  }
+
+  for (const w of writers.filter((x) => x.rule === 'exempt')) {
+    it(`${w.route}: ${w.call} is still there`, () => {
+      expect(code(w.route)).toContain(w.call);
     });
   }
 });
