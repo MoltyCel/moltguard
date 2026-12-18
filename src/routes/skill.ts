@@ -177,7 +177,9 @@ app.post('/vc/skill/issue', async (c) => {
   // authorDID comes from the body and becomes the credential subject, signed
   // with MoltGuard's key. The caller proves it holds the key registered for
   // that DID before anything is fetched or signed. Payment gates cost, not
-  // ownership; a refused request is not charged.
+  // ownership. A paid request without valid proof never gets here: the
+  // issuance precheck (middleware/issuance-proof.ts) refuses it before x402
+  // settles. This check stays for the unpaid path and as the nonce consumer.
   const pop = await requireHolderBinding(authorDID, proof);
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
