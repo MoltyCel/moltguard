@@ -87,8 +87,11 @@
   </div>
 </div>
 <script>
+// The answer is escaped before the colouring markup is added, so a value in it
+// is shown as text and never parsed as markup.
+function escHTML(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 fetch('/guard/api/agent/sample').then(r=>r.json()).then(d=>{
-  const s=JSON.stringify(d,null,2)
+  const s=escHTML(JSON.stringify(d,null,2))
     .replace(/"([^"]+)":/g,'<span class="key">"$1"</span>:')
     .replace(/: "([^"]+)"/g,': <span class="str">"$1"</span>')
     .replace(/: (\d+\.?\d*)/g,': <span class="num">$1</span>')
