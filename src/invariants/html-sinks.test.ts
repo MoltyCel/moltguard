@@ -564,7 +564,7 @@ function lhsBegin(toks: Tok[], i: number, match: Map<number, number>): number {
 
 /** The text with everything outside the given spans blanked; lines are kept. */
 function keepSpans(text: string, spans: [number, number][]): string {
-  const out = text.split('').map((ch) => (ch === '\n' ? '\n' : ' '));
+  const out: string[] = text.split('').map((ch) => (ch === '\n' ? '\n' : ' '));
   for (const [s, e] of spans) {
     for (let k = s; k < e; k++) out[k] = text[k];
     if (e < out.length) out[e] = ';';
