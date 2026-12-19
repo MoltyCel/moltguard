@@ -5,6 +5,7 @@ import {
   registerBrand, registerProduct, authorizeReseller,
   verifyProduct, verifyReseller,
 } from '../services/salesguard.js';
+import { WideningError } from '../lib/aae.js';
 
 const app = new Hono();
 
@@ -64,6 +65,11 @@ app.post('/salesguard/product/register', async (c) => {
     if (e.code === '23505') {
       return c.json({ error: 'duplicate', message: 'Product ID already registered' }, 409);
     }
+    if (e instanceof WideningError) {
+      // The caller's authorizationEnvelope asked for more than we grant, or for
+      // a value of the wrong type. That is the caller's request, not our fault.
+      return c.json({ error: 'envelope_refused', field: e.field, message: e.message }, 400);
+    }
     console.error('[Salesguard] product/register error:', e);
     return c.json({ error: 'internal_error', message: e.message || 'Product registration failed' }, 500);
   }
@@ -97,6 +103,11 @@ app.post('/salesguard/reseller/authorize', async (c) => {
     const result = await authorizeReseller(brand, reseller_did, reseller_name, authorized_skus, expires_at, authorizationEnvelope);
     return c.json(result, 201);
   } catch (e: any) {
+    if (e instanceof WideningError) {
+      // The caller's authorizationEnvelope asked for more than we grant, or for
+      // a value of the wrong type. That is the caller's request, not our fault.
+      return c.json({ error: 'envelope_refused', field: e.field, message: e.message }, 400);
+    }
     console.error('[Salesguard] reseller/authorize error:', e);
     return c.json({ error: 'internal_error', message: e.message || 'Reseller authorization failed' }, 500);
   }
