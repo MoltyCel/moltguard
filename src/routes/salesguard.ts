@@ -6,6 +6,7 @@ import {
   verifyProduct, verifyReseller,
 } from '../services/salesguard.js';
 import { WideningError } from '../lib/aae.js';
+import { resellerTerms } from '../lib/request-values.js';
 
 const app = new Hono();
 
@@ -93,11 +94,11 @@ app.post('/salesguard/reseller/authorize', async (c) => {
     if (!reseller_name || typeof reseller_name !== 'string') {
       return c.json({ error: 'missing_field', message: 'reseller_name is required' }, 400);
     }
-    if (!Array.isArray(authorized_skus) || authorized_skus.length === 0) {
-      return c.json({ error: 'missing_field', message: 'authorized_skus must be a non-empty array' }, 400);
-    }
-    if (!expires_at || typeof expires_at !== 'string') {
-      return c.json({ error: 'missing_field', message: 'expires_at is required (ISO 8601)' }, 400);
+    // SKUs as strings, expires_at as an RFC 3339 instant in the future and
+    // within the maximum horizon; both go into the signed credential (class K4).
+    const terms = resellerTerms(authorized_skus, expires_at, new Date());
+    if (!terms.ok) {
+      return c.json({ error: 'invalid_field', message: terms.message }, 400);
     }
 
     const result = await authorizeReseller(brand, reseller_did, reseller_name, authorized_skus, expires_at, authorizationEnvelope);
