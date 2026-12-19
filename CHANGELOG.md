@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — 2026-12-19 (ops FIX-SALESGUARD-MOLTGUARD-1219)
+
+- `narrowAAE()` checks the type of every value in a caller's
+  `authorizationEnvelope` before it compares it. A threshold, TTL, score or
+  delegation count that is not a finite number, a list that is not a list of
+  strings, a delegation flag that is not a boolean, a sub-object that is not
+  an object, or a key the envelope does not define is refused with
+  `WideningError`. Until now `{}` and `"x"` passed the `>`/`<` guards (both
+  compare false) and were signed. `limits.currency` may no longer change;
+  `duration.allowedDays`, `allowedHours` and `timezone` are taken only in a
+  shape `evaluate()` can apply and only inside the base. Affects all seven
+  issuers that call `resolveAAE`.
+- `POST /salesguard/product/register` and `/salesguard/reseller/authorize`
+  answer a refused envelope with 400 `envelope_refused` and the field name,
+  instead of 500.
+
 ## Unreleased — 2026-12-13 (ops ADOPT-6-NUDGE)
 
 - x402: the 402 challenge on the priced read routes carries a small second

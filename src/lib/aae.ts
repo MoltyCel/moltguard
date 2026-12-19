@@ -96,8 +96,58 @@ function covered(field: string, base: string[], want: string[]) {
   return [...want];
 }
 
+// Every value below comes from a JSON body. The comparisons that decide
+// whether a value widens (`>`, `<`, `.some()`) mean something only for the
+// field's own type, and JavaScript answers them for any type: `{} > 10000` and
+// `"x" > 10000` are both false. Until 2026-12-19 atMost() read that `false` as
+// "not wider", and the object went into the envelope we sign. evaluate() in
+// @moltrust/aae then computes `amount > {}`, false again, and the approval and
+// step-up branches never fire. So each value is checked for its type first, and
+// a value of the wrong type is refused like a widening: the caller asked for
+// something we cannot show to be narrower.
+
+const show = (v: unknown) => {
+  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }
+};
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** An optional sub-object of the caller's envelope, with known keys only. */
+function part(field: string, v: unknown, known: readonly string[]): Record<string, unknown> {
+  if (v === undefined) return {};
+  if (!isObject(v)) throw new WideningError(field, `${show(v)} is not an object`);
+  const extra = Object.keys(v).filter((k) => !known.includes(k));
+  if (extra.length) throw new WideningError(field, `unknown ${extra.join(', ')}`);
+  return v;
+}
+
+function finite(field: string, want: unknown): number | undefined {
+  if (want === undefined) return undefined;
+  if (typeof want !== 'number' || !Number.isFinite(want)) {
+    throw new WideningError(field, `${show(want)} is not a finite number`);
+  }
+  return want;
+}
+
+function strings(field: string, want: unknown): string[] | undefined {
+  if (want === undefined) return undefined;
+  if (!Array.isArray(want) || !want.every((w) => typeof w === 'string')) {
+    throw new WideningError(field, `${show(want)} is not a list of strings`);
+  }
+  return want;
+}
+
+function flag(field: string, want: unknown): boolean | undefined {
+  if (want === undefined) return undefined;
+  if (typeof want !== 'boolean') throw new WideningError(field, `${show(want)} is not a boolean`);
+  return want;
+}
+
 /** Absent base grants nothing, so the caller may not introduce a list. */
-function permissionList(field: string, base: string[] | undefined, want: string[] | undefined) {
+function permissionList(field: string, base: string[] | undefined, raw: unknown) {
+  const want = strings(field, raw);
   if (!want) return base;
   if (!base || base.length === 0) {
     throw new WideningError(field, `the base grants none, so ${want.join(', ')} cannot be added`);
@@ -106,24 +156,62 @@ function permissionList(field: string, base: string[] | undefined, want: string[
 }
 
 /** Absent base means unrestricted, so a list from the caller narrows. */
-function restrictionList(field: string, base: string[] | undefined, want: string[] | undefined) {
+function restrictionList(field: string, base: string[] | undefined, raw: unknown) {
+  const want = strings(field, raw);
   if (!want) return base;
   if (!base) return [...want];
   return covered(field, base, want);
 }
 
 /** A number the caller may only move downwards. */
-function atMost(field: string, base: number | undefined, want: number | undefined) {
+function atMost(field: string, base: number | undefined, raw: unknown) {
+  const want = finite(field, raw);
   if (want === undefined) return base;
   if (base !== undefined && want > base) throw new WideningError(field, `${want} > ${base}`);
   return want;
 }
 
 /** A number the caller may only move upwards, because higher is stricter. */
-function atLeast(field: string, base: number | undefined, want: number | undefined) {
+function atLeast(field: string, base: number | undefined, raw: unknown) {
+  const want = finite(field, raw);
   if (want === undefined) return base;
   if (base !== undefined && want < base) throw new WideningError(field, `${want} < ${base}`);
   return want;
+}
+
+/** A value the caller may restate but not change. */
+function same<T>(field: string, base: T | undefined, want: unknown): T | undefined {
+  if (want === undefined) return base;
+  if (base === undefined || want !== base) {
+    throw new WideningError(field, `${show(want)} differs from ${show(base)}`);
+  }
+  return base;
+}
+
+/** Weekdays 1..7. A caller's list narrows an absent one and must sit inside a present one. */
+function allowedDays(field: string, base: number[] | undefined, want: unknown) {
+  if (want === undefined) return base;
+  if (!Array.isArray(want) || !want.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)) {
+    throw new WideningError(field, `${show(want)} is not a list of weekdays 1..7`);
+  }
+  const loose = base ? want.filter((d) => !base.includes(d)) : [];
+  if (loose.length) throw new WideningError(field, `${loose.join(', ')} not in ${base!.join(', ')}`);
+  return [...want] as number[];
+}
+
+/** An hour window inside 0..24. The caller's window must sit inside ours. */
+function allowedHours(field: string, base: { start: number; end: number } | undefined, raw: unknown) {
+  if (raw === undefined) return base;
+  const w = part(field, raw, ['start', 'end']);
+  const start = finite(`${field}.start`, w.start);
+  const end = finite(`${field}.end`, w.end);
+  if (start === undefined || end === undefined || start < 0 || end > 24 || start >= end) {
+    throw new WideningError(field, `${show(raw)} is not a window inside 0..24`);
+  }
+  if (base && (start < base.start || end > base.end)) {
+    throw new WideningError(field, `${start}-${end} outside ${base.start}-${base.end}`);
+  }
+  return { start, end };
 }
 
 /**
@@ -134,9 +222,14 @@ function atLeast(field: string, base: number | undefined, want: number | undefin
  * them is a caller writing our signature's content.
  */
 export function narrowAAE(base: AAE, override?: Partial<AAE>): AAE {
-  if (!override) return base;
-  const m: Partial<AAE['mandate']> = override.mandate ?? {};
-  const c: Partial<AAE['constraints']> = override.constraints ?? {};
+  if (override === undefined || override === null) return base;
+  // part() refuses a sub-object of the wrong type and any key not named here,
+  // so nothing from the caller reaches the signature unexamined. `validity` is
+  // accepted as a key and then ignored, as before.
+  const o = part('authorizationEnvelope', override, ['mandate', 'constraints', 'validity']);
+  const m = part('mandate', o.mandate,
+                 ['purpose', 'allowedActions', 'deniedActions', 'resources', 'delegation']);
+  const c = part('constraints', o.constraints, ['duration', 'limits', 'scope', 'obligations']);
   const bm = base.mandate;
   const bc = base.constraints;
 
@@ -145,59 +238,92 @@ export function narrowAAE(base: AAE, override?: Partial<AAE>): AAE {
     purpose: permissionList('mandate.purpose', bm.purpose, m.purpose) as AAE['mandate']['purpose'],
     allowedActions: permissionList('mandate.allowedActions', bm.allowedActions, m.allowedActions)!,
     // More denials is narrower, so the two lists are added together.
-    deniedActions: [...new Set([...(bm.deniedActions ?? []), ...(m.deniedActions ?? [])])],
+    deniedActions: [...new Set([...(bm.deniedActions ?? []),
+                                ...(strings('mandate.deniedActions', m.deniedActions) ?? [])])],
     resources: restrictionList('mandate.resources', bm.resources, m.resources),
   };
-  if (m.delegation) {
+  if (m.delegation !== undefined) {
+    const d = part('mandate.delegation', m.delegation,
+                   ['allowed', 'maxSubAgents', 'maxDepth', 'attenuationOnly']);
     const bd = bm.delegation;
+    // Checked before the AND/OR below, which would otherwise skip them.
+    const allowed = flag('delegation.allowed', d.allowed);
+    const attenuationOnly = flag('delegation.attenuationOnly', d.attenuationOnly);
     mandate.delegation = {
-      allowed: (bd?.allowed ?? false) && m.delegation.allowed,
-      maxSubAgents: atMost('delegation.maxSubAgents', bd?.maxSubAgents, m.delegation.maxSubAgents)!,
-      maxDepth: atMost('delegation.maxDepth', bd?.maxDepth, m.delegation.maxDepth)!,
+      allowed: (bd?.allowed ?? false) && allowed === true,
+      maxSubAgents: atMost('delegation.maxSubAgents', bd?.maxSubAgents, d.maxSubAgents)!,
+      maxDepth: atMost('delegation.maxDepth', bd?.maxDepth, d.maxDepth)!,
       // attenuationOnly true is the stricter setting, so it may only be turned on.
-      attenuationOnly: (bd?.attenuationOnly ?? true) || m.delegation.attenuationOnly,
+      attenuationOnly: (bd?.attenuationOnly ?? true) || attenuationOnly === true,
     };
   }
 
-  const constraints: AAE['constraints'] = {
-    ...bc,
-    duration: {
-      ...bc.duration,
-      ...c.duration,
-      ttl: atMost('constraints.duration.ttl', bc.duration.ttl, c.duration?.ttl)!,
-    },
-    limits: {
-      ...bc.limits,
-      ...c.limits,
-      autonomousThreshold: atMost('limits.autonomousThreshold', bc.limits.autonomousThreshold,
-                                  c.limits?.autonomousThreshold)!,
-      stepUpThreshold: atMost('limits.stepUpThreshold', bc.limits.stepUpThreshold,
-                              c.limits?.stepUpThreshold)!,
-      approvalThreshold: atMost('limits.approvalThreshold', bc.limits.approvalThreshold,
-                                c.limits?.approvalThreshold)!,
-      maxTransactionsPerHour: atMost('limits.maxTransactionsPerHour',
-                                     bc.limits.maxTransactionsPerHour,
-                                     c.limits?.maxTransactionsPerHour),
-    },
+  // The caller's sub-objects are not spread: until 2026-12-19 `...c.limits`
+  // carried any key, `currency` included, into the signature unchecked.
+  const du = part('constraints.duration', c.duration,
+                  ['ttl', 'maxSessionDuration', 'allowedDays', 'allowedHours', 'timezone']);
+  const li = part('constraints.limits', c.limits,
+                  ['autonomousThreshold', 'stepUpThreshold', 'approvalThreshold',
+                   'maxTransactionsPerHour', 'currency']);
+
+  const duration: AAE['constraints']['duration'] = {
+    ...bc.duration,
+    ttl: atMost('constraints.duration.ttl', bc.duration.ttl, du.ttl)!,
   };
-  if (bc.scope || c.scope) {
+  const maxSession = atMost('constraints.duration.maxSessionDuration',
+                            bc.duration.maxSessionDuration, du.maxSessionDuration);
+  if (maxSession !== undefined) duration.maxSessionDuration = maxSession;
+  const days = allowedDays('constraints.duration.allowedDays', bc.duration.allowedDays, du.allowedDays);
+  if (days !== undefined) duration.allowedDays = days;
+  const hours = allowedHours('constraints.duration.allowedHours', bc.duration.allowedHours,
+                             du.allowedHours);
+  if (hours !== undefined) duration.allowedHours = hours;
+  if (du.timezone !== undefined) {
+    if (typeof du.timezone !== 'string') {
+      throw new WideningError('constraints.duration.timezone', `${show(du.timezone)} is not a string`);
+    }
+    // Our hour window is read in our zone; another zone would move it.
+    if (bc.duration.timezone !== undefined || bc.duration.allowedHours !== undefined) {
+      same('constraints.duration.timezone', bc.duration.timezone, du.timezone);
+    } else {
+      duration.timezone = du.timezone;
+    }
+  }
+
+  const limits: AAE['constraints']['limits'] = {
+    ...bc.limits,
+    autonomousThreshold: atMost('limits.autonomousThreshold', bc.limits.autonomousThreshold,
+                                li.autonomousThreshold)!,
+    stepUpThreshold: atMost('limits.stepUpThreshold', bc.limits.stepUpThreshold, li.stepUpThreshold)!,
+    approvalThreshold: atMost('limits.approvalThreshold', bc.limits.approvalThreshold,
+                              li.approvalThreshold)!,
+    // The thresholds are amounts in this currency; another one rescales them.
+    currency: same('limits.currency', bc.limits.currency, li.currency)!,
+  };
+  const perHour = atMost('limits.maxTransactionsPerHour', bc.limits.maxTransactionsPerHour,
+                         li.maxTransactionsPerHour);
+  if (perHour !== undefined) limits.maxTransactionsPerHour = perHour;
+
+  const constraints: AAE['constraints'] = { ...bc, duration, limits };
+  if (bc.scope || c.scope !== undefined) {
+    const sc = part('constraints.scope', c.scope, ['jurisdictions', 'counterpartyMinScore']);
     constraints.scope = {
       ...bc.scope,
-      ...c.scope,
       counterpartyMinScore: atLeast('scope.counterpartyMinScore', bc.scope?.counterpartyMinScore,
-                                    c.scope?.counterpartyMinScore),
-      jurisdictions: restrictionList('scope.jurisdictions', bc.scope?.jurisdictions, c.scope?.jurisdictions),
+                                    sc.counterpartyMinScore),
+      jurisdictions: restrictionList('scope.jurisdictions', bc.scope?.jurisdictions, sc.jurisdictions),
     };
   }
-  if (bc.obligations || c.obligations) {
+  if (bc.obligations || c.obligations !== undefined) {
+    const ob = part('constraints.obligations', c.obligations,
+                    ['requireHumanApprovalAbove', 'toolAllowlist']);
     constraints.obligations = {
       ...bc.obligations,
-      ...c.obligations,
       requireHumanApprovalAbove: atMost('obligations.requireHumanApprovalAbove',
                                         bc.obligations?.requireHumanApprovalAbove,
-                                        c.obligations?.requireHumanApprovalAbove),
+                                        ob.requireHumanApprovalAbove),
       toolAllowlist: restrictionList('obligations.toolAllowlist', bc.obligations?.toolAllowlist,
-                                   c.obligations?.toolAllowlist),
+                                     ob.toolAllowlist),
     };
   }
 
