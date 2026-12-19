@@ -4,6 +4,7 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 import { CONFIG } from './config.js';
 import { createX402Middleware } from './middleware/x402.js';
+import { issuanceProofPrecheck } from './middleware/issuance-proof.js';
 import healthRoutes from './routes/health.js';
 import agentRoutes from './routes/agent.js';
 import sybilRoutes from './routes/sybil.js';
@@ -41,6 +42,10 @@ app.use('*', cors({
 }));
 app.use('*', logger());
 app.use('*', requestLogger);
+
+// Holder binding on paid issuance requests, checked before x402 settles them:
+// a paid request without valid proof is refused uncharged.
+app.use('*', issuanceProofPrecheck());
 
 // x402 payment middleware — enforces payment on configured routes
 app.use('*', createX402Middleware());
