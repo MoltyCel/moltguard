@@ -42,6 +42,13 @@ export function isCredentialIssuance(path: string): boolean {
   return CREDENTIAL_ISSUANCE.some((p) => path === p || path.startsWith(p + '/'));
 }
 
+declare module 'hono' {
+  interface ContextVariableMap {
+    /** Set on a request paid on-chain: the address the payment came from, or null if unknown. */
+    x402_payer: string | null;
+  }
+}
+
 const BASE_CHAIN_ID = 8453;
 const USDC_CONTRACT = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const X402_ENABLED = process.env.X402_ENABLED === 'true';
@@ -608,6 +615,7 @@ export function createX402Middleware(): MiddlewareHandler {
         if (outcome.ok) {
           c.set('x402_protocol_version', protocolVersion);
           c.set('x402_tx_hash', outcome.txHash);
+          c.set('x402_payer', outcome.payer);
           const receipt = finalizeReceipt(core, {
             tx: outcome.txHash,
             block: outcome.block,
@@ -647,6 +655,9 @@ export function createX402Middleware(): MiddlewareHandler {
       if (outcome.ok) {
         c.set('x402_protocol_version', protocolVersion);
         c.set('x402_tx_hash', outcome.txHash);
+        // The address the payment came from, for a handler that binds its
+        // subject to the payer (POST /api/credential/issue).
+        c.set('x402_payer', outcome.payer);
         c.header(...settlementHeader(outcome));
         logGate(false);
         return next();

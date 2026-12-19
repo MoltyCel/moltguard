@@ -72,6 +72,13 @@ const RECEIPT_WAIT = { timeoutMs: 15_000, intervalMs: 750 };
  */
 const PENDING_PREFIX = 'pending:';
 
+/**
+ * How old a direct transfer may be when it is presented, by the timestamp of
+ * the block it landed in. A transfer pays for a request made now, not for one
+ * made with any USDC transfer to our wallet from the past.
+ */
+export const TRANSFER_MAX_AGE_SECONDS = 600;
+
 // Same construction as services/chain.ts.
 const chain = CONFIG.isTestnet ? baseSepolia : base;
 const client = createPublicClient({ chain, transport: http(CONFIG.baseRpcUrl) });
@@ -743,6 +750,50 @@ async function verifyTransfer(
       ok: false,
       reason: 'insufficient_payment',
       detail: `Transaction paid ${paid} of ${required} required (USDC base units).`,
+    };
+  }
+
+  // A payer the receipt names must be the one the transfer came from.
+  const declaredPayer = receipt.payer ?? receipt.from;
+  if (declaredPayer !== undefined && declaredPayer !== null) {
+    if (
+      typeof declaredPayer !== 'string' ||
+      settlement.payer === null ||
+      declaredPayer.toLowerCase() !== settlement.payer.toLowerCase()
+    ) {
+      await releaseTxHash(rawHash);
+      return {
+        ok: false,
+        reason: 'payer_mismatch',
+        detail: 'The transfer was not sent by the payer the receipt names.',
+      };
+    }
+  }
+
+  // The transfer must be recent: its block time within TRANSFER_MAX_AGE_SECONDS.
+  if (settlement.block === null) {
+    await releaseTxHash(rawHash);
+    return { ok: false, reason: 'tx_not_settled', detail: 'Transaction has no block yet.' };
+  }
+  let blockTime: number;
+  try {
+    const block = await client.getBlock({ blockNumber: BigInt(settlement.block) });
+    blockTime = Number(block.timestamp);
+  } catch (err: any) {
+    await releaseTxHash(rawHash);
+    return {
+      ok: false,
+      reason: 'chain_unavailable',
+      detail: `Could not read the block of the transaction from Base: ${err?.message ?? 'unknown error'}`,
+    };
+  }
+  const age = Math.floor(Date.now() / 1000) - blockTime;
+  if (!Number.isFinite(age) || age > TRANSFER_MAX_AGE_SECONDS) {
+    await releaseTxHash(rawHash);
+    return {
+      ok: false,
+      reason: 'transfer_too_old',
+      detail: `A direct transfer pays for a request within ${TRANSFER_MAX_AGE_SECONDS} s of its block.`,
     };
   }
 
