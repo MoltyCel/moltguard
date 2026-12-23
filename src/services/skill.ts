@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { signingKid } from '../crypto/credential-keys.js';
 import { logInternal } from '../lib/internal-error.js';
 import { INTERNAL_API } from '../lib/internal-api.js';
 import { query } from './db.js';
@@ -980,7 +981,7 @@ export async function issueVerifiedSkillVC(params: {
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },
