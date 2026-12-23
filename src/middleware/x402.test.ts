@@ -1,6 +1,5 @@
-// The hackathon-key waiver must not extend to credential issuance.
-// /hackathon/register issues a 72-hour key to any unverified e-mail address, so
-// a waiver there would be a self-service route to signed credentials.
+// Neither a paid plan nor a free call covers credential issuance: either would
+// be a self-service route to signed credentials.
 import { describe, it, expect } from 'vitest';
 import { isCredentialIssuance } from './x402.js';
 
