@@ -16,7 +16,20 @@ route that serves it and compares every entry of `ID_PARAM_ROUTES`, and
 `check-free`, with it. A new entry there without a `pattern` in the document
 fails.
 
-The test does not see a route that checks an id without `ID_PARAM_ROUTES`, and
+Each of these ids also has an `example` that the route answers with 402.
+Directories fill the path from it. The examples are set when the document is
+served (`src/openapi/market-examples.ts`). `/radar/market` sells only the
+markets in `radar_store.json`, and a market leaves that store when it closes, so
+its example is read from the store. The test
+`src/invariants/market-id-example.test.ts` sends the example of every entry of
+`ID_PARAM_ROUTES` through the x402 middleware and expects 402.
+
+While the radar data is older than 12 hours, `/radar/market` answers 503 for
+every id (`radar-data-fresh.md`), the example included. The document of
+moltrust-api (`https://api.moltrust.ch/openapi.json`) copies the paid routes and
+can show an older example.
+
+The first test does not see a route that checks an id without `ID_PARAM_ROUTES`, and
 it does not read the pages on moltrust.ch.
 
 ## Origin
@@ -24,3 +37,7 @@ it does not read the pages on moltrust.ch.
 ops DEFEKT-MOLTGUARD-MARKTID-1223. The document gave the id of
 `/api/market/check` as a plain string. A condition id sent there on 2026-12-23
 got a 400.
+
+ops FIX-OPENAPI-BEISPIEL-1223 added the examples on 2026-12-24. Without one,
+x402apis.com sent a value of its own, got 400 and listed two of the three paid
+routes as "Needs input".

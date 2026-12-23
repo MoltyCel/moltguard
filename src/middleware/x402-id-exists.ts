@@ -8,7 +8,18 @@ import { pathSegment } from '../lib/outbound-url.js';
 // The path radar.ts reads; one environment variable, one default.
 const STORE_PATH = process.env.RADAR_STORE ?? './data/radar_store.json';
 
-let cached: { mtimeMs: number; ids: Set<string> } | null = null;
+interface RadarMarket { endDate?: string; identifiedWallets?: number }
+let cached: { mtimeMs: number; markets: Map<string, RadarMarket> } | null = null;
+
+/** The markets of radar_store.json by condition id. Throws when the store cannot be read. */
+async function radarMarkets(): Promise<Map<string, RadarMarket>> {
+  const { mtimeMs } = await stat(STORE_PATH);
+  if (cached?.mtimeMs !== mtimeMs) {
+    const store = JSON.parse(await readFile(STORE_PATH, 'utf-8'));
+    cached = { mtimeMs, markets: new Map(Object.entries(store?.markets ?? {})) };
+  }
+  return cached.markets;
+}
 
 /**
  * True if radar_store.json lists the condition id. A store that cannot be read
@@ -16,14 +27,28 @@ let cached: { mtimeMs: number; ids: Set<string> } | null = null;
  */
 export async function radarMarketExists(id: string): Promise<boolean> {
   try {
-    const st = await stat(STORE_PATH);
-    if (!cached || cached.mtimeMs !== st.mtimeMs) {
-      const store = JSON.parse(await readFile(STORE_PATH, 'utf-8'));
-      cached = { mtimeMs: st.mtimeMs, ids: new Set(Object.keys(store?.markets ?? {})) };
-    }
-    return cached.ids.has(id);
+    return (await radarMarkets()).has(id);
   } catch {
     return false;
+  }
+}
+
+const EXAMPLE_OPEN_DAYS = 30;
+
+/**
+ * A condition id /radar/market answers now, for the OpenAPI document. Null when
+ * the store lists none. Readers keep the document for a while, so a market that
+ * stays open for another month goes first, then the one most wallets hold.
+ */
+export async function radarExampleId(): Promise<string | null> {
+  try {
+    const until = new Date(Date.now() + EXAMPLE_OPEN_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const lasts = (m: RadarMarket) => Number(!m.endDate || m.endDate >= until);
+    const [first] = [...await radarMarkets()].sort(([a, x], [b, y]) =>
+      lasts(y) - lasts(x) || (y.identifiedWallets ?? 0) - (x.identifiedWallets ?? 0) || (a < b ? -1 : 1));
+    return first?.[0] ?? null;
+  } catch {
+    return null;
   }
 }
 
