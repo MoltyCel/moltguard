@@ -582,7 +582,7 @@ export const spec: OpenAPIV3_1.Document = {
       WalletAttestResult: { type: 'object', additionalProperties: true,
         properties: { ok: { type: 'boolean' }, did: { type: 'string' }, address: { type: 'string' }, signature: { type: 'string' } } },
       HackathonRegisterResult: { type: 'object', additionalProperties: true,
-        properties: { apiKey: { type: 'string', description: 'Hackathon-tier API key (bypasses x402)' }, expiresAt: { type: 'string', format: 'date-time' } } },
+        properties: { apiKey: { type: 'string', description: 'Hackathon API key. It does not replace an x402 payment.' }, expiresAt: { type: 'string', format: 'date-time' } } },
       HackathonStats: { type: 'object', additionalProperties: true,
         properties: { totalParticipants: { type: 'integer' }, activeKeys: { type: 'integer' } } },
       VCChallenge: { type: 'object', additionalProperties: true,
@@ -1360,8 +1360,8 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } } } },
     },
     '/hackathon/register': {
-      post: { tags: ['attestation-and-hackathon'], summary: 'Register for hackathon (issues API key bypassing x402)',
-        description: 'IP-rate-limited. Returns a time-limited hackathon API key.',
+      post: { tags: ['attestation-and-hackathon'], summary: 'Register for hackathon (issues an API key)',
+        description: 'IP-rate-limited. Returns a time-limited hackathon API key. Priced routes still ask for the x402 payment.',
         operationId: 'registerHackathon',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: {

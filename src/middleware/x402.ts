@@ -1,5 +1,4 @@
 import type { Context, Next, MiddlewareHandler } from 'hono';
-import { query } from '../services/db.js';
 import {
   X402_PRICES, X402_FREE_PATHS, matchPriceKey, normalizePath, isUnderPricedPrefix, addressParamProblem,
   idParamProblem, ID_PARAM_ROUTES,
@@ -29,7 +28,7 @@ import { HEADER_PROOF } from './moltrust-gate.js';
 /** Why a payment did not unlock the request; `txHash` when it was settled anyway. */
 type PaymentFailure = { reason: string; detail: string; txHash?: string };
 
-/** Routes that mint a signed credential — never waived by a hackathon key. */
+/** Routes that mint a signed credential — never covered by a plan or a free call. */
 const CREDENTIAL_ISSUANCE = [
   '/vc/skill/issue',
   '/vc/prediction/issue',
@@ -134,22 +133,6 @@ function isFree(path: string): boolean {
   // Root path is always free
   if (path === '/' || path === '') return true;
   return false;
-}
-
-async function isValidHackathonKey(key: string): Promise<boolean> {
-  if (!key || !key.startsWith('mt_hack_')) return false;
-  try {
-    const result = await query(
-      `UPDATE hackathon_keys
-       SET call_count = call_count + 1, last_used_at = NOW()
-       WHERE api_key = $1 AND active = TRUE AND expires_at > NOW()
-       RETURNING id`,
-      [key]
-    );
-    return result.rows.length > 0;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -333,15 +316,10 @@ export function createX402Middleware(): MiddlewareHandler {
       });
     };
 
-    // Hackathon keys waive the price on the read endpoints they were meant for.
-    // They never waive credential issuance: /hackathon/register hands a 72-hour
-    // key to any unverified e-mail address, so an issuance bypass here would be
-    // a self-service route to signed credentials.
+    // The ways past the price without a payment are listed, each with its limit,
+    // in docs/invariants/priced-routes-unpaid-exits.md. A key that anyone can
+    // issue to themselves (POST /hackathon/register) is none of them.
     const apiKey = c.req.header('X-API-Key') ?? c.req.header('x-api-key') ?? '';
-    if (apiKey && !isCredentialIssuance(path) && await isValidHackathonKey(apiKey)) {
-      logGate(false);
-      return next();
-    }
 
     // A paid MolTrust plan (Base, Scale) covers the read checks up to a
     // fair-use cap per agent and month; see services/plan-coverage.ts. Never
