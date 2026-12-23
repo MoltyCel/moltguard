@@ -13,6 +13,7 @@ vi.hoisted(() => {
   process.env.X402_ENABLED = 'true';
   process.env.BASE_ADDR = '0x00000000000000000000000000000000000Ab123';
   process.env.MOLTRUST_JWKS_PATH = '/nonexistent/jwks.json';
+  process.env.MOLTRUST_GATE_OPERATOR_DID = 'did:moltrust:214298170282752d';
   // Registration may sit behind this switch; the invariant holds with it on.
   process.env.HACKATHON_REGISTRATION_ENABLED = '1';
 });
