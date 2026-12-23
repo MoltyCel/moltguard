@@ -47,6 +47,7 @@ vi.mock('../services/db.js', () => ({
       const row = wallets.get(params[0]);
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
     }
+    if (text.includes('SELECT revoked_at')) return { rows: [], rowCount: 0 }; // not revoked
     throw new Error(`unexpected query: ${text.slice(0, 60)}`);
   }),
 }));

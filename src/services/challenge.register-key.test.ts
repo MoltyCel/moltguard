@@ -62,6 +62,7 @@ function installQueryHandler() {
       return { rows: [], rowCount: 1 };
     }
     if (text.includes('DELETE FROM vc_challenges')) return { rows: [], rowCount: 0 };
+    if (text.includes('SELECT revoked_at')) return { rows: [], rowCount: 0 }; // not revoked
     throw new Error(`unexpected query: ${text.slice(0, 60)}`);
   });
 }
