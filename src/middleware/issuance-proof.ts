@@ -15,8 +15,8 @@
 // only decides whether the request is worth settling.
 import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
-import { query } from '../services/db.js';
 import { logInternal } from '../lib/internal-error.js';
+import { query } from '../services/db.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { normalizePath } from './x402-prices.js';
 

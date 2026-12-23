@@ -1,8 +1,8 @@
 // MT Skill Verification routes — audit, issue, verify endpoints
 import { Hono } from 'hono';
+import { internalError } from '../lib/internal-error.js';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
-import { internalError } from '../lib/internal-error.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,

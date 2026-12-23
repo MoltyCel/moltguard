@@ -12,6 +12,11 @@ vi.mock('../services/db.js', () => ({
   query: vi.fn(async () => boom()),
   default: { connect: async () => ({ query: async () => boom(), release: () => undefined }) },
 }));
+// Some of the routes are for internal callers; who may call is not the question here.
+vi.mock('../middleware/auth.js', async (original) => ({
+  ...(await original<typeof import('../middleware/auth.js')>()),
+  authMiddleware: async (_c: unknown, next: () => Promise<void>) => next(),
+}));
 vi.mock('../services/wallet-proof.js', () => ({
   verifyPredictionWalletSignature: async () => ({ ok: true }),
 }));

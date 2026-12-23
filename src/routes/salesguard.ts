@@ -1,4 +1,5 @@
 // MT Salesguard — Routes
+import { internalError } from '../lib/internal-error.js';
 import { Hono } from 'hono';
 import { getBrandByApiKey } from '../services/salesguard-db.js';
 import {
@@ -6,7 +7,6 @@ import {
   verifyProduct, verifyReseller,
 } from '../services/salesguard.js';
 import { WideningError } from '../lib/aae.js';
-import { internalError } from '../lib/internal-error.js';
 
 const app = new Hono();
 

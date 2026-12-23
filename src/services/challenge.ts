@@ -1,7 +1,7 @@
 // Challenge-Response Holder Binding — Service Layer
+import { logInternal } from '../lib/internal-error.js';
 import { randomBytes, verify, createPublicKey } from 'node:crypto';
 import { query } from './db.js';
-import { logInternal } from '../lib/internal-error.js';
 
 const NONCE_BYTES = 32;
 const EXPIRY_MINUTES = 5;
