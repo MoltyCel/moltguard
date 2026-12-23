@@ -1282,13 +1282,15 @@ export const spec: OpenAPIV3_1.Document = {
           { name: 'sort', in: 'query', schema: { type: 'string', enum: ['wallets', 'net', 'value'], default: 'wallets' } },
           { name: 'open_only', in: 'query', schema: { type: 'boolean', default: true } },
         ],
-        responses: { '200': { description: 'Signed operator-cluster feed', content: { 'application/json': { schema: { '$ref': '#/components/schemas/RadarClusters' } } } } } },
+        responses: { '200': { description: 'Signed operator-cluster feed', content: { 'application/json': { schema: { '$ref': '#/components/schemas/RadarClusters' } } } },
+          '503': { description: 'radar_data_stale: the data is older than 12 hours and is not served' } } },
     },
     '/radar/operators': {
       get: { tags: ['prediction-markets'], summary: 'Operator ranking (signed)',
         description: `MoltRadar: on-chain operators ranked by number of prediction markets and identified-wallet count. Same EdDSA-JWS signing as /radar/clusters (key ${signingKid()}). Free.`,
         operationId: 'getRadarOperators',
-        responses: { '200': { description: 'Operator ranking', content: { 'application/json': { schema: { type: 'object' } } } } } },
+        responses: { '200': { description: 'Operator ranking', content: { 'application/json': { schema: { type: 'object' } } } },
+          '503': { description: 'radar_data_stale: the data is older than 12 hours and is not served' } } },
     },
     '/radar/market/{id}': {
       get: { tags: ['prediction-markets'], summary: 'Full operator decomposition for one market (paid)',
@@ -1301,6 +1303,7 @@ export const spec: OpenAPIV3_1.Document = {
           '200': { description: 'Operator decomposition', content: { 'application/json': { schema: { type: 'object' } } } },
           '400': { description: 'invalid_market_id: not a Polymarket condition id. No payment is requested' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': { description: 'radar_data_stale: the data is older than 12 hours and is not served. No payment is requested' },
         } },
     },
     '/vc/prediction/issue': {

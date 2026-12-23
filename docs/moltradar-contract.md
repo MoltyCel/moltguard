@@ -2,7 +2,7 @@
 
 MoltGuard feature. Surfaces prediction-market markets where the ERC-8004-identified wallets
 resolve to a single operator. Two read endpoints over `radar_store.json`
-(written by `moltradar_store_writer.py` on the 6h scan cadence). Same response idioms as the
+(written by `moltradar_store_writer.py` on the 6h scan cadence, served for at most 12 hours). Same response idioms as the
 rest of the suite: `_meta`, EdDSA signature, x402 paid tiers. Mounted at `/radar/*`.
 
 **x402 tiering** (enforced by the global x402 middleware via the path table): `/radar/clusters` and `/radar/operators` are **free**; only `/radar/market/:id` is **paid** ($0.01, `X402_PRICES` entry `'GET /radar/market'`; $0.05 until 2026-11-03).
@@ -102,5 +102,6 @@ Operator ranking by markets / wallet count. (Own namespace — does not touch th
 
 ## States
 - `429` — global rate limit (suite-wide middleware), if hit.
+- `503 { "error": "radar_data_stale", "generated", "max_age_hours" }` — the store is older than 12 hours. All three endpoints refuse; `/radar/market/:id` does so before it asks for a payment. See `invariants/radar-data-fresh.md`.
 - Empty — `count: 0`. Expected while only disclosed fleet operators are live.
 - `:id` not in store — `404 { "error": "not_found" }`.

@@ -4,6 +4,7 @@ import {
   idParamProblem, ID_PARAM_ROUTES,
 } from './x402-prices.js';
 import { radarMarketExists, polymarketMarketExists } from './x402-id-exists.js';
+import { staleRadarStore } from '../lib/radar-fresh.js';
 import {
   verifyPayment, preparePayment, SETTLEMENT_IN_PROGRESS, type VerifyOutcome,
 } from '../services/x402-verify.js';
@@ -251,7 +252,11 @@ export function createX402Middleware(): MiddlewareHandler {
     if (idCheck === 'ok') {
       const id = path.slice(path.lastIndexOf('/') + 1);
       let known: boolean | null = true;
-      if (idKey === 'GET /radar/market') known = await radarMarketExists(id);
+      if (idKey === 'GET /radar/market') {
+        const stale = await staleRadarStore();
+        if (stale) return c.json(stale, 503);
+        known = await radarMarketExists(id);
+      }
       if (idKey === 'GET /api/market/check') known = await polymarketMarketExists(id);
       if (known === false) {
         return c.json({

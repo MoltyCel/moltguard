@@ -19,10 +19,11 @@ const market = (n: number, over: object = {}) => ({
   identifiedWallets: 5 + n, distinctOperators: 1, concentration: 1, dominantOperator: 'op', dominantWallets: 5 + n,
   netDirection: 'YES', netSize: 100 - n, currentValueUsd: n === 2 ? 900 : 10 * n, flag: 'SINGLE_OPERATOR', operators: [], ...over,
 });
+const GENERATED = new Date().toISOString(); // old data is refused: radar-data-fresh.md
 const dir = mkdtempSync(join(tmpdir(), 'radar-'));
 const STORE = join(dir, 'radar_store.json');
 writeFileSync(STORE, JSON.stringify({
-  generated: '2026-12-23T18:00:00Z', source: 't', note: 't', counts: { markets: 4, single_operator: 4 }, single_operator: [],
+  generated: GENERATED, source: 't', note: 't', counts: { markets: 4, single_operator: 4 }, single_operator: [],
   markets: { a: market(1), b: market(2), c: market(3), d: market(4, { endDate: '2020-01-01' }) },
 }));
 process.env.RADAR_STORE = STORE;
@@ -182,7 +183,7 @@ describe('GET /radar/clusters signs the filter with the result', () => {
 
   it('the fields signed before are still there', async () => {
     const { signed } = await clusters('?sort=value');
-    expect(signed.generated).toBe('2026-12-23T18:00:00Z');
+    expect(signed.generated).toBe(GENERATED);
     expect(signed.markets.map((m: any) => m.question)).toEqual(['market 2', 'market 3', 'market 1']);
   });
 });

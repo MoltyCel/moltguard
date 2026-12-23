@@ -19,7 +19,9 @@ moltradar-panel.html       ->  render in moltguard.html
 | `moltradar_store_writer.py` | active_wallets.json -> radar_store.json |
 | `radar.ts` | Hono routes (TypeScript): `/radar/clusters`, `/radar/market/:id`, `/radar/operators` |
 | `moltradar-panel.html` | UI panel fragment (dark/mono, disclosed-fleets badge) |
-| `moltradar-cron.sh` | scan+store+atomic publish (chmod 0644, trap, degraded-run gate) |
+| `polymarket_data.py` | Polymarket Data API v2 reads for both scripts; a failed source fails the run |
+| `moltradar_gate.py` | may the new store replace the live one: 0 yes, 3 degraded, 4 empty |
+| `moltradar-cron.sh` | scan+store+gate+atomic publish (chmod 0644, trap) |
 | `moltradar.service` / `.timer` | systemd 6h scheduler |
 | `moltradar-contract.md` | endpoint request/response schema |
 
@@ -35,7 +37,7 @@ moltradar-panel.html       ->  render in moltguard.html
 ## Gotchas (already handled in code, listed so they're not re-discovered)
 - Store published with `chmod 0644` — readable even if Hono runs as a different user than cron.
 - `trap` removes the temp file if killed between `mktemp` and `mv`.
-- Degraded-run gate: a partial RPC sweep (drastically thinner store) does NOT overwrite the last good store; it exits 3.
+- Degraded-run gate: a partial RPC sweep (drastically thinner store) does NOT overwrite the last good store; it exits 3. The bar is the number of markets still open in the live store, and it applies only while that store is younger than 12 hours.
 - Signature covers `{generated, count, markets}` (timestamp included).
 - `min_wallets` is a feed-cut only; the `flag` is bound to `distinctOperators`.
 
