@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
 import { logInternal } from '../lib/internal-error.js';
+import { INTERNAL_API } from '../lib/internal-api.js';
 import { query } from './db.js';
 import { CONFIG } from '../config.js';
 import { envOrSecretsFile } from '../secretsFile.js';
@@ -842,7 +843,7 @@ export async function getEcosystemTrustScore(authorDid?: string): Promise<{
   if (!authorDid) return null;
   if (!authorDid.startsWith('did:moltrust:')) return null;
   try {
-    const url = `http://localhost:8000/skill/trust-score/${pathSegment(authorDid)}`;
+    const url = `${INTERNAL_API}/skill/trust-score/${pathSegment(authorDid)}`;
     const resp = await fetch(url, { signal: AbortSignal.timeout(3000) });
     if (!resp.ok) return null;
     const data = await resp.json() as any;

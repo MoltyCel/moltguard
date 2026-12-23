@@ -11,11 +11,12 @@
 // refuse a body is still checked first, by the payment middleware, so such a
 // request is answered before any nonce is claimed or the upstream is called.
 
+import { INTERNAL_API, internalUrl } from '../lib/internal-api.js';
 import { prepaidHeaders } from './evidence-quota.js';
 
 /** The MolTrust API, reachable on loopback from the MoltGuard process. */
 export const MOLCHECK_UPSTREAM =
-  process.env.MOLCHECK_UPSTREAM_URL || 'http://127.0.0.1:8000/enforce/check';
+  internalUrl('MOLCHECK_UPSTREAM_URL', `${INTERNAL_API}/enforce/check`);
 
 /** Same cap as the upstream endpoint (_ENFORCE_BODY_MAX_BYTES). */
 export const MOLCHECK_BODY_MAX_BYTES = 65536;
