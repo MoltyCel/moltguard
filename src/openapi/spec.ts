@@ -509,16 +509,12 @@ export const spec: OpenAPIV3_1.Document = {
       },
       CredentialVerifyResult: {
         type: 'object',
-        description: 'W3C VC + AAE delegation chain verification result.',
+        description: 'Verdict on a credential signed by MoltGuard: signature, expiry and revocation of the subject DID.',
         properties: {
-          verified: { type: 'boolean' },
-          credential: { type: ['object', 'null'], additionalProperties: true },
-          aae: {
-            type: 'object',
-            description: 'AAE evaluation, if envelope present',
-            additionalProperties: true,
-          },
-          errors: { type: 'array', items: { type: 'string' } },
+          valid: { type: 'boolean' },
+          reason: { type: 'string', enum: ['expired', 'subject_revoked'], description: 'Present when the signature holds and the credential is still not valid' },
+          subject_revoked: { type: ['object', 'null'], description: 'did, at and reason when the subject DID has been revoked; valid is false then. Null when it has not. Absent when the registry was not asked: signature invalid, credential expired, or no subject DID', additionalProperties: true },
+          payload: { type: ['object', 'null'], description: 'The signed payload; null when the signature does not verify', additionalProperties: true },
         },
       },
       CredentialIssueResult: {
@@ -1091,7 +1087,7 @@ export const spec: OpenAPIV3_1.Document = {
     '/api/credential/verify': {
       post: {
         tags: ['credential-issuance'],
-        summary: 'Verify a W3C VC + AAE delegation chain (free)',
+        summary: 'Verify a credential signed by MoltGuard (free)',
         operationId: 'verifyCredential',
         requestBody: {
           required: true,
@@ -1099,6 +1095,7 @@ export const spec: OpenAPIV3_1.Document = {
         },
         responses: {
           '200': { description: 'Verification result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/CredentialVerifyResult' } } } },
+          '503': { description: 'The revocation status of the subject could not be read (revocation_status_unavailable); valid is null, no verdict' },
         },
       },
     },
