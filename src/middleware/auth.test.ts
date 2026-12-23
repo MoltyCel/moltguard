@@ -37,6 +37,15 @@ describe('assertAuthConfig', () => {
     expect(() => assertAuthConfig()).toThrow(/JWT_SECRET/);
   });
 
+  it('takes 32 bytes and refuses 31, counted without blanks around them', () => {
+    process.env.JWT_SECRET = 'x'.repeat(32);
+    expect(() => assertAuthConfig()).not.toThrow();
+    for (const short of ['x'.repeat(31), ` ${'x'.repeat(31)}\n`]) {
+      process.env.JWT_SECRET = short;
+      expect(() => assertAuthConfig()).toThrow(/shorter than 32 bytes/);
+    }
+  });
+
   it('refuses a missing HARNESS_PASSWORD_HASH', () => {
     delete process.env.HARNESS_PASSWORD_HASH;
     expect(() => assertAuthConfig()).toThrow(/HARNESS_PASSWORD_HASH/);
