@@ -7,6 +7,7 @@ import pool from "../services/db.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 import { internalError } from "../lib/internal-error.js";
+import { BASE } from "../network.js";
 
 const app = new Hono();
 
@@ -18,7 +19,8 @@ const USDC_ABI = [
   },
 ] as const;
 
-const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
+// The attestation reads mainnet balances whatever chain MoltGuard is paid on.
+const USDC_BASE = BASE.usdc.address;
 const USDC_POLYGON = "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174" as const;
 
 const baseClient = createPublicClient({ chain: base, transport: http("https://1rpc.io/base") });

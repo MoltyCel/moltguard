@@ -71,17 +71,17 @@ app.get('/api/info', (c) => {
       ? {
           payment: {
             wallet: paymentAddress(),
-            network: 'base',
-            chain_id: 8453,
+            network: CONFIG.networkV1Name,
+            chain_id: CONFIG.chainId,
             token: 'USDC',
-            token_contract: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+            token_contract: CONFIG.usdc.address,
           },
         }
       : {}),
     endpoints: API_INFO_ENDPOINTS,
     pricing: {
       currency: 'USDC',
-      chain: CONFIG.isTestnet ? 'Base Sepolia' : 'Base',
+      chain: CONFIG.networkLabel,
       protocol: 'x402',
       pricing_url: 'https://moltrust.ch/pricing',
     },
