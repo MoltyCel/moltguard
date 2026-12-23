@@ -86,6 +86,7 @@ const unprotected = buildApp(false);
 
 let challenge: { id: number; did: string | null; expires_at: string; used: boolean };
 let nonceUpdates = 0;
+let predictionRow: Record<string, unknown> | null;
 
 async function payment(path: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
@@ -127,6 +128,7 @@ beforeEach(() => {
   handlerRuns = 0;
   settledBeforeHandler = null;
   nonceUpdates = 0;
+  predictionRow = { prediction_score: 61, last_synced: new Date() };
   challenge = { id: 1, did: SUBJECT, expires_at: new Date(Date.now() + 60_000).toISOString(), used: false };
   queryMock.mockReset();
   settleMock.mockReset();
@@ -135,6 +137,7 @@ beforeEach(() => {
     if (text.includes('FROM vc_challenges WHERE nonce')) return { rows: [{ ...challenge }], rowCount: 1 };
     if (text.includes('SELECT public_key_hex FROM agents')) return { rows: [{ public_key_hex: owner.publicKeyHex }], rowCount: 1 };
     if (text.includes('UPDATE vc_challenges SET used')) { nonceUpdates += 1; challenge.used = true; return { rows: [], rowCount: 1 }; }
+    if (text.includes('FROM prediction_wallets')) return { rows: predictionRow ? [predictionRow] : [], rowCount: predictionRow ? 1 : 0 };
     return { rows: [], rowCount: 1 };
   });
   settleMock.mockResolvedValue({ ok: true, txHash: SETTLED_TX, payer: payer.address.toLowerCase() });
@@ -257,6 +260,28 @@ describe('/vc/prediction/issue: wallet signature before settlement', () => {
       { walletSignature: await walletSig('did:moltrust:1111222233334444') }));
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe('invalid_wallet_signature');
+    expect(settleMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('/vc/prediction/issue: track record before settlement', () => {
+  const paid = async () => post(app, '/vc/prediction/issue',
+    await body('/vc/prediction/issue', 'did', { nonce: NONCE, signatureB64url: sig(owner.privateKey) }));
+
+  it('paid, last sync older than the limit: 409, nothing settled', async () => {
+    predictionRow = { prediction_score: 61, last_synced: new Date(Date.now() - 8 * 86_400_000) };
+    const res = await paid();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe('prediction_data_stale');
+    expect(res.headers.get('X-MolTrust-Charged')).toBe('no; reason=prediction_data');
+    expect(settleMock).not.toHaveBeenCalled();
+    expect(handlerRuns).toBe(0);
+  });
+
+  it('paid, wallet without a track record: 404, nothing settled', async () => {
+    predictionRow = null;
+    const res = await paid();
+    expect(res.status).toBe(404);
     expect(settleMock).not.toHaveBeenCalled();
   });
 });
