@@ -17,18 +17,21 @@ export interface PredictionWallet {
   created_at: string;
 }
 
+/** The trades of a wallet on one market. */
 export interface MarketEvent {
-  wallet_address: string;
   market_id: string;
-  platform: string;
-  amount_in?: number;
-  position?: string;
-  event_timestamp?: string;
+  market_question: string | null;
+  outcome: string | null;
+  position: string;
+  amount_in: number;
+  event_timestamp: string;
 }
 
 /** What getWalletEvents returns; numeric columns arrive as strings. */
 export interface StoredMarketEvent {
   market_id: string;
+  market_question: string | null;
+  outcome: string | null;
   position: string | null;
   amount_in: string | null;
   event_timestamp: Date | null;
@@ -88,18 +91,36 @@ export async function updateWalletStats(
   );
 }
 
-// The table also has market_question, outcome and amount_out. Nothing fills them.
-export async function insertMarketEvents(events: MarketEvent[]): Promise<void> {
+/**
+ * Store one row per wallet and market: update the row of a market the wallet
+ * already has, add the others. One statement, so either all are stored or none.
+ * The integrity routes count rows as wallets, and the table has no unique key
+ * on wallet and market, so two syncs of one wallet must not run at once
+ * (syncWallet in routes/prediction.ts). Nothing fills the column amount_out.
+ */
+export async function saveMarketEvents(address: string, platform: string, events: MarketEvent[]): Promise<void> {
   if (events.length === 0) return;
-  for (const e of events) {
-    await query(
-      `INSERT INTO prediction_market_events (wallet_address, market_id, platform, amount_in, position, event_timestamp)
-       VALUES ($1, $2, $3, $4::numeric, $5, $6::timestamptz)
-       ON CONFLICT DO NOTHING`,
-      [e.wallet_address.toLowerCase(), e.market_id, e.platform,
-       e.amount_in || null, e.position || null, e.event_timestamp || null]
-    );
-  }
+  await query(
+    `WITH input AS (
+       SELECT * FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::numeric[], $8::timestamptz[])
+         AS t(market_id, market_question, outcome, position, amount_in, event_timestamp)
+     ), updated AS (
+       UPDATE prediction_market_events e
+          SET market_question = i.market_question, outcome = i.outcome, position = i.position,
+              amount_in = i.amount_in, event_timestamp = i.event_timestamp
+         FROM input i
+        WHERE e.wallet_address = $1 AND e.market_id = i.market_id
+       RETURNING e.market_id
+     )
+     INSERT INTO prediction_market_events
+       (wallet_address, platform, market_id, market_question, outcome, position, amount_in, event_timestamp)
+     SELECT $1, $2, i.market_id, i.market_question, i.outcome, i.position, i.amount_in, i.event_timestamp
+       FROM input i
+      WHERE i.market_id NOT IN (SELECT market_id FROM updated)`,
+    [address.toLowerCase(), platform,
+     events.map((e) => e.market_id), events.map((e) => e.market_question), events.map((e) => e.outcome),
+     events.map((e) => e.position), events.map((e) => e.amount_in), events.map((e) => e.event_timestamp)]
+  );
 }
 
 export async function getLeaderboard(limit: number = 20, offset: number = 0): Promise<PredictionWallet[]> {
@@ -110,9 +131,10 @@ export async function getLeaderboard(limit: number = 20, offset: number = 0): Pr
   return result.rows;
 }
 
+/** Rows without a market id come from the sync before 2026-12-23, which never read one. */
 export async function getWalletEvents(address: string, limit: number = 50): Promise<StoredMarketEvent[]> {
   const result = await query(
-    `SELECT market_id, position, amount_in, event_timestamp FROM prediction_market_events WHERE wallet_address = $1 ORDER BY event_timestamp DESC NULLS LAST LIMIT $2`,
+    `SELECT market_id, market_question, outcome, position, amount_in, event_timestamp FROM prediction_market_events WHERE wallet_address = $1 AND market_id <> '' ORDER BY event_timestamp DESC NULLS LAST LIMIT $2`,
     [address.toLowerCase(), limit]
   );
   return result.rows;

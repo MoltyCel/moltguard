@@ -560,7 +560,13 @@ export const spec: OpenAPIV3_1.Document = {
         brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
         brand_verification_note: { type: 'string' },
       } },
-      PredictionWalletLink: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, did: { type: 'string' }, address: { type: 'string' } } },
+      PredictionWalletLink: { type: 'object', additionalProperties: true, properties: {
+        address: { type: 'string' },
+        linked_did: { type: ['string', 'null'] },
+        synced: { type: 'boolean', description: 'Whether this call stored a record read from Polymarket' },
+        syncStatus: { type: 'string', enum: ['ok', 'no_activity', 'shared_account', 'source_unavailable'], description: 'no_activity: no trades for this address. shared_account: Polymarket adds up several wallets of one account, so the result is not this wallet\'s. source_unavailable: no usable answer from Polymarket. In all three the stored record stays as it was' },
+        lastSynced: { type: ['string', 'null'], format: 'date-time', description: 'Last sync that stored a record' },
+      } },
       PredictionWalletInfo: { type: 'object', additionalProperties: true, properties: { address: { type: 'string' }, linkedDid: { type: ['string','null'] } } },
       PredictionLeaderboard: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, score: { type: 'number' }, rank: { type: 'integer' } } } },
       PredictionIntegrity: { type: 'object', additionalProperties: true, properties: { marketId: { type: 'string' }, integrityScore: { type: 'integer' }, flags: { type: 'array', items: { type: 'string' } } } },
@@ -1253,7 +1259,7 @@ export const spec: OpenAPIV3_1.Document = {
       post: { tags: ['prediction-markets'], summary: 'Register a wallet; with did, bind it to that DID', operationId: 'linkPredictionWallet',
         description: 'Without did: registers the wallet for tracking and leaves any binding unchanged. With did (since 2026-12-16): '
           + 'needs walletSignature from the wallet (action link) and proof (HolderProof) for the DID over the same nonce; '
-          + 'an existing binding is replaced only with both.',
+          + 'an existing binding is replaced only with both. Every call reads the wallet from Polymarket: trades, USDC volume and result of its whole history.',
         requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletProofRequest' } } } },
         responses: {
           '200': { description: 'Registered or linked', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletLink' } } } },
@@ -1299,7 +1305,8 @@ export const spec: OpenAPIV3_1.Document = {
     '/vc/prediction/issue': {
       post: { tags: ['prediction-markets'], summary: 'Issue a PredictionTrackCredential (paid)',
         description: 'Subject is did from the body (required). Since 2026-12-16 the caller proves both the wallet (walletSignature, action issue) '
-          + 'and the DID (proof, HolderProof) over the same nonce; the stored linked_did is not used. Refusals are not charged.',
+          + 'and the DID (proof, HolderProof) over the same nonce; the stored linked_did is not used. The track record must have been synced within the last 7 days '
+          + '(POST /prediction/wallet-link, free). Refusals are not charged.',
         operationId: 'issuePredictionVC',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '5.00', currency: 'USDC', chain: 'eip155:8453' } } as any),
@@ -1308,6 +1315,8 @@ export const spec: OpenAPIV3_1.Document = {
           '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionTrackCredential' } } } },
           '401': { description: 'walletSignature or proof missing or invalid' },
           '403': { description: 'nonce issued for another DID' },
+          '404': { description: 'prediction_data_missing: no track record for this wallet' },
+          '409': { description: 'prediction_data_stale: the last sync is more than 7 days old; or the nonce has been used' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         } },
     },

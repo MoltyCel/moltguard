@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import { fetchWalletActivity } from "../services/polymarket-wallet.js";
+import { fetchWalletActivity, type WalletActivity } from "../services/polymarket-wallet.js";
 import { calculatePredictionScore } from "../services/prediction-scoring.js";
 import * as db from "../services/prediction-db.js";
+import { MAX_RECORD_AGE_DAYS, checkTrackRecord } from "../services/prediction-freshness.js";
 import { createJWS } from "../services/credential.js";
 import { PredictionTrackCredentialType } from "../schemas/PredictionTrackCredential.js";
 import { query as dbQuery } from "../services/db.js";
@@ -11,6 +12,45 @@ import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 
 const prediction = new Hono();
+
+const SYNC_MESSAGE: Record<Exclude<WalletActivity["status"], "ok">, string> = {
+  no_activity: "Wallet registered. Polymarket has no trades for this address.",
+  shared_account: "Wallet registered. Polymarket reports this wallet together with others of the same account, so its result cannot be told apart.",
+  source_unavailable: "Wallet registered. Polymarket did not answer as expected; the stored record is unchanged. Try again later.",
+};
+
+const running = new Map<string, Promise<WalletActivity["status"]>>();
+
+/**
+ * Read the wallet from Polymarket and store the record. Calls for a wallet
+ * that is being synced wait for that sync: two at once could both add the
+ * same market.
+ */
+function syncWallet(address: string, platform: string): Promise<WalletActivity["status"]> {
+  const key = address.toLowerCase();
+  const current = running.get(key);
+  if (current) return current;
+  const sync = (async () => {
+    const activity = await fetchWalletActivity(key);
+    if (activity.status !== "ok") return activity.status;
+    const { totalBets, totalVolume, netPnl, lastTradeAt, markets } = activity.record;
+    const stats = { totalBets, totalVolume, netPnl };
+    // Events first. If they cannot be stored, the figures and the date of the
+    // last sync stay as they were.
+    await db.saveMarketEvents(key, platform, markets.map((m) => ({
+      market_id: m.marketId,
+      market_question: m.question,
+      outcome: m.outcome,
+      position: m.position,
+      amount_in: m.amountIn,
+      event_timestamp: m.lastTradeAt,
+    })));
+    await db.updateWalletStats(key, stats, calculatePredictionScore({ ...stats, lastTradeDate: lastTradeAt }));
+    return activity.status;
+  })().finally(() => running.delete(key));
+  running.set(key, sync);
+  return sync;
+}
 
 // POST /prediction/wallet-link
 prediction.post("/wallet-link", async (c) => {
@@ -43,36 +83,11 @@ prediction.post("/wallet-link", async (c) => {
     wallet = (await db.setLinkedDid(address, did)) ?? wallet;
   }
 
-  // Sync from Polymarket
-  const activity = await fetchWalletActivity(address);
-  if (activity && activity.trades.length > 0) {
-    const totalBets = activity.trades.length;
-    // `wins` and `losses` were computed here from a fixed quota — 55 % of trades
-    // if PnL was positive, 40 % otherwise. There is no source for either on this
-    // server: fetchWalletActivity does not say how a market ended. Both fields
-    // are gone, and with them the winRate component of predictionScore.
-
-    const events = activity.trades.map((t) => ({
-      wallet_address: address,
-      market_id: t.market,
-      platform,
-      amount_in: t.size * t.price,
-      position: t.side,
-      event_timestamp: t.timestamp || undefined,
-    }));
-
-    const stats = {
-      totalBets,
-      totalVolume: activity.totalVolume,
-      netPnl: activity.pnl,
-    };
-
-    const lastDate = activity.trades[0]?.timestamp || null;
-    const scoreResult = calculatePredictionScore({ ...stats, lastTradeDate: lastDate });
-
-    await db.updateWalletStats(address, stats, scoreResult);
-    await db.insertMarketEvents(events);
-
+  // `wins` and `losses` were computed here from a fixed quota — 55 % of trades
+  // if PnL was positive, 40 % otherwise. Both fields are gone, and with them the
+  // winRate component of predictionScore.
+  const syncStatus = await syncWallet(address, wallet.platform);
+  if (syncStatus === "ok") {
     const updated = await db.getWallet(address);
     return c.json({
       address: updated!.address,
@@ -83,7 +98,9 @@ prediction.post("/wallet-link", async (c) => {
       totalVolume: parseFloat(String(updated!.total_volume)),
       netPnl: parseFloat(String(updated!.net_pnl)),
       scoreBreakdown: updated!.score_breakdown,
+      lastSynced: updated!.last_synced,
       synced: true,
+      syncStatus,
     });
   }
 
@@ -93,8 +110,10 @@ prediction.post("/wallet-link", async (c) => {
     linked_did: wallet.linked_did,
     predictionScore: wallet.prediction_score,
     totalBets: wallet.total_bets,
+    lastSynced: wallet.last_synced,
     synced: false,
-    message: "Wallet registered. Polymarket sync failed or no activity found.",
+    syncStatus,
+    message: SYNC_MESSAGE[syncStatus],
   });
 });
 
@@ -124,6 +143,8 @@ prediction.get("/wallet/:address", async (c) => {
     lastSynced: wallet.last_synced,
     recentEvents: events.map((e) => ({
       marketId: e.market_id,
+      question: e.market_question,
+      outcome: e.outcome,
       position: e.position,
       amountIn: e.amount_in ? parseFloat(String(e.amount_in)) : null,
       timestamp: e.event_timestamp,
@@ -197,6 +218,7 @@ prediction.get("/leaderboard", async (c) => {
       totalVolume: parseFloat(String(w.total_volume)),
       netPnl: parseFloat(String(w.net_pnl)),
       scoreBreakdown: w.score_breakdown,
+      lastSynced: w.last_synced,
     })),
     total: entries.length,
   });
@@ -224,10 +246,11 @@ vcPredictionRoute.post("/issue", async (c) => {
     return c.json({ error: walletProof.error, message: walletProof.detail }, walletProof.status as any);
   }
 
-  const wallet = await db.getWallet(address);
-  if (!wallet || wallet.prediction_score === 0) {
-    return c.json({ error: "Wallet not found or has no prediction data. Link first via POST /prediction/wallet-link." }, 404);
+  const record = checkTrackRecord(await db.getWallet(address));
+  if (!record.ok) {
+    return c.json({ error: record.error, message: record.detail, maxAgeDays: MAX_RECORD_AGE_DAYS }, record.status);
   }
+  const { wallet } = record;
 
   const pop = await requireHolderBinding(did, proof);
   if (!pop.ok) {
@@ -254,7 +277,7 @@ vcPredictionRoute.post("/issue", async (c) => {
       },
       period: {
         from: wallet.created_at,
-        to: now,
+        to: record.syncedAt,
       },
       authorizationEnvelope: resolveAAE('did:web:moltrust.ch', did, authorizationEnvelope, 90 * 86400),
     },

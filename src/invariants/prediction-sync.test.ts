@@ -91,11 +91,11 @@ describe('the sync reads the answers of the Polymarket data API v2', () => {
       { marketId: '0xf404052387b0612112823ad31ca9572150cce046590c61b6c98792eb7b264ed1',
         question: 'Henry Cavill announced as next James Bond?', outcome: 'No', position: 'no',
         amountIn: 216.22986, timestamp: '2024-11-13T09:16:49.000Z' },
-      { marketId: expect.stringMatching(/^0x265366[0-9a-f]{58}$/),
-        question: expect.stringMatching(/\?$/), outcome: 'No', position: 'no',
+      { marketId: '0x265366ede72d73e137b2b9095a6cdc9be6149290caa295738a95e3d881ad0865',
+        question: 'Kamala Harris wins the popular vote?', outcome: 'No', position: 'no',
         amountIn: 78599.990952, timestamp: '2024-11-05T23:56:53.000Z' },
-      { marketId: expect.stringMatching(/^0x2010ff[0-9a-f]{58}$/),
-        question: expect.stringMatching(/\?$/), outcome: 'Yes', position: 'yes',
+      { marketId: '0x2010ff3939e8e664dd57369aa907bbaa6d03ae18be27fe3ab2f4cdcb95a8b2ab',
+        question: 'Will a Republican win the popular vote and the Presidency?', outcome: 'Yes', position: 'yes',
         amountIn: 67.496, timestamp: '2024-11-05T21:03:41.000Z' },
     ]);
   });

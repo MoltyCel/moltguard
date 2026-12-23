@@ -2,18 +2,19 @@
 // /prediction/wallet/:address names no event field that the sync never fills.
 //
 // Runs the sync and the read against a small table that keeps what the INSERT
-// names. Polymarket is stubbed with one activity entry in which every value the
-// sync understands is set, so a field that comes back empty has no source.
+// names. Polymarket is stubbed with answers recorded on 2026-12-23, cut to one
+// trade. Every value the sync understands is set in it, so a field that comes
+// back empty has no source.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const ADDRESS = '0x' + 'ab'.repeat(20);
-const TRADE = {
-  market: '0x' + '12'.repeat(32), outcome: 'Yes', side: 'buy', size: '10', price: '0.4',
-  timestamp: '2026-12-01T10:00:00Z',
-};
+const recorded = (name: string) =>
+  JSON.parse(readFileSync(join(import.meta.dirname, '..', 'services', 'fixtures', 'polymarket', name), 'utf8'));
+const ACTIVITY = recorded('v2-activity.json');
+const TRADE = ACTIVITY.data[0];
+const ADDRESS: string = TRADE.proxy_wallet;
 
 // The columns of the table (moltrust-api app/migrations/005_prediction_wallets.sql).
 const EVENT_COLUMNS = ['id', 'wallet_address', 'market_id', 'market_question', 'platform', 'outcome',
@@ -27,9 +28,13 @@ const wallet: Row = {
 
 vi.mock('../services/db.js', () => ({
   query: vi.fn(async (sql: string, params: unknown[] = []) => {
-    const insert = /INSERT INTO prediction_market_events \(([^)]*)\)\s*VALUES \(([^)]*)\)/.exec(sql.replace(/::\w+/g, ''));
+    const insert = /INSERT INTO prediction_market_events\s*\(([^)]*)\)\s*SELECT ([\s\S]*?)\s+FROM input/.exec(sql);
     if (insert) {
-      const values = insert[2].split(',').map((v) => params[Number(v.trim().slice(1)) - 1]);
+      // `$n` is a parameter, `i.name` a column of `AS t(...)`, one array each from $3 on.
+      const arrays = /AS t\(([^)]*)\)/.exec(sql)![1].split(',').map((n) => n.trim());
+      const values = insert[2].split(',').map((v) => v.trim()).map((v) => (v.startsWith('$')
+        ? params[Number(v.slice(1)) - 1]
+        : (params[arrays.indexOf(v.slice(2)) + 2] as unknown[])[0]));
       inserted.push(Object.fromEntries(insert[1].split(',').map((c, i) => [c.trim(), values[i]])));
       return { rows: [], rowCount: 1 };
     }
@@ -48,8 +53,11 @@ const { default: prediction } = await import('../routes/prediction.js');
 const realFetch = globalThis.fetch;
 let events: Row[] = [];
 beforeAll(async () => {
-  globalThis.fetch = (async (url: string) =>
-    Response.json(String(url).includes('/activity') ? [TRADE] : { total: '0' })) as typeof fetch;
+  globalThis.fetch = (async (url: string) => {
+    const { pathname } = new URL(String(url));
+    if (pathname === '/v2/activity') return Response.json({ ...ACTIVITY, data: [TRADE] });
+    return Response.json(recorded(`${pathname.slice(1).replace('/', '-')}.json`));
+  }) as typeof fetch;
   const linked = await prediction.request('/wallet-link', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: ADDRESS }),
   });
@@ -85,7 +93,8 @@ describe('GET /prediction/wallet/:address names no event field the sync never fi
   });
 
   it('the values are those of the trade', () => {
-    expect(events[0]).toEqual({ marketId: TRADE.market, position: 'buy', amountIn: 4, timestamp: TRADE.timestamp });
+    expect(events[0]).toEqual({ marketId: TRADE.condition_id, question: TRADE.title, outcome: TRADE.outcome,
+      position: 'no', amountIn: TRADE.usdc_size, timestamp: new Date(TRADE.timestamp * 1000).toISOString() });
   });
 
   it('every column the sync writes gets a value', () => {
