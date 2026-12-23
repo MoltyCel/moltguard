@@ -1,6 +1,6 @@
 // Enforces docs/invariants/issued-envelope-valid.md: every issuer hands out an
 // envelope that validate() from @moltrust/aae accepts, valid for as long as the
-// credential around it.
+// credential around it, and the signature covers it.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -48,52 +48,42 @@ const WALLET = '0x' + '1'.repeat(40);
 const DAY = 86400;
 const brand = { id: '1', did: 'did:web:api.moltrust.ch:brands:1', name: 'Brand', domain: 'example.com' };
 
-type Issued = { envelope: any; days: number };
+type Issued = { envelope: any; days: number; jws: string; holder: string };
+/** What the signature covers: the decoded payload of the compact JWS. */
+const signed = (jws: string) => JSON.parse(Buffer.from(jws.split('.')[1], 'base64url').toString());
 const inDays = (d: number) => new Date(Date.now() + d * DAY * 1000).toISOString();
 
-const buyer = (days: number) => async (): Promise<Issued> => ({
-  days,
-  envelope: (await issueBuyerAgentVC({
-    agentDID: DID, humanDID: DID, spendLimit: 1, currency: 'USDC', validDays: days, categories: null,
-    merchants: null, maxTransactionsPerDay: 1, trustLevel: 'basic',
-  })).credentialSubject.authorizationEnvelope,
-});
-const travel = (days: number) => async (): Promise<Issued> => ({
-  days,
-  envelope: (await issueTravelAgentVC({
+/** `at` is where the issuer hands the envelope out next to the signature. */
+const issued = (days: number, vc: any, holder = DID, at = vc.credentialSubject): Issued =>
+  ({ days, holder, envelope: at.authorizationEnvelope, jws: vc.proof.jws });
+
+const buyer = (days: number) => async () => issued(days, await issueBuyerAgentVC({
+  agentDID: DID, humanDID: DID, spendLimit: 1, currency: 'USDC', validDays: days, categories: null,
+  merchants: null, maxTransactionsPerDay: 1, trustLevel: 'basic',
+}));
+const travel = (days: number) => async () => {
+  const vc: any = await issueTravelAgentVC({
     agentDID: DID, principalDID: DID, spendLimit: 1, currency: 'USDC', validDays: days, segments: null,
     cabinClass: null, travelers: [],
-  }) as any).authorizationEnvelope,
-});
-const reseller = (days: number) => async (): Promise<Issued> => ({
-  days,
-  envelope: ((await authorizeReseller(brand, DID, 'Reseller', ['sku'], inDays(days)))
-    .credential.credentialSubject as any).authorizationEnvelope,
-});
+  });
+  return issued(days, vc, DID, vc);
+};
+const reseller = (days: number) => async () =>
+  issued(days, (await authorizeReseller(brand, DID, 'Reseller', ['sku'], inDays(days))).credential);
 
 /** One entry per resolveAAE( call in the sources, by file. */
 const ISSUERS: Record<string, Array<Record<string, () => Promise<Issued>>>> = {
   'src/services/credential.ts': [{
-    'agent trust': async () => ({
-      days: 7,
-      envelope: ((await issueCredential(WALLET as any)).credentialSubject as any).authorizationEnvelope,
-    }),
+    'agent trust': async () => issued(7, await issueCredential(WALLET as any), `did:pkh:eip155:8453:${WALLET}`),
   }],
   'src/services/skill.ts': [{
-    skill: async () => ({
-      days: 90,
-      envelope: (await issueVerifiedSkillVC({
-        authorDID: DID, skillName: 's', skillVersion: '1', skillHash: 'sha256:' + 'a'.repeat(64),
-        repositoryUrl: 'https://github.com/example/s', audit: { score: 100, findings: [] },
-      }) as any).credentialSubject.authorizationEnvelope,
-    }),
+    skill: async () => issued(90, await issueVerifiedSkillVC({
+      authorDID: DID, skillName: 's', skillVersion: '1', skillHash: 'sha256:' + 'a'.repeat(64),
+      repositoryUrl: 'https://github.com/example/s', audit: { score: 100, findings: [] },
+    })),
   }],
   'src/services/salesguard.ts': [{
-    'product provenance': async () => ({
-      days: 365,
-      envelope: ((await registerProduct(brand, 'p', 'Product')).credential.credentialSubject as any)
-        .authorizationEnvelope,
-    }),
+    'product provenance': async () => issued(365, (await registerProduct(brand, 'p', 'Product')).credential, brand.did),
   }, { 'reseller, 3 days': reseller(3), 'reseller, 3 years': reseller(3 * 365) }],
   'src/services/shopping.ts': [{ 'buyer agent, 7 days': buyer(7), 'buyer agent, 90 days': buyer(90) }],
   'src/services/travel.ts': [{ 'travel agent, 1 day': travel(1), 'travel agent, 90 days': travel(90) }],
@@ -104,7 +94,8 @@ const ISSUERS: Record<string, Array<Record<string, () => Promise<Issued>>>> = {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ address: WALLET, did: DID }),
       });
-      return { days: 90, envelope: ((await res.json()) as any).credential.credentialSubject.authorizationEnvelope };
+      const { credential, jws } = (await res.json()) as any;
+      return issued(90, { ...credential, proof: { jws } });
     },
   }],
 };
@@ -124,6 +115,19 @@ describe('invariant: an issued envelope is valid', () => {
         const { issuedAt, expiresAt } = envelope.validity;
         const seconds = (Date.parse(expiresAt) - Date.parse(issuedAt)) / 1000;
         expect(Math.abs(seconds - days * DAY)).toBeLessThanOrEqual(2);
+      });
+
+      // @moltrust/sdk takes a presented credential as its JWS and reads the
+      // envelope from there. Anything outside the payload is only a claim.
+      it(`${name}: the signed payload carries the envelope and its holder (${file})`, async () => {
+        const { envelope, jws, holder } = await issue();
+        const payload = signed(jws);
+        const subject = payload.vc ?? payload.credentialSubject;
+        expect(subject.authorizationEnvelope).toEqual(JSON.parse(JSON.stringify(envelope)));
+        expect(subject.id).toBe(holder);
+        expect(subject.authorizationEnvelope.validity).toMatchObject({ holderBinding: holder, issuer: ISSUER });
+        expect(payload.iss ?? payload.issuer).toBe(ISSUER);
+        if (payload.vc) expect(payload.sub).toBe(holder);
       });
     }
   }
