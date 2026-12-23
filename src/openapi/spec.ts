@@ -858,10 +858,11 @@ export const spec: OpenAPIV3_1.Document = {
         description: 'Free-tier Polymarket/Kalshi integrity check. Rate-limited 1/10min per IP.',
         operationId: 'getMarketCheckFree',
         parameters: [
-          { name: 'marketId', in: 'path', required: true, schema: { type: 'string' }, description: 'Polymarket condition_id or Kalshi market slug' },
+          { name: 'marketId', in: 'path', required: true, schema: { type: 'string', pattern: '^[1-9][0-9]{0,11}$' }, description: 'Numeric Polymarket market id (the `id` field of the Gamma API), as in 1339767' },
         ],
         responses: {
           '200': { description: 'Market check result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/MarketCheckResult' } } } },
+          '400': { description: 'invalid_market_id: not a numeric Polymarket market id' },
           '429': { description: 'Rate limit exceeded', content: { 'application/json': { schema: { '$ref': '#/components/schemas/RateLimitError' } } } },
         },
       },

@@ -2,8 +2,13 @@ import { Hono } from 'hono';
 import { scoreToTier, tierToAssessment } from '../lib/risk-tiers.js';
 import { checkMarketIntegrity, getAnomalyFeed } from '../services/market.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { ID_PARAM_ROUTES } from '../middleware/x402-prices.js';
 
 const app = new Hono();
+
+// The form the source knows: Gamma answers 422 for anything but its numeric id.
+const MARKET_ID = ID_PARAM_ROUTES['GET /api/market/check'];
+const INVALID_MARKET_ID = { error: 'invalid_market_id', message: `The path must end in ${MARKET_ID.expects}.` };
 
 // Free: sample market integrity response
 app.get('/api/market/sample', (c) =>
@@ -27,9 +32,7 @@ app.get('/api/market/sample', (c) =>
 // Paid (x402 enforced globally): check specific market
 app.get('/api/market/check/:marketId', async (c) => {
   const marketId = c.req.param('marketId');
-  if (!marketId || marketId.length < 5) {
-    return c.json({ error: 'invalid_market_id', message: 'Provide a valid Polymarket market ID.' }, 400);
-  }
+  if (!MARKET_ID.pattern.test(marketId)) return c.json(INVALID_MARKET_ID, 400);
 
   const result = await checkMarketIntegrity(marketId);
   return c.json(result);
@@ -44,9 +47,7 @@ app.get('/api/market/feed', async (c) => {
 // Free with rate limit: market check (1 per 10 min)
 app.get('/api/market/check-free/:marketId', rateLimit, async (c) => {
   const marketId = c.req.param('marketId');
-  if (!marketId || marketId.length < 5) {
-    return c.json({ error: 'invalid_market_id', message: 'Provide a valid Polymarket market ID.' }, 400);
-  }
+  if (!MARKET_ID.pattern.test(marketId)) return c.json(INVALID_MARKET_ID, 400);
 
   const result = await checkMarketIntegrity(marketId);
   return c.json({

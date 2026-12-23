@@ -83,6 +83,24 @@ export function parseSkillUrl(input: string): URL {
   return url;
 }
 
+/**
+ * Owner and repository of an allowed SKILL.md URL, or null when the URL names
+ * none. Read from the parsed path, so a query, a fragment or a dot segment in
+ * the input does not end up in either. The characters are the ones GitHub allows.
+ */
+export function githubRepo(input: string): { owner: string; repo: string } | null {
+  let url: URL;
+  try {
+    url = parseSkillUrl(input);
+  } catch {
+    return null;
+  }
+  const [, owner = '', name = ''] = url.pathname.split('/');
+  const repo = name.replace(/\.git$/, '');
+  if (!/^[A-Za-z0-9_-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo) || repo === '.' || repo === '..') return null;
+  return { owner, repo };
+}
+
 // ── Transport (replaceable in tests) ──
 
 export interface ResolvedAddress { address: string; family: 4 | 6 }

@@ -3,6 +3,7 @@
 // handler cannot serve would otherwise be paid for and answered with 404
 // (/radar/market) or with "Market data unavailable" (/api/market/check).
 import { readFile, stat } from 'node:fs/promises';
+import { pathSegment } from '../lib/outbound-url.js';
 
 // The path radar.ts reads; one environment variable, one default.
 const STORE_PATH = process.env.RADAR_STORE ?? './data/radar_store.json';
@@ -36,7 +37,7 @@ const LOOKUP_TIMEOUT_MS = 5000;
  */
 export async function polymarketMarketExists(id: string, fetchImpl: typeof fetch = fetch): Promise<boolean | null> {
   try {
-    const res = await fetchImpl(GAMMA + encodeURIComponent(id), { signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
+    const res = await fetchImpl(GAMMA + pathSegment(id), { signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
     if (res.ok) return true;
     if (res.status === 404 || res.status === 422) return false;
     return null;

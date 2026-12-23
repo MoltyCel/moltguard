@@ -1,6 +1,7 @@
 import { createPublicClient, http, type Address } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 import { CONFIG } from '../config.js';
+import { pathSegment } from '../lib/outbound-url.js';
 
 // ERC-721 standard ABI for balanceOf + ERC-8004 extensions
 const ERC8004_ABI = [
@@ -87,7 +88,7 @@ export async function getERC8004Data(address: Address): Promise<ERC8004Data> {
     let tokenURI: string | null = null;
 
     try {
-      const nftRes = await fetch(`${BLOCKSCOUT_V2}/addresses/${address}/nft?type=ERC-721`);
+      const nftRes = await fetch(`${BLOCKSCOUT_V2}/addresses/${pathSegment(address)}/nft?type=ERC-721`);
       if (nftRes.ok) {
         const nftData = await nftRes.json();
         const registryAddr = CONFIG.erc8004Registry.toLowerCase();
