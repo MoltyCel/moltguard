@@ -8,6 +8,8 @@ authentication over the Unix socket), so no fixed secret is needed.
   `/var/run/postgresql`.
 - `MOLTGUARD_DB_URL` can name another host, port, user or database. With a
   password in it the service does not start.
+- An address of the server on this host (`localhost`, 127.0.0.1 or ::1, port
+  5432) is read as its socket. Over TCP that server asks for a password.
 - If the server asks for a password, the connection fails. `PGPASSWORD` and the
   password file are not used.
 - `src/services/db.ts` is the only file that opens database connections.

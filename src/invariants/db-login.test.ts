@@ -78,9 +78,26 @@ afterEach(async () => {
 });
 
 describe('the database login', () => {
-  it('goes through the local socket when nothing is configured', async () => {
+  it.each([
+    ['nothing', undefined],
+    ['localhost', 'postgresql://moltstack@localhost/moltstack'],
+    ['localhost with the default port', 'postgresql://moltstack@localhost:5432/moltstack'],
+    ['127.0.0.1', 'postgresql://moltstack@127.0.0.1/moltstack'],
+    ['::1', 'postgresql://moltstack@[::1]:5432/moltstack'],
+  ])('goes through the local socket when %s is configured', async (_name, url) => {
+    vi.stubEnv('MOLTGUARD_DB_URL', url);
     const { options } = await loadPool();
-    expect(new Client(options).host).toBe('/var/run/postgresql');
+    const { host, port, user, database } = new Client(options);
+    expect({ host, port, user, database }).toEqual({
+      host: '/var/run/postgresql', port: 5432, user: 'moltstack', database: 'moltstack',
+    });
+  });
+
+  it('leaves another host and port alone', async () => {
+    vi.stubEnv('MOLTGUARD_DB_URL', 'postgresql://lab@127.0.0.1:1/lab');
+    const { options } = await loadPool();
+    const { host, port, user, database } = new Client(options);
+    expect({ host, port, user, database }).toEqual({ host: '127.0.0.1', port: 1, user: 'lab', database: 'lab' });
   });
 
   it.each([

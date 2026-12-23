@@ -7,8 +7,9 @@ const SOCKET_DIR = "/var/run/postgresql";
  * Where the database is. Without configuration: the local socket, where the
  * server recognises MoltGuard by its operating system account (`peer`).
  * MOLTGUARD_DB_URL can name another host, port, user or database, but no
- * password (docs/invariants/db-login.md). The error names the variable, not its
- * value.
+ * password (docs/invariants/db-login.md). An address of the server on this host
+ * is reached through its socket, because over TCP that server asks for a
+ * password. The error names the variable, not its value.
  */
 function target(): PoolConfig {
   const value = process.env.MOLTGUARD_DB_URL;
@@ -22,8 +23,9 @@ function target(): PoolConfig {
   if (url.password || url.searchParams.has("password")) {
     throw new Error("MOLTGUARD_DB_URL must not carry a password");
   }
+  const local = ["", "localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && ["", "5432"].includes(url.port);
   return {
-    host: decodeURIComponent(url.hostname) || SOCKET_DIR,
+    host: local ? SOCKET_DIR : decodeURIComponent(url.hostname),
     ...(url.port && { port: Number(url.port) }),
     user: decodeURIComponent(url.username) || "moltstack",
     database: decodeURIComponent(url.pathname.slice(1)) || "moltstack",
