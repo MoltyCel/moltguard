@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 
 import { createChallenge, verifyBinding, registerPublicKey } from '../services/challenge.js';
+import { internalError } from '../lib/internal-error.js';
 
 const app = new Hono();
 
@@ -17,9 +18,8 @@ app.get('/challenge', async (c) => {
       expires_at: challenge.expires_at,
       message: 'Sign this nonce with the private key corresponding to your DID to prove holder binding.',
     });
-  } catch (err: any) {
-    console.error('[Challenge] Error generating challenge:', err);
-    return c.json({ error: 'challenge_generation_failed', message: err.message }, 500);
+  } catch (err) {
+    return internalError(c, 'vc/challenge', err);
   }
 });
 
@@ -56,9 +56,8 @@ app.post('/verify-binding', async (c) => {
       error: result.error,
       detail: result.detail,
     }, result.status as any);
-  } catch (err: any) {
-    console.error('[Challenge] Error verifying binding:', err);
-    return c.json({ error: 'verification_failed', message: err.message }, 500);
+  } catch (err) {
+    return internalError(c, 'vc/verify-binding', err);
   }
 });
 

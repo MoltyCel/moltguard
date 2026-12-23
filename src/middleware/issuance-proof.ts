@@ -15,6 +15,7 @@
 // only decides whether the request is worth settling.
 import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
+import { logInternal } from '../lib/internal-error.js';
 import { query } from '../services/db.js';
 import { DID_REVOKED, revocationOf } from '../services/revocation.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
@@ -83,8 +84,9 @@ export async function checkHolderProof(did: string, proof: unknown): Promise<Pro
     if (!valid) {
       return { ok: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' };
     }
-  } catch (err: any) {
-    return { ok: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err?.message ?? 'unknown error'}` };
+  } catch (err) {
+    const id = logInternal('issuance precheck: signature verification', err);
+    return { ok: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed. Reference: ${id}` };
   }
   if (await revocationOf(did)) return { ok: false, ...DID_REVOKED };
   return { ok: true };

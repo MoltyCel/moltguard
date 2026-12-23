@@ -1,5 +1,6 @@
 // MT Skill Verification routes — audit, issue, verify endpoints
 import { Hono } from 'hono';
+import { internalError } from '../lib/internal-error.js';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
 import { revocationOf, type Revocation } from '../services/revocation.js';
@@ -154,7 +155,7 @@ app.get('/skill/audit', async (c) => {
     if (e instanceof SkillFetchError) {
       return c.json({ error: e.code, message: e.message }, e.status);
     }
-    return c.json({ error: 'audit_failed', message: e.message }, 500);
+    return internalError(c, 'skill/audit', e);
   }
 });
 
@@ -271,7 +272,7 @@ app.post('/vc/skill/issue', async (c) => {
     if (e instanceof SkillFetchError) {
       return c.json({ error: e.code, message: e.message }, e.status);
     }
-    return c.json({ error: 'issuance_failed', message: e.message }, 500);
+    return internalError(c, 'vc/skill/issue', e);
   }
 });
 

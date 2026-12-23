@@ -27,6 +27,7 @@ import {
 } from './x402-authorization.js';
 import { settle } from './x402-facilitator.js';
 import { buildExtensions } from './x402-bazaar.js';
+import { logInternal } from '../lib/internal-error.js';
 
 const USDC_CONTRACT = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const USDC_DECIMALS = 6;
@@ -213,7 +214,7 @@ async function waitForSettlement(txHash: Hash, recipient: string): Promise<Settl
     } catch (err: any) {
       lastError = err?.name === 'TransactionReceiptNotFoundError'
         ? 'receipt not yet available'
-        : String(err?.message ?? err);
+        : String(err?.name ?? 'unknown error');
     }
     if (Date.now() + RECEIPT_WAIT.intervalMs > deadline) return { found: false, lastError };
     await new Promise((resolve) => setTimeout(resolve, RECEIPT_WAIT.intervalMs));
@@ -728,7 +729,7 @@ async function verifyTransfer(
     return {
       ok: false,
       reason: 'chain_unavailable',
-      detail: `Could not read the transaction from Base: ${err?.message ?? 'unknown error'}`,
+      detail: `Could not read the transaction from Base. Reference: ${logInternal('x402 receipt read', err)}`,
     };
   }
 

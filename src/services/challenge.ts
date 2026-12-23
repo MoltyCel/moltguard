@@ -1,4 +1,5 @@
 // Challenge-Response Holder Binding — Service Layer
+import { logInternal } from '../lib/internal-error.js';
 import { randomBytes, verify, createPublicKey } from 'node:crypto';
 import { query } from './db.js';
 import { DID_REVOKED, revocationOf } from './revocation.js';
@@ -96,8 +97,9 @@ export async function verifyBinding(
     if (!valid) {
       return { verified: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' };
     }
-  } catch (err: any) {
-    return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err.message}` };
+  } catch (err) {
+    const id = logInternal('holder binding: signature verification', err);
+    return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed. Reference: ${id}` };
   }
 
   // 5. The key of a revoked DID is still on record and still signs. Asked after

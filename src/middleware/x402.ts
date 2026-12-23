@@ -23,6 +23,7 @@ import {
   networkOf, monthReset, type FreeOutcome, type Identity,
 } from '../services/free-tier.js';
 import { getClientIp } from './clientIp.js';
+import { logInternal } from '../lib/internal-error.js';
 import { HEADER_PROOF } from './moltrust-gate.js';
 
 /** Why a payment did not unlock the request; `txHash` when it was settled anyway. */
@@ -579,9 +580,10 @@ export function createX402Middleware(): MiddlewareHandler {
         let outcome: VerifyOutcome;
         try {
           outcome = await prepared.commit();
-        } catch (err: any) {
+        } catch (err) {
           await prepared.release();
-          outcome = { ok: false, reason: 'settlement_failed', detail: err?.message ?? 'unknown error' };
+          const id = logInternal('x402 settlement', err);
+          outcome = { ok: false, reason: 'settlement_failed', detail: `The payment could not be settled. Reference: ${id}` };
         }
         if (outcome.ok) {
           c.set('x402_protocol_version', protocolVersion);
