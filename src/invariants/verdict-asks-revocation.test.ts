@@ -1,116 +1,133 @@
-// Enforces docs/invariants/verdict-asks-revocation.md: every place that checks
-// the signature of a credential or reads an issued one has a row in its table,
-// and every `asks` site asks the registry before it answers.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+// Enforces docs/invariants/verdict-asks-revocation.md with the check in
+// verdict-revocation.ts: every route says whether it judges somebody, and every
+// one that does asks for the revocation before it answers. The second half
+// breaks the rule on purpose, in a copy of the real sources, and expects the
+// check to name the route.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  DOC, findings, missingLookup, readSources, readTables, stripComments, unreadRoutes, units,
+} from './verdict-revocation.js';
 
 const ROOT = join(__dirname, '..', '..');
-const DOC = join(ROOT, 'docs', 'invariants', 'verdict-asks-revocation.md');
-const CALLS = ['verifyJWS(', 'getVCByHash(', 'getVCsByAuthor('];
+const sources = readSources(ROOT);
+const doc = readFileSync(join(ROOT, DOC), 'utf8');
+const tables = readTables(doc);
 
-type Row = { file: string; where: string; call: string; rule: string; via: string; reason: string };
-
-const rows: Row[] = readFileSync(DOC, 'utf8')
-  .split('\n')
-  .filter((l) => l.startsWith('| src/'))
-  .map((l) => {
-    const [file, where, call, rule, via, reason] = l.split('|').slice(1, -1).map((s) => s.trim());
-    return { file, where, call, rule, via, reason };
+describe('invariant: whoever judges somebody asks for the revocation', () => {
+  it('holds for every route and every call', () => {
+    expect(findings(sources, tables)).toEqual([]);
   });
 
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) return sourceFiles(p);
-    return p.endsWith('.ts') && !p.endsWith('.test.ts') && !p.endsWith('.d.ts') ? [p] : [];
+  it('sees the whole service', () => {
+    const routes = [...sources].flatMap(([file, src]) => units(file, src)).filter((u) => u.route);
+    // Counted another way: each registration on a name that holds a router.
+    const registered = [...sources.values()].flatMap((src) => (/\bnew Hono\b/.test(src)
+      ? [...src.matchAll(/^\s*(?:app|routes|prediction|vcPredictionRoute)\.(?:get|post|put|patch|delete|all)\(/gm)] : []));
+    expect(routes.length).toBe(registered.length);
+    expect(routes.length).toBeGreaterThan(80);
+    expect(tables.judging.length).toBeGreaterThan(10);
   });
+});
+
+/** The findings that appear when `edit` changes one file, and `rows` the document. */
+function after(file: string, edit: (src: string) => string, rows: (d: string) => string = (d) => d): string[] {
+  const before = sources.get(file) ?? '';
+  const changed = edit(before);
+  expect(changed, `${file}: the edit applies`).not.toBe(before);
+  const known = findings(sources, tables);
+  return findings(new Map(sources).set(file, changed), readTables(rows(doc))).filter((f) => !known.includes(f));
 }
 
-/** Code only, so a mention in a comment does not count. */
-function stripComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-}
+const SKILL = 'src/routes/skill.ts';
+const NEW = 'src/routes/x.ts';
+const newRoute = (body: string) => () => `import { getVCByHash } from '../services/skill.js';
+import { revocationOf } from '../services/revocation.js';
+const app = new Hono();
+app.get('/x/verify/:id', async (c) => {
+${body}
+});`;
+const READS = `const vc = await getVCByHash(c.req.param('id'));`;
+const ASKS = `const gone = await revocationOf(vc.credentialSubject.id);`;
+const judging = (rule = 'asks', via = 'revocationOf(') => (d: string) => d
+  .replace(/(## Routes that judge\n[\s\S]*?\|---\|---\|---\|---\|---\|\n)/, `$1| ${NEW} | GET /x/verify/:id | ${rule} | ${via} | a reason that is long enough |\n`)
+  .replace(/(## Calls\n[\s\S]*?\|---\|---\|---\|---\|---\|---\|\n)/, `$1| ${NEW} | GET /x/verify/:id | getVCByHash( | ${rule} | ${via} | a reason that is long enough |\n`);
 
-type Unit = { name: string; body: string };
-
-/** The route handlers and named functions of a file, each up to the next one. */
-function units(src: string): Unit[] {
-  const start = /\b\w+\.(?:get|post|put|patch|delete)\(\s*(['"`])(\/[^'"`]*)\1|\bfunction\s+(\w+)\s*[(<]/g;
-  const found = [...src.matchAll(start)];
-  return found.map((m, i) => ({
-    name: m[2] ?? m[3],
-    // From behind the name, so that a definition is not taken for a call.
-    body: src.slice(m.index! + m[0].length, found[i + 1]?.index ?? src.length),
-  }));
-}
-
-function callSites(file: string, src: string): string[] {
-  return units(src).flatMap((u) => CALLS.filter((c) => u.body.includes(c)).map((c) => `${file} ${u.name} ${c}`));
-}
-
-/** Null when the handler asks between the call and its last answer. */
-function missingLookup(body: string, call: string, lookup: string): string | null {
-  const at = body.indexOf(call);
-  const ask = body.indexOf(`await ${lookup}`, at);
-  if (ask < 0) return `no await ${lookup} after ${call}`;
-  return ask < body.lastIndexOf('return ') ? null : `await ${lookup} comes after the last answer`;
-}
-
-const sources = new Map(
-  sourceFiles(join(ROOT, 'src')).map((p) => [relative(ROOT, p).split('\\').join('/'), stripComments(readFileSync(p, 'utf8'))]),
-);
-const unit = (file: string, name: string) => units(sources.get(file) ?? '').find((u) => u.name === name);
-
-describe('invariant: a verdict on a credential asks for the revocation of its subject', () => {
-  it('every rule is known and every row has a reason', () => {
-    expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) {
-      expect(['asks', 'disabled', 'exempt'], `${r.file} ${r.where}`).toContain(r.rule);
-      expect(r.reason.length, `${r.file} ${r.where}: reason`).toBeGreaterThan(10);
-    }
+describe('the check names a route that does not ask', () => {
+  it('GET /skill/verify/:skillHash without its lookup', () => {
+    const found = after(SKILL, (s) => s.replace('await revocationOf(vc.credentialSubject.id)', 'null'));
+    expect(found).toContain(`${SKILL} GET /skill/verify/:skillHash: judges and does not ask revocationOf() before it answers`);
   });
 
-  it('every call site has a row, and every row has a call site', () => {
-    const found = [...sources].flatMap(([file, src]) => callSites(file, src));
-    expect(found.sort()).toEqual(rows.map((r) => `${r.file} ${r.where} ${r.call}`).sort());
+  it('a route whose service function has lost the lookup', () => {
+    const file = 'src/services/envelope-lookup.ts';
+    const found = after(file, (s) => s.replace('if (await didRevoked(did))', 'if (false)'));
+    expect(found).toContain('src/routes/aae.ts GET /envelope: judges and does not ask didRevoked() before it answers');
   });
 
-  for (const r of rows.filter((x) => x.rule === 'asks')) {
-    it(`${r.file} ${r.where}: asks ${r.via} before it answers`, () => {
-      const own = unit(r.file, r.where)!;
-      // envelope-lookup.ts reads in one function and answers in another.
-      const answers = r.where === 'findSkillCredential' ? unit(r.file, 'lookupEnvelope')! : own;
-      const call = answers === own ? r.call : 'await find(';
-      expect(missingLookup(answers.body, call, r.via)).toBeNull();
-    });
-  }
+  it('a new route that nobody listed', () => {
+    const found = after(NEW, newRoute(`return c.json({ ok: true });`));
+    expect(found).toEqual([`${NEW} GET /x/verify/:id: route without a row, say whether it judges somebody`]);
+  });
 
-  for (const r of rows.filter((x) => x.rule === 'disabled')) {
-    it(`${r.via}: the OFF switch guards the route that calls ${r.where}`, () => {
-      const callers = units(sources.get(r.via) ?? '').filter((u) => u.body.includes(`${r.where}(`));
-      expect(callers.length).toBeGreaterThan(0);
-      for (const u of callers) expect(u.body, u.name).toMatch(/^[^;]*\{\s*if \(OFF\) return disabled\(/);
-    });
-  }
+  it('a new route that is listed and does not ask, asks too late, or asks', () => {
+    const run = (body: string) => after(NEW, newRoute(body), judging());
+    expect(run(`${READS}\nreturn c.json({ verified: true });`)).toHaveLength(2);
+    expect(run(`${READS}\nreturn c.json({ verified: true });\n${ASKS}`)).toHaveLength(2);
+    expect(run(`${READS}\n${ASKS}\nreturn c.json({ verified: !gone });`)).toEqual([]);
+  });
+
+  it('a new route listed as judging nobody that answers with a verdict', () => {
+    const other = (d: string) => d.replace(/(## Routes that judge nobody\n[\s\S]*?\|---\|---\|---\|\n)/,
+      `$1| ${NEW} | GET /x/verify/:id | a reason that is long enough |\n`);
+    const run = (body: string) => after(NEW, newRoute(body), other);
+    expect(run(`return c.json({ verified: true });`)).toHaveLength(1);
+    expect(run(`return c.json({ count: 1 });`)).toEqual([]);
+  });
+
+  it('a new read of a statement table without a row', () => {
+    const found = after('src/services/revocation.ts',
+      (s) => `${s}\nexport async function peek(h: string) { return query('SELECT credential FROM skill_credentials WHERE id = $1', [h]); }`);
+    expect(found).toEqual(['src/services/revocation.ts peek FROM skill_credentials: reads a statement and has no row under Calls']);
+  });
+
+  it('a registry route whose function no longer asks moltrust-api', () => {
+    const found = after('src/services/moltrust.ts', (s) => s.replaceAll('/identity/verify/', '/identity/name/'));
+    expect(found.filter((f) => f.includes('resolveByAgentId( asks no moltrust-api route'))).toHaveLength(4);
+  });
+
+  it('a disabled route switched on again', () => {
+    const found = after('src/routes/travel.ts', (s) => s.replace('if (OFF) return disabled(', 'if (false) return disabled('));
+    expect(found).toContain('src/routes/travel.ts POST /travel/verify: has lost its OFF switch');
+  });
+
+  it('a lookup that does not read the revocation', () => {
+    const found = after('src/services/revocation.ts', (s) => s.replaceAll('revoked_at', 'created_at'));
+    expect(found).toEqual(['revocationOf() does not read revoked_at from agents, or exists 1 times']);
+  });
 });
 
 describe('the scan itself', () => {
-  const route = (body: string) => `app.get('/x/verify/:id', async (c) => {\n${body}\n});`;
-
-  it('reports a new route that judges a credential', () => {
-    const src = route(`const r = verifyJWS(jws);\nreturn c.json({ valid: r.valid });`);
-    expect(callSites('src/routes/x.ts', src)).toEqual(['src/routes/x.ts /x/verify/:id verifyJWS(']);
+  it('reads code behind a slash and star that open no comment', () => {
+    const src = `// everything under /guard/*.\napp.use('/internal/*', x);\nconst url = 'https://a.example/*';\ncall();\n/* gone(); */\n// gone();`;
+    expect(stripComments(src)).toContain('call();');
+    expect(stripComments(src)).toContain(`'https://a.example/*'`);
+    expect(stripComments(src)).not.toContain('gone()');
   });
 
-  it('refuses a verdict without the lookup, or with the lookup after it', () => {
-    const none = route(`const r = verifyJWS(jws);\nreturn c.json({ valid: r.valid });`);
-    const late = route(`const r = verifyJWS(jws);\nreturn c.json({ valid: r.valid });\nawait revocationOf(r.payload.sub);`);
-    for (const src of [none, late]) expect(missingLookup(units(src)[0].body, 'verifyJWS(', 'revocationOf(')).not.toBeNull();
+  it('reports a route whose path it cannot read', () => {
+    expect(unreadRoutes(NEW, `const app = new Hono();\napp.get('/a', h);`)).toEqual([]);
+    expect(unreadRoutes(NEW, `const app = new Hono();\napp.get(PATH, h);`)).toHaveLength(1);
+    expect(unreadRoutes(NEW, `const app = new Hono();\napp.on('GET', '/a', h);`)).toHaveLength(1);
+    expect(unreadRoutes(NEW, `export default new Hono().get('/a', h);`)).toHaveLength(1);
   });
 
-  it('accepts the lookup between the check and the answer', () => {
-    const src = route(`const r = verifyJWS(jws);\nconst gone = await revocationOf(r.payload.sub);\nreturn c.json({ valid: r.valid && !gone });`);
-    expect(missingLookup(units(src)[0].body, 'verifyJWS(', 'revocationOf(')).toBeNull();
+  it('takes the lookup only between the call and the last answer', () => {
+    const ask = 'await revocationOf(did);';
+    expect(missingLookup(`f(); ${ask} return x`, 'revocationOf', 'f(')).toBeNull();
+    expect(missingLookup(`${ask} f(); return x`, 'revocationOf', 'f(')).not.toBeNull();
+    expect(missingLookup(`f(); return x; ${ask}`, 'revocationOf', 'f(')).not.toBeNull();
+    expect(missingLookup(`f(); revocationOf(did); return x`, 'revocationOf', 'f(')).not.toBeNull();
   });
 });
