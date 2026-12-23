@@ -7,6 +7,7 @@
 // auf Zod + @hono/zod-openapi, ersetzt diese Datei durch Codegen.
 
 import type { OpenAPIV3_1 } from 'openapi-types';
+import { signingKid } from '../crypto/credential-keys.js';
 
 export const spec: OpenAPIV3_1.Document = {
   openapi: '3.1.0',
@@ -1267,7 +1268,7 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/radar/clusters': {
       get: { tags: ['prediction-markets'], summary: 'Single-operator prediction-market clusters (signed)',
-        description: 'MoltRadar: prediction markets where the ERC-8004-identified wallets (the identity-carrying subset, NOT total holders) resolve to a single on-chain operator. Fields: identifiedWallets, distinctOperators, netDirection/netSize, concentration. EdDSA-JWS signed — verify against did:web:moltrust.ch#moltguard-key-1 (JWKS at /.well-known/jwks.json). The signed payload is {generated, filters, count, markets}; filters holds the values applied to this answer, so count is the number of markets after them. Free (in X402_FREE_PATHS).',
+        description: `MoltRadar: prediction markets where the ERC-8004-identified wallets (the identity-carrying subset, NOT total holders) resolve to a single on-chain operator. Fields: identifiedWallets, distinctOperators, netDirection/netSize, concentration. EdDSA-JWS signed — verify against ${signingKid()} (JWKS at /.well-known/jwks.json). The signed payload is {generated, filters, count, markets}; filters holds the values applied to this answer, so count is the number of markets after them. Free (in X402_FREE_PATHS).`,
         operationId: 'getRadarClusters',
         parameters: [
           { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 } },
@@ -1280,7 +1281,7 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/radar/operators': {
       get: { tags: ['prediction-markets'], summary: 'Operator ranking (signed)',
-        description: 'MoltRadar: on-chain operators ranked by number of prediction markets and identified-wallet count. Same EdDSA-JWS signing as /radar/clusters (key did:web:moltrust.ch#moltguard-key-1). Free.',
+        description: `MoltRadar: on-chain operators ranked by number of prediction markets and identified-wallet count. Same EdDSA-JWS signing as /radar/clusters (key ${signingKid()}). Free.`,
         operationId: 'getRadarOperators',
         responses: { '200': { description: 'Operator ranking', content: { 'application/json': { schema: { type: 'object' } } } },
           '503': { description: 'radar_data_stale: the data is older than 12 hours and is not served' } } },

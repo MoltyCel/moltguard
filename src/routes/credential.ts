@@ -80,7 +80,7 @@ app.post('/api/credential/verify', async (c) => {
     _meta: {
       service: 'moltguard',
       version: '1.1.0',
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: result.kid,
       algorithm: 'EdDSA',
     },
   });
