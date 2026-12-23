@@ -29,9 +29,7 @@ import { settle } from './x402-facilitator.js';
 import { buildExtensions } from './x402-bazaar.js';
 import { logInternal } from '../lib/internal-error.js';
 
-const USDC_CONTRACT = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const USDC_DECIMALS = 6;
-const BASE_CHAIN_ID = 8453;
 
 const ERC20_TRANSFER_ABI = [
   {
@@ -176,7 +174,7 @@ async function usdcPaidTo(
   let total = 0n;
   let payer: string | null = null;
   for (const log of receipt.logs) {
-    if (log.address.toLowerCase() !== USDC_CONTRACT.toLowerCase()) continue;
+    if (log.address.toLowerCase() !== CONFIG.usdc.address.toLowerCase()) continue;
     try {
       const event = decodeEventLog({
         abi: ERC20_TRANSFER_ABI,
@@ -389,8 +387,8 @@ const TRANSFER_WITH_AUTHORIZATION_TYPES = {
  * handler's work done and the upstream called for a payment that never existed.
  *
  * The domain is the one the challenge advertises in `extra` (name, version),
- * on Base mainnet against the USDC contract, built by the same function the
- * 402 uses. checkAuthorization() only admits 65-byte signatures, so this is a
+ * on the configured network against its USDC contract, built by the same
+ * function the 402 uses. checkAuthorization() only admits 65-byte signatures, so this is a
  * plain ECDSA recovery; a smart-wallet (ERC-1271/6492) signature never gets
  * this far, today or before this change.
  */
@@ -400,7 +398,7 @@ async function authorizationSignatureValid(
   expectedPrice: number,
   recipient: string,
 ): Promise<boolean> {
-  const { extra } = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
+  const { extra, asset } = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
   const auth = checked.payload.payload.authorization;
   try {
     // Addresses lowercased: EIP-712 encodes an address as 20 bytes, so case
@@ -411,8 +409,8 @@ async function authorizationSignatureValid(
       domain: {
         name: extra.name,
         version: extra.version,
-        chainId: BASE_CHAIN_ID,
-        verifyingContract: USDC_CONTRACT.toLowerCase() as Address,
+        chainId: CONFIG.chainId,
+        verifyingContract: asset.toLowerCase() as Address,
       },
       types: TRANSFER_WITH_AUTHORIZATION_TYPES,
       primaryType: 'TransferWithAuthorization',
@@ -460,7 +458,7 @@ async function precheckAuthorization(
       ok: false,
       reason: 'invalid_signature',
       detail: 'The signature does not recover to authorization.from under the USDC EIP-712 domain '
-        + '(name and version as in accepts[0].extra, chainId 8453).',
+        + `(name and version as in accepts[0].extra, chainId ${CONFIG.chainId}).`,
     };
   }
 
@@ -697,9 +695,9 @@ async function verifyTransfer(
     };
   }
 
-  const declaredNetwork = Number(receipt.network ?? receipt.chainId ?? BASE_CHAIN_ID);
-  if (declaredNetwork !== BASE_CHAIN_ID) {
-    return { ok: false, reason: 'wrong_network', detail: `Payments settle on Base (${BASE_CHAIN_ID}).` };
+  const declaredNetwork = Number(receipt.network ?? receipt.chainId ?? CONFIG.chainId);
+  if (declaredNetwork !== CONFIG.chainId) {
+    return { ok: false, reason: 'wrong_network', detail: `Payments settle on ${CONFIG.networkLabel} (${CONFIG.chainId}).` };
   }
 
   const required = BigInt(Math.round(expectedPrice * 10 ** USDC_DECIMALS));
