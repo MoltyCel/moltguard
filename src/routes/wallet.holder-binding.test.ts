@@ -46,6 +46,7 @@ const query = vi.fn(async (text: string, params: any[] = []) => {
     attestations.set(did, { did, wallet, total_usdc, wallet_score });
     return { rows: [], rowCount: 1 };
   }
+  if (text.includes('SELECT revoked_at')) return { rows: [], rowCount: 0 }; // not revoked
   throw new Error(`unexpected query: ${text.slice(0, 60)}`);
 });
 
