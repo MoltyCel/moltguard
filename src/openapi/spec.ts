@@ -1353,8 +1353,27 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Validation verdict', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GovernanceValidateResult' } } } } } },
     },
     '/vc/aae/evaluate': {
-      get: { tags: ['aae-evaluation'], summary: 'Evaluate AAE — GET variant (query-driven)', operationId: 'evaluateAAEGet',
-        responses: { '200': { description: 'AAE evaluation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEvalResult' } } } } } },
+      get: { tags: ['aae-evaluation'], summary: 'Evaluate the envelope of a stored credential (free)', operationId: 'evaluateAAEGet',
+        description: 'Applies the authorization envelope of a stored credential to an action. The credential has to be issued to `did`; the conditions and refusals are those of GET /vc/aae/envelope.',
+        parameters: [
+          { name: 'credentialId', in: 'query', required: true, schema: { type: 'string' },
+            description: 'Skill hash (`sha256:` and 64 hex characters) or row id of a skill credential' },
+          { name: 'did', in: 'query', required: true, schema: { type: 'string' }, description: 'DID of the agent that presents the credential' },
+          { name: 'action', in: 'query', required: true, schema: { type: 'string' } },
+          { name: 'resource', in: 'query', schema: { type: 'string' } },
+          { name: 'amount', in: 'query', schema: { type: 'number' } },
+          { name: 'jurisdiction', in: 'query', schema: { type: 'string' } },
+          { name: 'counterpartyScore', in: 'query', schema: { type: 'number' } },
+        ],
+        responses: {
+          '200': { description: 'AAE evaluation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEvalResult' } } } },
+          '400': { description: 'missing_param', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '403': { description: 'holder_mismatch', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '404': { description: 'credential_not_found, no_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '410': { description: 'credential_revoked, holder_revoked, credential_expired, inactive_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '422': { description: 'credential_unverifiable, invalid_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '503': { description: 'lookup_unavailable', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+        } },
       post: { tags: ['aae-evaluation'], summary: 'Evaluate AAE — POST variant (body-driven)', operationId: 'evaluateAAEPost',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: { '200': { description: 'AAE evaluation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEvalResult' } } } } } },
@@ -1366,7 +1385,7 @@ export const spec: OpenAPIV3_1.Document = {
           + 'It does not prove that the caller controls the DID; use GET /vc/challenge and POST /vc/verify-binding for that.',
         parameters: [
           { name: 'credentialId', in: 'query', required: true, schema: { type: 'string' },
-            description: 'Row number of a credential, or the skill hash (`sha256:` and 64 hex characters) or row id of a skill credential' },
+            description: 'Skill hash (`sha256:` and 64 hex characters) or row id of a skill credential. The row number of a credential from moltrust-api is accepted; those carry no envelope.' },
           { name: 'did', in: 'query', required: true, schema: { type: 'string' }, description: 'DID of the agent that presents the credential' },
         ],
         responses: {

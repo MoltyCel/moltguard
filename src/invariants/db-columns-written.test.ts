@@ -59,7 +59,7 @@ const WRITTEN_ELSEWHERE: Columns = {
     verdict: 'moltrust-api agents/outcome_tracker.py',
   },
   resellers: { created_at: DEFAULT },
-  skill_credentials: { id: DEFAULT, issued_at: DEFAULT },
+  skill_credentials: { issued_at: DEFAULT },
   trust_score_cache: { did: API + 'swarm/trust_score.py' },
   vc_challenges: { id: DEFAULT },
   x402_free_calls: { id: DEFAULT, ts: DEFAULT },
