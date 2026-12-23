@@ -32,6 +32,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { recoverMessageAddress } from 'viem';
 import pool, { query } from './db.js';
+import { lookupForms } from '../lib/api-key-store.js';
 import type { Decision } from '../middleware/moltrust-gate.js';
 
 export const FREE_CALLS_PER_MONTH = 10;
@@ -270,8 +271,8 @@ export async function apiKeyIdentity(apiKey: string): Promise<Identity | null> {
   if (!apiKey || apiKey.startsWith('mt_hack_') || apiKey.length > 200) return null;
   const r = await query(
     `SELECT k.owner_did FROM api_keys k JOIN agents a ON a.did = k.owner_did
-      WHERE k.key = $1 AND a.revoked_at IS NULL LIMIT 1`,
-    [apiKey],
+      WHERE k.key = ANY($1::text[]) AND a.revoked_at IS NULL LIMIT 1`,
+    [lookupForms(apiKey)],
   );
   const did = r.rows[0]?.owner_did;
   if (typeof did !== 'string' || !MOLTRUST_OR_ANY_DID.test(did)) return null;
