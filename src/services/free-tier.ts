@@ -85,7 +85,7 @@ export interface Identity {
   /** Lowercase address or the DID. Never echoed in a response. */
   id: string;
   via: 'wallet_signature' | 'gate_proof' | 'api_key';
-  /** sha256 of the signature or proof; a second use of the same one is refused. */
+  /** Key of the verified signature or proof; a second use of the same one is refused in any spelling. */
   proofHash: string | null;
 }
 
@@ -168,6 +168,25 @@ function sha256(value: string): string {
   return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
+/**
+ * The replay key of a gate proof that verified: its 64 bytes, in one spelling.
+ * The header is text and the decoder is lenient (spare bits, padding, `+/` for
+ * `-_`, foreign characters), so a hash of the text counts one proof again in
+ * every other spelling. docs/invariants/free-call-one-key.md
+ */
+function gateProofKey(proof: string): string {
+  return sha256(Buffer.from(proof, 'base64url').toString('base64url'));
+}
+
+/**
+ * The replay key of a wallet signature that verified: the message it covers.
+ * The signature is no key, because (r, s) and (r, n - s) with v as 27/28 or 0/1
+ * all recover to the same address.
+ */
+function walletProofKey(message: string): string {
+  return sha256(message);
+}
+
 /** The string a wallet signs with personal_sign (EIP-191). */
 export function walletBinding(method: string, path: string, address: string, timestamp: string): string {
   return [WALLET_BINDING_VERSION, method.toUpperCase(), path, address.toLowerCase(), timestamp].join('\n');
@@ -194,9 +213,9 @@ export async function walletIdentity(
   const fail = (detail: string): WalletCheck => ({ present: true, identity: null, detail });
   if (!ADDRESS.test(address)) return fail(`${HEADER_WALLET} must be 0x followed by 40 hex characters`);
   if (!SIGNATURE.test(signature)) return fail(`${HEADER_WALLET_SIGNATURE} must be a 65-byte 0x hex signature`);
-  // A fraction is allowed: ECDSA signatures here are deterministic, so two
-  // calls on the same path in the same second would carry the same signature
-  // and the second would count as a replay.
+  // A fraction is allowed: the signed message is the replay key, so two calls
+  // on the same path in the same second would be one message and the second
+  // would count as a replay.
   if (!/^\d{1,12}(\.\d{1,6})?$/.test(timestamp)) {
     return fail(`${HEADER_WALLET_TIMESTAMP} must be unix seconds, optionally with up to 6 decimals`);
   }
@@ -206,10 +225,11 @@ export async function walletIdentity(
   }
   const candidates = PUBLIC_PREFIX && !path.startsWith(PUBLIC_PREFIX) ? [path, PUBLIC_PREFIX + path] : [path];
   for (const candidate of candidates) {
+    const message = walletBinding(method, candidate, address, timestamp);
     let recovered: string;
     try {
       recovered = await recoverMessageAddress({
-        message: walletBinding(method, candidate, address, timestamp),
+        message,
         signature: signature as `0x${string}`,
       });
     } catch {
@@ -218,7 +238,7 @@ export async function walletIdentity(
     if (recovered.toLowerCase() === address.toLowerCase()) {
       return {
         present: true,
-        identity: { kind: 'wallet', id: address.toLowerCase(), via: 'wallet_signature', proofHash: sha256(signature.toLowerCase()) },
+        identity: { kind: 'wallet', id: address.toLowerCase(), via: 'wallet_signature', proofHash: walletProofKey(message) },
       };
     }
   }
@@ -239,7 +259,7 @@ const PROOF_VERIFIED: ReadonlySet<string> = new Set([
  */
 export function gateIdentity(gate: Decision | null, proof: string | undefined): Identity | null {
   if (!gate || !gate.did || !PROOF_VERIFIED.has(gate.reason) || !proof) return null;
-  return { kind: 'did', id: gate.did, via: 'gate_proof', proofHash: sha256(proof) };
+  return { kind: 'did', id: gate.did, via: 'gate_proof', proofHash: gateProofKey(proof) };
 }
 
 /**
