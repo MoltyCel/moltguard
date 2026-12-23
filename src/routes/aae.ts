@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { lookupEnvelope } from '../services/envelope-lookup.js';
 import { evaluate } from '@moltrust/aae';
 import type { AAE, EvaluationContext } from '@moltrust/aae';
 import { query } from '../services/db.js';
@@ -84,6 +85,34 @@ app.post('/evaluate', async (c) => {
   return c.json(result);
 });
 
+// GET /vc/aae/envelope — the envelope of a credential, for the DID it was issued to.
+// docs/invariants/envelope-lookup-bound.md: every answer goes through lookupEnvelope().
+app.get('/envelope', async (c) => {
+  // A revocation has to count on the next request.
+  c.header('Cache-Control', 'no-store');
+  const credentialId = c.req.query('credentialId');
+  const did = c.req.query('did');
+  if (!credentialId || !did) {
+    return c.json({ error: 'missing_param', message: 'credentialId and did query parameters are required' }, 400);
+  }
+  let found;
+  try {
+    found = await lookupEnvelope(credentialId, did);
+  } catch (e: any) {
+    console.error('[aae] envelope lookup failed:', e?.message);
+    return c.json({ error: 'lookup_unavailable', message: 'The credential store could not be read. Try again.' }, 503);
+  }
+  if (!found.ok) {
+    return c.json({ error: found.error, message: found.message }, found.status);
+  }
+  return c.json({
+    credentialId: found.credentialId,
+    did: found.did,
+    holderBinding: found.authorizationEnvelope.validity.holderBinding,
+    authorizationEnvelope: found.authorizationEnvelope,
+  });
+});
+
 // GET /vc/aae/info — AAE endpoint documentation
 app.get('/info', (c) => {
   return c.json({
@@ -93,6 +122,7 @@ app.get('/info', (c) => {
     endpoints: [
       'GET /vc/aae/evaluate?credentialId=&action=&resource=&amount=&jurisdiction=&counterpartyScore= — Evaluate AAE from DB',
       'POST /vc/aae/evaluate — Evaluate inline AAE (body: { authorizationEnvelope, action, ... })',
+      'GET /vc/aae/envelope?credentialId=&did= — Envelope of a stored credential, only for the DID it was issued to',
       'GET /vc/aae/info — This endpoint',
     ],
   });
