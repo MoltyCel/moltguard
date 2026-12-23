@@ -151,6 +151,15 @@ export const REGISTRY: Entry[] = [
     },
   },
   {
+    id: 'envelope-lookup-skill', file: 'src/services/envelope-lookup.ts', fn: 'findSkillCredential',
+    signed: ['payload', 'sub', 'exp', 'authorizationEnvelope'],
+    trusted: {
+      authorizationEnvelope: 'signed',
+      exp: 'signed',
+      sub: 'compared:skill_credentials.agent_did (sub and vc.id), then the requested DID (lookupEnvelope)',
+    },
+  },
+  {
     id: 'shopping-transaction', file: 'src/services/shopping.ts', fn: 'verifyShoppingTransaction',
     signed: ['jws'],
     trusted: { credentialSubject: PENDING, agentDID: PENDING },
