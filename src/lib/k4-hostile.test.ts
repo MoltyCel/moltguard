@@ -60,6 +60,7 @@ vi.mock('../services/salesguard-db.js', () => ({
   getBrandByApiKey: vi.fn(async (k: string) => (k === 'sg_k4' ? brand : null)),
   getBrandByDid: vi.fn(), getProduct: vi.fn(), getReseller: vi.fn(), getResellersByBrand: vi.fn(),
   createProduct: vi.fn(async () => ({})), createReseller,
+  skusNotOwnedByBrand: vi.fn(async () => []),
 }));
 
 const { default: shopping } = await import('../routes/shopping.js');
