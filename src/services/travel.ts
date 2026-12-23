@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { verifyJWS, createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { signingKid } from '../crypto/credential-keys.js';
 import { calculateAgentScore } from './scoring.js';
 import type { Address } from 'viem';
 import { isValidAddress } from '../types/index.js';
@@ -301,7 +302,7 @@ export async function issueTravelAgentVC(params: {
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },

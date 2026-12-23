@@ -30,7 +30,9 @@ export const CONFIG = {
   polymarketGammaApi: process.env.POLYMARKET_GAMMA_API || 'https://gamma-api.polymarket.com',
   rateLimitWindowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '600000'),
   rateLimitMaxFree: parseInt(process.env.RATE_LIMIT_MAX_FREE || '1'),
+  // Keys our credentials are signed with; see crypto/credential-keys.ts.
   publicKey: process.env.MOLTGUARD_PUBLIC_KEY || null,
-  publicKeyHex: process.env.MOLTGUARD_PUBLIC_KEY_HEX || null,
+  publicKey2: process.env.MOLTGUARD_PUBLIC_KEY_2 || null,
+  signingKeyName: process.env.MOLTGUARD_SIGNING_KID || null,
   isTestnet: network.isTestnet,
 };

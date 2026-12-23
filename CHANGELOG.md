@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — 2026-12-23 (ops DEFEKT-MOLTGUARD-1223)
+
+- `POST /api/credential/verify` answers `valid: false` with
+  `reason: "subject_revoked"` and `subject_revoked: { did, at, reason }` when
+  the DID the credential was issued to has been revoked. Until now it checked
+  the signature and the expiry only. 503 `revocation_status_unavailable` with
+  `valid: null` when the registry cannot be read. The answer for a live
+  subject is unchanged except for `subject_revoked: null`.
+- The OpenAPI schema `CredentialVerifyResult` lists the fields the route
+  returns: `valid`, `reason`, `subject_revoked`, `payload`.
+
 ## Unreleased — 2026-12-19 (ops FIX-SALESGUARD-MOLTGUARD-1219)
 
 - `narrowAAE()` checks the type of every value in a caller's

@@ -2,7 +2,7 @@
   "about": "Every key and credential MoltGuard reads: what it is for, the algorithm, where it is kept, who reads it, when it is replaced. Names only, never values. Rules: docs/key-management.md. Checked by src/invariants/key-register.test.ts. The counterpart for moltrust-api is config/key_purposes.json in that repository.",
   "purposes": {
     "credential-signature": {
-      "description": "Signs the credentials, governance attestations and radar feed MoltGuard issues (compact JWS), kid did:web:moltrust.ch#moltguard-key-1.",
+      "description": "Signs the credentials, governance attestations and radar feed MoltGuard issues (compact JWS). The names of the keys are in src/crypto/credential-keys.ts.",
       "algorithm": "Ed25519 (EdDSA); the private key is stored encrypted with an AWS KMS key",
       "storage": "Ciphertext in the MoltGuard .env on the server. The plaintext exists only in process memory, cached for 5 minutes. The public key is in the did:web:moltrust.ch document.",
       "variables": {
@@ -11,14 +11,14 @@
         "KMS_KEY_ID": { "src/crypto/kms-signer.ts": "identifier of the KMS key, not a secret" },
         "AWS_ACCESS_KEY_ID": {},
         "AWS_SECRET_ACCESS_KEY": {},
-        "MOLTGUARD_PUBLIC_KEY": { "src/config.ts": "public key, to verify our own signatures" },
-        "MOLTGUARD_PUBLIC_KEY_HEX": { "src/config.ts": "public key as shown by /api/info" }
+        "MOLTGUARD_PUBLIC_KEY": { "src/config.ts": "public key of moltguard-key-1, to verify our own signatures" },
+        "MOLTGUARD_PUBLIC_KEY_2": { "src/config.ts": "public key of moltguard-key-2, set when it is created" }
       },
       "signs_in": ["src/services/credential.ts"],
       "not_for": "Request authentication, internal tokens, blockchain transactions.",
       "rotation": {
         "months": 12,
-        "how": "Create a new pair, encrypt it with KMS, publish it as moltguard-key-2 beside key-1 in the DID document, then change the kid in the code and the variables, and restart. key-1 stays published until the last credential signed with it has expired. verifyJWS() reads one public key today and has to choose by kid first, or MoltGuard refuses its own older credentials."
+        "how": "Create a new pair and encrypt the private key with KMS. Publish the public key as moltguard-key-2 beside key-1 in the DID document and the JWKS. Then change three variables together and restart: MOLTGUARD_PUBLIC_KEY_2 (new public key), MOLTGUARD_SIGNING_KEY_ENCRYPTED (new private key), MOLTGUARD_SIGNING_KID=moltguard-key-2. MOLTGUARD_PUBLIC_KEY stays set and key-1 stays published until the last credential signed with it has expired. MoltGuard refuses to sign when the private key does not belong to the kid. public/index.html names the kid in its text. The key after that needs a line in src/crypto/credential-keys.ts and its variable in src/config.ts."
       }
     },
     "harness-token": {
