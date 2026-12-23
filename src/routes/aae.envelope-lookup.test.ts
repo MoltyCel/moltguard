@@ -37,6 +37,13 @@ vi.mock('../services/db.js', () => ({
       const col = /WHERE skill_hash/.test(sql) ? 'skill_hash' : 'id';
       return { rows: db.skills.filter((s) => s[col] === params[0]) };
     }
+    if (/^INSERT INTO skill_credentials /.test(sql)) {
+      const [skill_hash, agent_did, , , , , , credential] = params;
+      if (!db.skills.some((s) => s.skill_hash === skill_hash)) {
+        db.skills.push({ id: 'new-row', skill_hash, agent_did, credential: JSON.parse(credential) });
+      }
+      return { rows: [] };
+    }
     if (/FROM agents /.test(sql)) {
       return { rows: [{ revoked_at: db.revokedDids[params[0]] ?? null }] };
     }
@@ -46,6 +53,7 @@ vi.mock('../services/db.js', () => ({
 
 const { createJWS } = await import('../services/credential.js');
 const { resolveAAE } = await import('../lib/aae.js');
+const { issueVerifiedSkillVC, storeVC } = await import('../services/skill.js');
 const routes = (await import('./aae.js')).default;
 
 const ISSUER = 'did:web:moltrust.ch';
@@ -204,5 +212,41 @@ describe('GET /vc/aae/envelope reads the signed envelope', () => {
     db.skills[0].credential.credentialSubject.authorizationEnvelope.mandate.allowedActions = ['**'];
     const body = (await (await get(HASH, DID)).json()) as any;
     expect(body.authorizationEnvelope.mandate.allowedActions).toEqual(['*']);
+  });
+});
+
+// Until 2026-12-23 every envelope in this file was built here, with a ttl of one
+// hour. The issuer writes 90 days, @moltrust/aae accepts 7, and the route
+// refused every skill credential in production while these tests were green.
+describe('GET /vc/aae/envelope serves what the issuer signs', () => {
+  const ISSUED = 'sha256:' + 'd'.repeat(64);
+  const issue = async (authorizationEnvelope?: unknown) => {
+    const vc = await issueVerifiedSkillVC({
+      authorDID: DID, skillName: 'probe', skillVersion: '1.0.0', skillHash: ISSUED,
+      repositoryUrl: 'https://github.com/example/probe', audit: { score: 100, findings: [] },
+      authorizationEnvelope,
+    });
+    await storeVC(vc);
+    return vc;
+  };
+
+  it('a skill credential from issueVerifiedSkillVC() and storeVC()', async () => {
+    const vc = await issue();
+    const res = await get(ISSUED, DID);
+    const body = (await res.json()) as any;
+    expect({ status: res.status, error: body.error }).toEqual({ status: 200, error: undefined });
+    expect(body.authorizationEnvelope).toEqual(vc.credentialSubject.authorizationEnvelope);
+    await refused(await get(ISSUED, OTHER), 403, 'holder_mismatch');
+  });
+
+  it('also when the caller stated a ttl of its own, above or below the limit', async () => {
+    for (const [ttl, signed] of [[30 * 86400, 7 * 86400], [600, 600]]) {
+      db.skills = [];
+      await issue({ constraints: { duration: { ttl } } });
+      const res = await get(ISSUED, DID);
+      const body = (await res.json()) as any;
+      expect({ ttl, status: res.status, error: body.error }).toEqual({ ttl, status: 200, error: undefined });
+      expect(body.authorizationEnvelope.constraints.duration.ttl).toBe(signed);
+    }
   });
 });
