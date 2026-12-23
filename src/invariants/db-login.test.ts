@@ -34,7 +34,8 @@ async function fakePostgres(where: number | string, reply: Buffer) {
   const server = createServer((socket) => {
     let started = false;
     socket.on('error', () => {});
-    socket.on('data', (data) => {
+    socket.on('data', (chunk) => {
+      const data = chunk as Buffer;
       if (!started) {
         started = true;
         socket.write(reply);
