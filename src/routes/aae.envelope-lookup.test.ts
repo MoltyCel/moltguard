@@ -235,7 +235,7 @@ describe('GET /vc/aae/envelope serves what the issuer signs', () => {
     const res = await get(ISSUED, DID);
     const body = (await res.json()) as any;
     expect({ status: res.status, error: body.error }).toEqual({ status: 200, error: undefined });
-    expect(body.authorizationEnvelope).toEqual(vc.credentialSubject.authorizationEnvelope);
+    expect(body.authorizationEnvelope).toEqual((vc.credentialSubject as any).authorizationEnvelope);
     await refused(await get(ISSUED, OTHER), 403, 'holder_mismatch');
   });
 
