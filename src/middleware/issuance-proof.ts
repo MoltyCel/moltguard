@@ -17,6 +17,7 @@ import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
 import { logInternal } from '../lib/internal-error.js';
 import { query } from '../services/db.js';
+import { checkTrackRecord } from '../services/prediction-freshness.js';
 import { DID_REVOKED, revocationOf } from '../services/revocation.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { normalizePath } from './x402-prices.js';
@@ -92,8 +93,8 @@ export async function checkHolderProof(did: string, proof: unknown): Promise<Pro
   return { ok: true };
 }
 
-function refuse(c: any, error: string, message: string, status: number) {
-  c.header('X-MolTrust-Charged', 'no; reason=holder_binding');
+function refuse(c: any, error: string, message: string, status: number, reason = 'holder_binding') {
+  c.header('X-MolTrust-Charged', `no; reason=${reason}`);
   return c.json({ error, message, charged: false }, status as any);
 }
 
@@ -135,6 +136,19 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
       return refuse(c, 'holder_binding_unavailable', 'Holder binding could not be checked right now. Nothing was charged; try again later.', 503);
     }
     if (!check.ok) return refuse(c, check.error, `${check.detail} Nothing was charged.`, check.status);
+
+    // The handler refuses a missing or old track record, and it runs after settlement.
+    if (path === '/vc/prediction/issue') {
+      let record;
+      try {
+        const { rows } = await query('SELECT prediction_score, last_synced FROM prediction_wallets WHERE address = $1',
+          [(b.address as string).toLowerCase()]);
+        record = checkTrackRecord(rows[0]);
+      } catch {
+        return refuse(c, 'prediction_data_unavailable', 'The track record could not be read right now. Nothing was charged; try again later.', 503, 'prediction_data');
+      }
+      if (!record.ok) return refuse(c, record.error, `${record.detail} Nothing was charged.`, record.status, 'prediction_data');
+    }
 
     return next();
   };
