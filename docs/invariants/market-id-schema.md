@@ -1,0 +1,26 @@
+# Invariant: the OpenAPI document states the market id the routes accept
+
+Since 2026-12-23. A route that takes a market id in its path checks the form of
+that id and answers anything else with 400 `invalid_market_id`. The OpenAPI
+document (`src/openapi/spec.ts`, served as `/openapi.json`) carries the same
+`pattern`, a description of the id and the 400.
+
+| Route | Form |
+|---|---|
+| `/api/market/check`, `/api/market/check-free` | numeric id of the Polymarket Gamma API |
+| `/prediction/integrity`, `/radar/market` | condition id, `0x` and 64 hex characters |
+
+The forms are defined in `ID_PARAM_ROUTES` (`src/middleware/x402-prices.ts`).
+The test `src/invariants/market-id-schema.test.ts` reads the document from the
+route that serves it and compares every entry of `ID_PARAM_ROUTES`, and
+`check-free`, with it. A new entry there without a `pattern` in the document
+fails.
+
+The test does not see a route that checks an id without `ID_PARAM_ROUTES`, and
+it does not read the pages on moltrust.ch.
+
+## Origin
+
+ops DEFEKT-MOLTGUARD-MARKTID-1223. The document gave the id of
+`/api/market/check` as a plain string. A condition id sent there on 2026-12-23
+got a 400.

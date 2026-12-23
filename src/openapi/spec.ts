@@ -877,10 +877,11 @@ export const spec: OpenAPIV3_1.Document = {
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '0.01', currency: 'USDC', chain: 'eip155:8453' } } as any),
         parameters: [
-          { name: 'marketId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'marketId', in: 'path', required: true, schema: { type: 'string', pattern: '^[1-9][0-9]{0,11}$' }, description: 'Numeric Polymarket market id (the `id` field of the Gamma API), as in 1339767' },
         ],
         responses: {
           '200': { description: 'Market check result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/MarketCheckResult' } } } },
+          '400': { description: 'invalid_market_id: not a numeric Polymarket market id. No payment is requested' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         },
       },
@@ -1220,9 +1221,10 @@ export const spec: OpenAPIV3_1.Document = {
         operationId: 'getPredictionIntegrity',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '0.02', currency: 'USDC', chain: 'eip155:8453' } } as any),
-        parameters: [{ name: 'market_id', in: 'path', required: true, schema: { type: 'string' } }],
+        parameters: [{ name: 'market_id', in: 'path', required: true, schema: { type: 'string', pattern: '^0x[0-9a-fA-F]{64}$' }, description: 'Polymarket condition id (0x followed by 64 hex characters)' }],
         responses: {
           '200': { description: 'Integrity result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionIntegrity' } } } },
+          '400': { description: 'invalid_market_id: not a Polymarket condition id. No payment is requested' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         } },
     },
@@ -1270,9 +1272,10 @@ export const spec: OpenAPIV3_1.Document = {
         operationId: 'getRadarMarketPaid',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '0.01', currency: 'USDC', chain: 'eip155:8453' } } as any),
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', pattern: '^0x[0-9a-fA-F]{64}$' }, description: 'Polymarket condition id (0x followed by 64 hex characters)' }],
         responses: {
           '200': { description: 'Operator decomposition', content: { 'application/json': { schema: { type: 'object' } } } },
+          '400': { description: 'invalid_market_id: not a Polymarket condition id. No payment is requested' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         } },
     },
