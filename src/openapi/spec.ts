@@ -556,7 +556,9 @@ export const spec: OpenAPIV3_1.Document = {
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
         verified: { type: 'boolean', description: 'Product route: true only when the brand behind the record is proven. No brand proof exists yet, so a found record answers false with risk_level MEDIUM' },
         risk_level: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'], description: 'Product route. HIGH: no record. MEDIUM: a record of an unproven brand' },
-        authorized: { type: 'boolean', description: 'Reseller route: an unexpired authorization by the named brand registrant exists. Read together with brand_verified' },
+        authorized: { type: ['boolean', 'null'], description: 'Reseller route: an unexpired authorization by the named brand registrant exists and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
+        reseller_revoked: { type: ['object', 'null'], description: 'Reseller route: set when the DID of the reseller has been revoked',
+          properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } } },
         brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
         brand_verification_note: { type: 'string' },
       } },
@@ -1225,7 +1227,10 @@ export const spec: OpenAPIV3_1.Document = {
     '/salesguard/reseller/verify/{reseller_did}': {
       get: { tags: ['salesguard'], summary: 'Verify a reseller is authorized for a brand/product', operationId: 'verifyReseller',
         parameters: [{ name: 'reseller_did', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } } } },
+        responses: {
+          '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be read, so there is no verdict' },
+        } },
     },
     '/salesguard/verify/{product_id}': {
       get: { tags: ['salesguard'], summary: 'Verify a product provenance', operationId: 'verifyProduct',
