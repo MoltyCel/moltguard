@@ -76,27 +76,6 @@ const RECEIPT_WAIT = { timeoutMs: 15_000, intervalMs: 750 };
  */
 const PENDING_PREFIX = 'pending:';
 
-/**
- * Prefix on x402_receipts.path of a payment whose answer was lost: served, but
- * the connection had closed before a byte of it was written. The full form is
- * `undelivered:<repeats used>:<path>`. See docs/invariants/paid-answer-lost.md.
- */
-const UNDELIVERED_PREFIX = 'undelivered:';
-
-/**
- * How long after settlement, and how often, a lost answer can be asked for
- * again. The count is there because every repeat runs the handler, and a caller
- * who keeps hanging up would otherwise get that work for one payment.
- */
-export const REDELIVERY = { windowSeconds: 600, maxRepeats: 5 } as const;
-
-/**
- * How long a claimed nonce without a transaction counts as being settled right
- * now. Handler and facilitator call (15 s) fit in it; an older row is a request
- * that died in between.
- */
-const IN_FLIGHT_SECONDS = 120;
-
 // Same construction as services/chain.ts.
 const chain = CONFIG.isTestnet ? baseSepolia : base;
 const client = createPublicClient({ chain, transport: http(CONFIG.baseRpcUrl) });
@@ -345,6 +324,27 @@ async function dropSettlement(nonce: string, txHash: string): Promise<void> {
   }
   await releaseTxHash(txHash);
 }
+
+/**
+ * Prefix on x402_receipts.path of a payment whose answer was lost: served, but
+ * the connection had closed before a byte of it was written. The full form is
+ * `undelivered:<repeats used>:<path>`. See docs/invariants/paid-answer-lost.md.
+ */
+const UNDELIVERED_PREFIX = 'undelivered:';
+
+/**
+ * How long after settlement, and how often, a lost answer can be asked for
+ * again. The count is there because every repeat runs the handler, and a caller
+ * who keeps hanging up would otherwise get that work for one payment.
+ */
+export const REDELIVERY = { windowSeconds: 600, maxRepeats: 5 } as const;
+
+/**
+ * How long a claimed nonce without a transaction counts as being settled right
+ * now. Handler and facilitator call (15 s) fit in it; an older row is a request
+ * that died in between.
+ */
+const IN_FLIGHT_SECONDS = 120;
 
 type ClaimedNonce =
   // Settled and not served, or served and lost. `repeats` counts the times a
