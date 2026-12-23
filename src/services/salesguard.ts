@@ -1,8 +1,8 @@
 // MT Salesguard — Business logic: brand registration, product provenance, reseller authorization
 import { randomUUID, createHash } from 'node:crypto';
+import { signingKid } from '../crypto/credential-keys.js';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
-import { signingKid } from '../crypto/credential-keys.js';
 import {
   createBrand, getBrandByApiKey, createProduct, getProduct,
   createReseller, getReseller,
