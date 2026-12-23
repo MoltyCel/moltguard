@@ -136,6 +136,17 @@ export function checkAuthorization(
     };
   }
 
+  // The token has to be the offered one too (x402 v2, 5.1.2). Absent on a v1
+  // payment, which has no field for it; the signature covers it there.
+  const { usdc } = paymentNetwork(expectedNetwork);
+  if (accepted.asset !== undefined && String(accepted.asset).toLowerCase() !== usdc.address.toLowerCase()) {
+    return {
+      ok: false,
+      reason: 'wrong_asset',
+      detail: `Payments are taken in USDC (${usdc.address}), got "${String(accepted.asset).slice(0, 60)}".`,
+    };
+  }
+
   const auth = payload.payload?.authorization;
   const signature = payload.payload?.signature;
 

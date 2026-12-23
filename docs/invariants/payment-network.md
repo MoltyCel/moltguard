@@ -3,7 +3,8 @@
 Since 2026-12-23. Chain id, CAIP-2 id, USDC contract and the signing domain of
 that contract stand in `src/network.ts`. The 402 offer, the check of a payment,
 the settlement call, `PAYMENT-RESPONSE`, the receipt and `/api/info` read them
-from there.
+from there. A payment that names another network or another token than the offer
+is refused before settlement.
 
 `MOLTGUARD_NETWORK` chooses the network:
 
