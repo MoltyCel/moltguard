@@ -72,7 +72,7 @@
       "not_for": "Calls from outside, any route other than the forwarded check.",
       "rotation": {
         "months": 12,
-        "how": "Replace the value and restart both services. In between, checks are counted twice; none is refused."
+        "how": "Replace the value and restart both services. In between, forwarded checks also count on MoltGuard's own quota."
       }
     },
     "skill-anchor": {
