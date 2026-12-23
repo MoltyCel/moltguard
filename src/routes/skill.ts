@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
+import { internalError } from '../lib/internal-error.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,
@@ -153,7 +154,7 @@ app.get('/skill/audit', async (c) => {
     if (e instanceof SkillFetchError) {
       return c.json({ error: e.code, message: e.message }, e.status);
     }
-    return c.json({ error: 'audit_failed', message: e.message }, 500);
+    return internalError(c, 'skill/audit', e);
   }
 });
 
@@ -270,7 +271,7 @@ app.post('/vc/skill/issue', async (c) => {
     if (e instanceof SkillFetchError) {
       return c.json({ error: e.code, message: e.message }, e.status);
     }
-    return c.json({ error: 'issuance_failed', message: e.message }, 500);
+    return internalError(c, 'vc/skill/issue', e);
   }
 });
 

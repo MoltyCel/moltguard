@@ -6,6 +6,7 @@ import {
   verifyProduct, verifyReseller,
 } from '../services/salesguard.js';
 import { WideningError } from '../lib/aae.js';
+import { internalError } from '../lib/internal-error.js';
 
 const app = new Hono();
 
@@ -35,8 +36,7 @@ app.post('/salesguard/brand/register', async (c) => {
     const result = await registerBrand(name, domain, contact_email);
     return c.json(result, 201);
   } catch (e: any) {
-    console.error('[Salesguard] brand/register error:', e);
-    return c.json({ error: 'internal_error', message: e.message || 'Registration failed' }, 500);
+    return internalError(c, 'salesguard/brand/register', e);
   }
 });
 
@@ -70,8 +70,7 @@ app.post('/salesguard/product/register', async (c) => {
       // a value of the wrong type. That is the caller's request, not our fault.
       return c.json({ error: 'envelope_refused', field: e.field, message: e.message }, 400);
     }
-    console.error('[Salesguard] product/register error:', e);
-    return c.json({ error: 'internal_error', message: e.message || 'Product registration failed' }, 500);
+    return internalError(c, 'salesguard/product/register', e);
   }
 });
 
@@ -108,8 +107,7 @@ app.post('/salesguard/reseller/authorize', async (c) => {
       // a value of the wrong type. That is the caller's request, not our fault.
       return c.json({ error: 'envelope_refused', field: e.field, message: e.message }, 400);
     }
-    console.error('[Salesguard] reseller/authorize error:', e);
-    return c.json({ error: 'internal_error', message: e.message || 'Reseller authorization failed' }, 500);
+    return internalError(c, 'salesguard/reseller/authorize', e);
   }
 });
 

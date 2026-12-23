@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { logInternal } from '../lib/internal-error.js';
 import { query } from './db.js';
 import { CONFIG } from '../config.js';
 import { envOrSecretsFile } from '../secretsFile.js';
@@ -1058,8 +1059,8 @@ export type AnchorResult =
   | { status: 'anchored'; tx: string; block: string; recorded: boolean }
   | { status: 'disabled' | 'no_key' | 'failed'; tx: null; reason: string };
 
-// A reason travels to the caller. Anything shaped like a key or a hash is cut
-// out of it, whatever the RPC put into its error message.
+// For the log only. The message, never the error object: viem errors can carry
+// request details. Anything shaped like a key or a hash is cut out of it.
 function safeReason(e: any): string {
   return String(e?.shortMessage ?? e?.message ?? e)
     .replace(/(0x)?[0-9a-fA-F]{64}/g, '<redacted>')
@@ -1080,10 +1081,8 @@ export async function anchorSkillVC(skillHash: string): Promise<AnchorResult> {
   try {
     sent = await anchorSender(anchorCalldata(skillHash), key);
   } catch (e: any) {
-    // The message, never the error object: viem errors can carry request details.
-    const reason = safeReason(e);
-    console.error('On-chain anchor failed:', reason);
-    return { status: 'failed', tx: null, reason: 'anchor transaction failed: ' + reason };
+    const id = logInternal('skill anchor', safeReason(e));
+    return { status: 'failed', tx: null, reason: 'anchor transaction failed. Reference: ' + id };
   }
   // The transaction exists from here on. A failed bookkeeping write does not
   // make it a failed anchor; it is reported as anchored but not recorded.

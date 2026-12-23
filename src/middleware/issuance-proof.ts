@@ -16,6 +16,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
 import { query } from '../services/db.js';
+import { logInternal } from '../lib/internal-error.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { normalizePath } from './x402-prices.js';
 
@@ -82,8 +83,9 @@ export async function checkHolderProof(did: string, proof: unknown): Promise<Pro
     if (!valid) {
       return { ok: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' };
     }
-  } catch (err: any) {
-    return { ok: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err?.message ?? 'unknown error'}` };
+  } catch (err) {
+    const id = logInternal('issuance precheck: signature verification', err);
+    return { ok: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed. Reference: ${id}` };
   }
   return { ok: true };
 }

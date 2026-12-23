@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import pool from '../services/db.js';
+import { internalError } from '../lib/internal-error.js';
 
 const app = new Hono();
 
@@ -130,8 +131,8 @@ app.post('/api/flags/record', async (c) => {
         created_tweet_id || null, polymarket_slug || null]);
 
     return c.json({ success: true, flag_id });
-  } catch (e: any) {
-    return c.json({ error: e.message }, 500);
+  } catch (e) {
+    return internalError(c, 'flags/record', e);
   } finally {
     client.release();
   }

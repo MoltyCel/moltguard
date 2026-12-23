@@ -6,6 +6,7 @@ import { createJWS } from "../services/credential.js";
 import { PredictionTrackCredentialType } from "../schemas/PredictionTrackCredential.js";
 import { query as dbQuery } from "../services/db.js";
 import { resolveAAE } from "../lib/aae.js";
+import { internalError } from "../lib/internal-error.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 
@@ -268,8 +269,8 @@ vcPredictionRoute.post("/issue", async (c) => {
   try {
     const jws = await createJWS(credential);
     return c.json({ credential, jws });
-  } catch (err: any) {
-    return c.json({ error: "VC signing failed", message: err.message }, 500);
+  } catch (err) {
+    return internalError(c, "vc/prediction/issue", err);
   }
 });
 

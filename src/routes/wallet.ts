@@ -6,6 +6,7 @@ import { polygon } from "viem/chains";
 import pool from "../services/db.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
+import { internalError } from "../lib/internal-error.js";
 
 const app = new Hono();
 
@@ -100,8 +101,8 @@ app.post("/api/wallet/attest", async (c) => {
     }
 
     return c.json(attestation);
-  } catch (e: any) {
-    return c.json({ error: e.message }, 500);
+  } catch (e) {
+    return internalError(c, 'wallet/attest', e);
   }
 });
 

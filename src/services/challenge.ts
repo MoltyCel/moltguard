@@ -1,6 +1,7 @@
 // Challenge-Response Holder Binding — Service Layer
 import { randomBytes, verify, createPublicKey } from 'node:crypto';
 import { query } from './db.js';
+import { logInternal } from '../lib/internal-error.js';
 
 const NONCE_BYTES = 32;
 const EXPIRY_MINUTES = 5;
@@ -95,8 +96,9 @@ export async function verifyBinding(
     if (!valid) {
       return { verified: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' };
     }
-  } catch (err: any) {
-    return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err.message}` };
+  } catch (err) {
+    const id = logInternal('holder binding: signature verification', err);
+    return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed. Reference: ${id}` };
   }
 
   // 5. Mark nonce as used (prevent replay). The read in step 1 and this write
