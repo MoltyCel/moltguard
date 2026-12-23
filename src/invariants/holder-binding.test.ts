@@ -111,6 +111,27 @@ describe('invariant: holder binding before signing', () => {
   }
 });
 
+describe('invariant: a revoked DID passes no holder binding', () => {
+  const readers = files.filter((p) => /SELECT public_key_hex\b[^']*FROM agents/.test(code(p)));
+
+  it('the files that check a DID against its key on record are known', () => {
+    expect(readers.sort()).toEqual(['src/middleware/issuance-proof.ts', 'src/services/challenge.ts']);
+  });
+
+  for (const p of readers) {
+    it(`${p}: asks revocationOf( after each key check and before it accepts`, () => {
+      const src = code(p);
+      const checks = [...src.matchAll(/\bverify\(null,/g)].map((m) => m.index!);
+      expect(checks.length).toBeGreaterThan(0);
+      for (const at of checks) {
+        const accept = src.slice(at).search(/ok: true|SET used = TRUE/);
+        expect(accept, `no accepting statement after the key check in ${p}`).toBeGreaterThan(-1);
+        expect(src.slice(at, at + accept)).toContain('await revocationOf(');
+      }
+    });
+  }
+});
+
 describe('invariant: holder binding before writing a score table', () => {
   it('the score tables are listed, and every writer row is complete', () => {
     expect(tables).toContain('wallet_attestations');

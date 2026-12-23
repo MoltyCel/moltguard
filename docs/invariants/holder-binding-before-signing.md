@@ -24,6 +24,15 @@ fails when a file writes a score table and has no row there, when a row names
 a file that no longer writes that table, or when a `binding` route writes
 before it calls `requireHolderBinding(`.
 
+Since 2026-12-23 holder binding also refuses a revoked DID. The registry keeps
+the public key of a revoked DID, so its signature still verifies. Both places
+that check a DID against its key on record, `verifyBinding` in
+`src/services/challenge.ts` and `checkHolderProof` in
+`src/middleware/issuance-proof.ts`, ask `revocationOf(did)`
+(`src/services/revocation.ts`) after the key check and before they accept. The
+test fails when one of them loses that call or when a third file starts to
+read `public_key_hex`.
+
 ## Origin
 
 On 2026-12-16 an external report showed that `POST /vc/skill/issue` took
@@ -41,6 +50,15 @@ trust score adds `wallet_score` from that row, so a caller could raise or reset
 the term for a DID it does not control. The route signed nothing, so the
 `createJWS(` scan above did not see it. The score tables and writers below
 close that gap.
+
+23.12.2026, ops FIX-WIDERRUF-REST-1217: `requireHolderBinding` read
+`public_key_hex` and not `revoked_at`. With its own key a revoked DID passed the
+gate in front of every issuer listed as `binding` below and in front of
+`POST /api/wallet/attest`, could replace the key on record, and was answered
+`binding_verified: true` by `POST /vc/verify-binding`.
+`GET /skill/verify/:skillHash` called a skill verified whose author had been
+revoked. Behaviour: `src/services/challenge.revoked-did.test.ts` and
+`src/routes/skill.revoked-author.test.ts`.
 
 ## Adding a signer
 
