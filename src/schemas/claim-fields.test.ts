@@ -62,6 +62,9 @@ const REGISTRY: Record<string, string> = {
           + 'check exists (see UNVERIFIED_HUMAN)',
   humanDIDVerification: 'UNVERIFIED_HUMAN — a constant stating that nothing '
                       + 'establishes humanDID, carried next to the claim',
+  brandVerified: 'UNPROVEN_BRAND — a constant stating that nothing establishes who '
+               + 'owns the brand, carried next to the brand name',
+  brand_verified: 'UNPROVEN_BRAND, in the snake_case answers of services/salesguard.ts',
   walletSignature: 'sent by the caller, never written by MoltGuard; services/wallet-proof.ts '
                  + 'recovers it and compares the address (prediction routes, 2026-12-16)',
   verifyingContract: 'the USDC contract constant, as an input to the local EIP-712 '
@@ -155,8 +158,9 @@ describe('no claim-bearing field carries a value from somewhere else', () => {
   // services/challenge.ts set it inside the success branch of a real Ed25519
   // verification, transparency.ts after a hash comparison matched. A literal
   // true where the check passed is how an honest success is written, so the
-  // pattern was cruder than the rule. The fourth, salesguard.ts, is a naming
-  // question — `verified: true` there means a row exists in our own table.
+  // pattern was cruder than the rule. The fourth, salesguard.ts, said `verified:
+  // true` because a row existed in our own table; since 2026-12-23 it does not
+  // (docs/invariants/salesguard-brand-mark.md).
 
   it('caps the claim-bearing fields whose provenance is not written down', () => {
     const unknown = [...new Set(emitted.map((h) => h.field))].filter((f) => !(f in REGISTRY));
