@@ -3,6 +3,7 @@ import pool from '../services/db.js';
 import { createJWS } from '../services/credential.js';
 import { SIGNAL_TYPE_V2, ATTESTATION_VERSION_CURRENT } from '../services/attestation.js';
 import { disabled, OFF } from '../lib/disabled.js';
+import { pathSegment } from '../lib/outbound-url.js';
 
 const app = new Hono();
 
@@ -142,7 +143,7 @@ export type TrustScoreResult =
 export async function fetchTrustScore(did: string): Promise<TrustScoreResult> {
   let resp: Response;
   try {
-    resp = await fetch(`http://localhost:8000/skill/trust-score/${encodeURIComponent(did)}`);
+    resp = await fetch(`http://localhost:8000/skill/trust-score/${pathSegment(did)}`);
   } catch (e) {
     // We could not ask. Saying "score 0" here would report a measurement we
     // never took.

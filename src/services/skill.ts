@@ -9,7 +9,8 @@ import { query } from './db.js';
 import { CONFIG } from '../config.js';
 import { envOrSecretsFile } from '../secretsFile.js';
 import { childEnv } from '../childEnv.js';
-import { SkillFetchError, parseSkillUrl, guardedGet } from './skillFetch.js';
+import { SkillFetchError, githubRepo, parseSkillUrl, guardedGet } from './skillFetch.js';
+import { pathSegment } from '../lib/outbound-url.js';
 import { createHash as cryptoHash } from 'node:crypto';
 import type {
   AuditFinding,
@@ -70,11 +71,9 @@ export async function fetchSkillMd(githubUrl: string): Promise<{
   if (url.hostname === 'raw.githubusercontent.com') {
     rawUrl = url.href;
   } else {
-    const match = url.pathname.match(/^\/([^/]+)\/([^/]+)/);
-    if (!match) throw new SkillFetchError('Invalid GitHub URL', 400, 'invalid_url');
-    const [, org, repo] = match;
-    const cleanRepo = repo.replace(/\.git$/, '');
-    rawUrl = `https://raw.githubusercontent.com/${org}/${cleanRepo}/main/SKILL.md`;
+    const gh = githubRepo(githubUrl);
+    if (!gh) throw new SkillFetchError('Invalid GitHub URL', 400, 'invalid_url');
+    rawUrl = `https://raw.githubusercontent.com/${pathSegment(gh.owner)}/${pathSegment(gh.repo)}/main/SKILL.md`;
   }
 
   const controller = new AbortController();
@@ -459,17 +458,15 @@ export function redactSecret(line: string): string {
 // Returns true if any LICENSE-like file exists at the repo root, false otherwise,
 // null if the URL isn't a GitHub URL or the API call fails.
 async function repoHasLicense(skillUrl: string): Promise<boolean | null> {
-  const match = skillUrl.match(/(?:github\.com|raw\.githubusercontent\.com)\/([^\/]+)\/([^\/]+)/);
-  if (!match) return null;
-  const [, owner, repo] = match;
-  const cleanRepo = repo.replace(/\.git$/, '');
-  const candidates = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'license', 'license.md', 'COPYING'];
+  const gh = githubRepo(skillUrl);
+  if (!gh) return null;
+  const candidates = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'license', 'license.md', 'COPYING'] as const;
   const headers: Record<string, string> = { 'User-Agent': 'MoltGuard/1.2.0' };
   if (process.env.GITHUB_TOKEN) headers['Authorization'] = `token ${process.env.GITHUB_TOKEN}`;
   for (const fname of candidates) {
     try {
       const resp = await fetch(
-        `https://api.github.com/repos/${owner}/${cleanRepo}/contents/${fname}`,
+        `https://api.github.com/repos/${pathSegment(gh.owner)}/${pathSegment(gh.repo)}/contents/${fname}`,
         { headers, signal: AbortSignal.timeout(3000) }
       );
       if (resp.status === 200) return true;
@@ -483,13 +480,11 @@ async function repoHasLicense(skillUrl: string): Promise<boolean | null> {
 async function checkA2ADiscovery(skillUrl: string): Promise<AuditFinding[]> {
   const findings: AuditFinding[] = [];
 
-  const match = skillUrl.match(/github\.com\/([^\/]+)\/([^\/]+)/);
-  if (!match) return findings; // non-GitHub URL — not applicable
+  const gh = githubRepo(skillUrl);
+  // A raw file URL is not a repository URL: not applicable.
+  if (!gh || new URL(skillUrl).hostname !== 'github.com') return findings;
 
-  const [, owner, repo] = match;
-  const cleanRepo = repo.replace(/\.git$/, '');
-
-  const paths = ['.well-known/agent-card.json', 'agent-card.json'];
+  const paths = ['.well-known/agent-card.json', 'agent-card.json'] as const;
   let cardFound = false;
 
   for (const path of paths) {
@@ -500,7 +495,7 @@ async function checkA2ADiscovery(skillUrl: string): Promise<AuditFinding[]> {
       }
       headers['User-Agent'] = 'MoltGuard/1.2.0';
       const resp = await fetch(
-        `https://api.github.com/repos/${owner}/${cleanRepo}/contents/${path}`,
+        `https://api.github.com/repos/${pathSegment(gh.owner)}/${pathSegment(gh.repo)}/contents/${path}`,
         { headers, signal: AbortSignal.timeout(5000) }
       );
       if (resp.status === 200) {
@@ -518,7 +513,7 @@ async function checkA2ADiscovery(skillUrl: string): Promise<AuditFinding[]> {
       id: 'a2a_0',
       severity: meta?.severity ?? 'medium',
       category: 'a2a_discovery_scan',
-      description: `No agent card found at .well-known/agent-card.json or agent-card.json in ${owner}/${cleanRepo}`,
+      description: `No agent card found at .well-known/agent-card.json or agent-card.json in ${gh.owner}/${gh.repo}`,
       deduction: meta?.deduction ?? 10,
     });
   }
@@ -847,7 +842,7 @@ export async function getEcosystemTrustScore(authorDid?: string): Promise<{
   if (!authorDid) return null;
   if (!authorDid.startsWith('did:moltrust:')) return null;
   try {
-    const url = `http://localhost:8000/skill/trust-score/${encodeURIComponent(authorDid)}`;
+    const url = `http://localhost:8000/skill/trust-score/${pathSegment(authorDid)}`;
     const resp = await fetch(url, { signal: AbortSignal.timeout(3000) });
     if (!resp.ok) return null;
     const data = await resp.json() as any;

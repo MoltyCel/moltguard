@@ -23,7 +23,7 @@ export async function fetchWalletActivity(address: string): Promise<WalletActivi
 
   try {
     // Try Polymarket data API
-    const resp = await fetch(`https://data-api.polymarket.com/activity?user=${address}&limit=200`);
+    const resp = await fetch(`https://data-api.polymarket.com/activity?user=${encodeURIComponent(address)}&limit=200`);
     if (!resp.ok) {
       cache.set(address.toLowerCase(), { data: null, ts: Date.now() });
       return null;
@@ -50,7 +50,7 @@ export async function fetchWalletActivity(address: string): Promise<WalletActivi
 
     // Try P&L endpoint
     try {
-      const pnlResp = await fetch(`https://data-api.polymarket.com/pnl?user=${address}`);
+      const pnlResp = await fetch(`https://data-api.polymarket.com/pnl?user=${encodeURIComponent(address)}`);
       if (pnlResp.ok) {
         const pnlData = await pnlResp.json();
         pnl = parseFloat(pnlData?.total || pnlData?.realized || "0");
