@@ -66,6 +66,8 @@ const REGISTRY: Record<string, string> = {
                  + 'recovers it and compares the address (prediction routes, 2026-12-16)',
   verifyingContract: 'the USDC contract constant, as an input to the local EIP-712 '
                    + 'signature check in x402-verify.ts; never emitted',
+  signatureOk: 'verifyJWS() over the stored credential, and its subject equal to the row; '
+             + 'services/envelope-lookup.ts refuses on false; never emitted',
 };
 
 function sources(dir: string): string[] {

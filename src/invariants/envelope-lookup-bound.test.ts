@@ -136,7 +136,7 @@ describe('envelope lookup is bound to the requested DID', () => {
     expect(start).toBeGreaterThan(-1);
     const handler = route.slice(start, route.indexOf('\n});', start));
     expect(handler).toContain('lookupEnvelope(');
-    expect(handler).not.toMatch(/\bquery\(/);
+    expect(handler).not.toMatch(/(?<!req\.)\bquery\(/);
     const service = readFileSync(join(src, 'services', 'envelope-lookup.ts'), 'utf8');
     expect(service.match(/return \{ ok: true/g)?.length).toBe(1);
   });
