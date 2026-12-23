@@ -168,6 +168,28 @@ describe.each([
     expect(settle).not.toHaveBeenCalled();
   });
 
+  // x402-conformance R11b: recipient, asset and network must match the offer.
+  it.each([['score', 'b1'], ['detail', 'b2']])('a payment naming another token is refused before settlement: %s', async (route, nonce) => {
+    const { app } = await start(value);
+    const path = `/api/agent/${route}/${TARGET}`;
+    const offer = decode((await app.request(path)).headers.get('PAYMENT-REQUIRED')).accepts[0];
+    const altered = { ...offer, asset: other.asset };
+    const res = await app.request(path, { headers: { 'PAYMENT-SIGNATURE': await pay(altered, nonce) } });
+    expect(res.status).toBe(402);
+    expect((await res.json()).paymentError).toBe('wrong_asset');
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('the token of the offer is accepted in lower case', async () => {
+    const { app } = await start(value);
+    onChain(own.asset);
+    const path = `/api/agent/score/${TARGET}`;
+    const offer = decode((await app.request(path)).headers.get('PAYMENT-REQUIRED')).accepts[0];
+    const lower = { ...offer, asset: offer.asset.toLowerCase() };
+    const res = await app.request(path, { headers: { 'PAYMENT-SIGNATURE': await pay(lower, 'b3') } });
+    expect(res.status).toBe(200);
+  });
+
   it('a transfer of the other contract does not count, whatever the facilitator says', async () => {
     const { app } = await start(value);
     onChain(other.asset);
