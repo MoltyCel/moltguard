@@ -20,13 +20,18 @@ export interface PredictionWallet {
 export interface MarketEvent {
   wallet_address: string;
   market_id: string;
-  market_question?: string;
   platform: string;
-  outcome?: string;
   amount_in?: number;
-  amount_out?: number;
   position?: string;
   event_timestamp?: string;
+}
+
+/** What getWalletEvents returns; numeric columns arrive as strings. */
+export interface StoredMarketEvent {
+  market_id: string;
+  position: string | null;
+  amount_in: string | null;
+  event_timestamp: Date | null;
 }
 
 /**
@@ -83,15 +88,16 @@ export async function updateWalletStats(
   );
 }
 
+// The table also has market_question, outcome and amount_out. Nothing fills them.
 export async function insertMarketEvents(events: MarketEvent[]): Promise<void> {
   if (events.length === 0) return;
   for (const e of events) {
     await query(
-      `INSERT INTO prediction_market_events (wallet_address, market_id, market_question, platform, outcome, amount_in, amount_out, position, event_timestamp)
-       VALUES ($1, $2, $3, $4, $5, $6::numeric, $7::numeric, $8, $9::timestamptz)
+      `INSERT INTO prediction_market_events (wallet_address, market_id, platform, amount_in, position, event_timestamp)
+       VALUES ($1, $2, $3, $4::numeric, $5, $6::timestamptz)
        ON CONFLICT DO NOTHING`,
-      [e.wallet_address.toLowerCase(), e.market_id, e.market_question || null, e.platform, e.outcome || null,
-       e.amount_in || null, e.amount_out || null, e.position || null, e.event_timestamp || null]
+      [e.wallet_address.toLowerCase(), e.market_id, e.platform,
+       e.amount_in || null, e.position || null, e.event_timestamp || null]
     );
   }
 }
@@ -104,9 +110,9 @@ export async function getLeaderboard(limit: number = 20, offset: number = 0): Pr
   return result.rows;
 }
 
-export async function getWalletEvents(address: string, limit: number = 50): Promise<any[]> {
+export async function getWalletEvents(address: string, limit: number = 50): Promise<StoredMarketEvent[]> {
   const result = await query(
-    `SELECT * FROM prediction_market_events WHERE wallet_address = $1 ORDER BY event_timestamp DESC NULLS LAST LIMIT $2`,
+    `SELECT market_id, position, amount_in, event_timestamp FROM prediction_market_events WHERE wallet_address = $1 ORDER BY event_timestamp DESC NULLS LAST LIMIT $2`,
     [address.toLowerCase(), limit]
   );
   return result.rows;

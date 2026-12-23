@@ -49,18 +49,14 @@ prediction.post("/wallet-link", async (c) => {
     const totalBets = activity.trades.length;
     // `wins` and `losses` were computed here from a fixed quota — 55 % of trades
     // if PnL was positive, 40 % otherwise. There is no source for either on this
-    // server: fetchWalletActivity returns no outcome and the event rows below
-    // store `outcome: undefined` on purpose. Both fields are gone, and with
-    // them the winRate component of predictionScore.
+    // server: fetchWalletActivity does not say how a market ended. Both fields
+    // are gone, and with them the winRate component of predictionScore.
 
     const events = activity.trades.map((t) => ({
       wallet_address: address,
       market_id: t.market,
-      market_question: undefined,
       platform,
-      outcome: undefined,
       amount_in: t.size * t.price,
-      amount_out: undefined,
       position: t.side,
       event_timestamp: t.timestamp || undefined,
     }));
@@ -126,12 +122,10 @@ prediction.get("/wallet/:address", async (c) => {
     totalVolume: parseFloat(String(wallet.total_volume)),
     netPnl: parseFloat(String(wallet.net_pnl)),
     lastSynced: wallet.last_synced,
-    recentEvents: events.map((e: any) => ({
+    recentEvents: events.map((e) => ({
       marketId: e.market_id,
-      question: e.market_question,
       position: e.position,
       amountIn: e.amount_in ? parseFloat(String(e.amount_in)) : null,
-      outcome: e.outcome,
       timestamp: e.event_timestamp,
     })),
   });
