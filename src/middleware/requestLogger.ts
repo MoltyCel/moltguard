@@ -3,6 +3,7 @@
  * Logs all requests to shared request_log table (PostgreSQL).
  */
 import type { Context, Next } from 'hono';
+import { anonymizeIp } from '../lib/ip-anon.js';
 import { getClientIp } from './clientIp.js';
 import pool from '../services/db.js';
 
@@ -21,12 +22,8 @@ export async function requestLogger(c: Context, next: Next) {
 
   // Same trust rule as the rate limiter: spoofable headers were being written
   // into the shared request_log table as if they were the caller.
-  const rawIp = getClientIp(c);
-
-  // DSGVO: anonymize last octet
-  const ip = rawIp.includes('.')
-    ? rawIp.replace(/\.\d+$/, '.0')
-    : rawIp;
+  // GDPR: only the /24 or /64 network is stored (docs/invariants/stored-address.md).
+  const ip = anonymizeIp(getClientIp(c));
 
   const agentDid = c.req.header('x-agent-did') ?? null;
 
