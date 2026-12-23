@@ -182,6 +182,45 @@ async function fetchAAE(did: string): Promise<any | null> {
   }
 }
 
+/**
+ * Every envelope field this route reads, by the path resolveAAE() writes it to.
+ *
+ * Until 2026-12-21 the route read `constraints.autonomousThreshold` and
+ * `constraints.deniedActions`. Neither path exists: the threshold sits under
+ * `constraints.limits`, the denials under `mandate`. Both reads were undefined,
+ * so the spend limit fell back to the score default and the denials were never
+ * applied. The reads now go through this list, and
+ * src/invariants/envelope-read-paths.test.ts checks each path against an
+ * envelope built by resolveAAE().
+ */
+export const ENVELOPE_READS = {
+  allowedActions: ['mandate', 'allowedActions'],
+  deniedActions: ['mandate', 'deniedActions'],
+  autonomousThreshold: ['constraints', 'limits', 'autonomousThreshold'],
+} as const;
+
+function envelopeField(aae: any, path: readonly string[]): unknown {
+  return path.reduce<any>((v, k) => (v === null || v === undefined ? undefined : v[k]), aae);
+}
+
+function stringList(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
+}
+
+/**
+ * The spend limit: the envelope's autonomous threshold when there is an
+ * envelope, the score default when there is none.
+ *
+ * An envelope without a usable threshold grants nothing rather than the score
+ * default. resolveAAE() always writes a finite number there, so anything else
+ * is an envelope we did not build, and 10000 is the wrong guess for it.
+ */
+export function spendLimitFor(aae: any | null, score: number): number {
+  if (!aae) return defaultSpendLimit(score);
+  const t = envelopeField(aae, ENVELOPE_READS.autonomousThreshold);
+  return typeof t === 'number' && Number.isFinite(t) && t >= 0 ? t : 0;
+}
+
 function evaluateCapabilities(
   requested: any[],
   aae: any | null,
@@ -201,10 +240,8 @@ function evaluateCapabilities(
   }
 
   // AAE present: check against mandate/constraints
-  const mandate = aae.mandate || {};
-  const constraints = aae.constraints || {};
-  const allowedActions = mandate.allowedActions || [];
-  const deniedActions = constraints.deniedActions || [];
+  const allowedActions = stringList(envelopeField(aae, ENVELOPE_READS.allowedActions));
+  const deniedActions = stringList(envelopeField(aae, ENVELOPE_READS.deniedActions));
 
   for (const cap of requested) {
     const scope = cap.scope || '';
@@ -375,8 +412,7 @@ app.post('/governance/validate-capabilities', async (c) => {
   const { scope: permittedScopes, decision: baseDecision } = evaluateCapabilities(capabilities, aae, score);
 
   // 8. Determine spend limit
-  const aaeThreshold = aae?.constraints?.autonomousThreshold;
-  const spendLimit = aaeThreshold ? parseFloat(aaeThreshold) : defaultSpendLimit(score);
+  const spendLimit = spendLimitFor(aae, score);
 
   // 9. TV-003: Budget ceiling enforcement — if requested amount exceeds spend limit, downgrade to conditional
   let finalDecision = baseDecision;

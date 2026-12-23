@@ -38,6 +38,26 @@ describe('parity with @moltrust/x402', () => {
     }
   });
 
+  // moltguard passes no `seen`, so nothing here is reachable in production. The
+  // copy has to stay a copy: a host that switches the store on gets one that
+  // refuses a used proof in every spelling (ops DEFEKT-SEEN-1222).
+  it('replays every replay vector', () => {
+    expect(fixture.replay_vectors.length).toBeGreaterThanOrEqual(9);
+    const answers = fixture.replay_vectors.map((v) => {
+      const asked: string[] = [];
+      const seen = (key: string) => {
+        asked.push(key);
+        return asked.indexOf(key) === asked.length - 1;
+      };
+      const decide = gateFor({ jwks: fixture.jwks, ...v.options, seen });
+      const first = decide(v.method, v.path, v.first, fixture.now_ms).reason;
+      const second = decide(v.method, v.path, v.second, fixture.now_ms).reason;
+      return { name: v.name, first, second, seen: asked };
+    });
+    expect(answers).toEqual(
+      fixture.replay_vectors.map((v) => ({ name: v.name, ...v.expected })));
+  });
+
   it('covers the cases a gate gets wrong', () => {
     const reasons = new Set(fixture.vectors.map((v: { expected: { reason: string } }) =>
       v.expected.reason));
