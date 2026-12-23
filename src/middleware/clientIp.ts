@@ -18,7 +18,7 @@ const DEFAULT_TRUSTED = '127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.
 
 type Cidr = { base: bigint; bits: number; v6: boolean };
 
-function ipToBigInt(ip: string): { value: bigint; v6: boolean } | null {
+export function ipToBigInt(ip: string): { value: bigint; v6: boolean } | null {
   const address = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
 
   if (address.includes('.') && !address.includes(':')) {
