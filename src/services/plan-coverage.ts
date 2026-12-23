@@ -21,6 +21,7 @@
  * which is the behaviour before this existed.
  */
 
+import { lookupForms } from '../lib/api-key-store.js';
 import { query } from './db.js';
 
 export const FAIR_USE_PER_AGENT_MONTH = Number(process.env.PLAN_GUARD_FAIR_USE ?? 10_000);
@@ -67,9 +68,9 @@ export async function planCovers(apiKey: string): Promise<Coverage> {
          JOIN agent_payer ap ON ap.did = k.owner_did
          JOIN billing_subscriptions bs
            ON bs.payer_ref = ap.payer_ref AND bs.active = true AND bs.tier <> 'ads_pro'
-        WHERE k.key = $1
+        WHERE k.key = ANY($1::text[])
         LIMIT 1`,
-      [apiKey],
+      [lookupForms(apiKey)],
     );
     if (owner.rows.length === 0) return { covered: false, reason: 'no_plan' };
     const { payer_ref: payerRef, owner_did: did } = owner.rows[0];
