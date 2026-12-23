@@ -186,6 +186,25 @@ export const REGISTRY: Entry[] = [
     trusted: { did: 'compared:verifyBinding' },
   },
 
+  {
+    // Runs before settlement and does not consume the nonce; the handler verifies again.
+    id: 'issuance-holder-proof', file: 'src/middleware/issuance-proof.ts', fn: 'checkHolderProof', wrapper: true,
+    signed: ['nonce'],
+    trusted: {
+      nonce: 'signed',
+      did: 'compared:vc_challenges.did and agents.public_key_hex',
+    },
+  },
+  {
+    id: 'issuance-precheck', file: 'src/middleware/issuance-proof.ts', fn: 'issuanceProofPrecheck',
+    signed: WALLET_MESSAGE,
+    trusted: {
+      did: 'compared:checkHolderProof (key on record for the subject DID)',
+      address: 'signed',
+      nonce: 'compared:checkHolderProof (unused challenge of this DID)',
+    },
+  },
+
   // --- wallet proofs --------------------------------------------------------------------
   {
     id: 'prediction-wallet', file: 'src/services/wallet-proof.ts', fn: 'verifyPredictionWalletSignature', wrapper: true,
@@ -217,7 +236,10 @@ export const REGISTRY: Entry[] = [
   {
     id: 'aeoess-webhook', file: 'src/routes/webhooks.ts', fn: 'POST /api/webhooks/aeoess',
     signed: ['event', 'agent_id', 'timestamp', 'new_tier', 'cascade'],
-    trusted: { event: 'signed', agent_id: 'signed', new_tier: 'signed', cascade: 'signed', timestamp: PENDING },
+    trusted: {
+      event: 'signed', agent_id: 'signed', new_tier: 'signed', cascade: 'signed',
+      timestamp: 'compared:own clock (MAX_SKEW_MS) and aeoess_webhook_seen, single use',
+    },
   },
 ];
 
