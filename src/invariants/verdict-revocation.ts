@@ -34,12 +34,13 @@ export interface Tables { judging: Row[]; other: Row[]; calls: Row[] }
  * Code only, so a mention in a comment does not count. Strings are matched
  * first and kept: `'/internal/*'` opens no comment, and neither does the `/*`
  * inside a line comment. Read as one, it hides the code up to the next `*` `/`.
+ * Regular expressions are kept too: a quote inside one opens no string.
  */
 export function stripComments(src: string): string {
-  return src.replace(
-    /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    (_, text) => text ?? '',
-  );
+  const string = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/;
+  const regex = /(?<=(?:[=(,:!&|?{};[\n]|=>|\breturn)[ \t]*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\//;
+  const comment = /\/\/[^\n]*|\/\*[\s\S]*?\*\//;
+  return src.replace(new RegExp(`(${string.source}|${regex.source})|${comment.source}`, 'g'), (_, text) => text ?? '');
 }
 
 /** Sources of the service, by path from the root. The checks themselves serve nothing. */

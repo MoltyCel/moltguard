@@ -116,6 +116,17 @@ describe('the scan itself', () => {
     expect(stripComments(src)).not.toContain('gone()');
   });
 
+  it('takes no quote inside a regular expression for a string', () => {
+    const src = "const fence = /```[a-z]*/g;\n// await revocationOf(did);\nconst t = `x`;\nconst q = a / b; // gone();";
+    expect(stripComments(src)).toBe('const fence = /```[a-z]*/g;\n\nconst t = `x`;\nconst q = a / b; ');
+  });
+
+  it('leaves no line comment in the sources', () => {
+    const left = [...sources].flatMap(([file, src]) => src.split('\n')
+      .filter((l) => /^\s*\/\/ /.test(l)).map((l) => `${file}: ${l.trim()}`));
+    expect(left).toEqual([]);
+  });
+
   it('reports a route whose path it cannot read', () => {
     expect(unreadRoutes(NEW, `const app = new Hono();\napp.get('/a', h);`)).toEqual([]);
     expect(unreadRoutes(NEW, `const app = new Hono();\napp.get(PATH, h);`)).toHaveLength(1);
