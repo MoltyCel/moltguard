@@ -565,6 +565,20 @@ export const spec: OpenAPIV3_1.Document = {
       PredictionLeaderboard: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, score: { type: 'number' }, rank: { type: 'integer' } } } },
       PredictionIntegrity: { type: 'object', additionalProperties: true, properties: { marketId: { type: 'string' }, integrityScore: { type: 'integer' }, flags: { type: 'array', items: { type: 'string' } } } },
       PredictionTrackCredential: { type: 'object', additionalProperties: true, description: 'Issued PredictionTrackCredential (W3C VC) — wallet-DID bridge with on-chain track record.' },
+      RadarClusters: { type: 'object', additionalProperties: true, description: 'MoltRadar cluster feed. signature.value is a JWS over {generated, filters, count, markets}.',
+        properties: {
+          generated: { type: 'string', format: 'date-time' },
+          filters: { type: 'object', description: 'Values applied to this answer, also in the signed payload',
+            required: ['limit', 'min_wallets', 'sort', 'open_only', 'open_on'],
+            properties: {
+              limit: { type: 'integer' }, min_wallets: { type: 'integer' },
+              sort: { type: 'string', enum: ['wallets', 'net', 'value'] }, open_only: { type: 'boolean' },
+              open_on: { type: ['string', 'null'], format: 'date', description: 'UTC day open_only was measured against; null when open_only is false' },
+            } },
+          count: { type: 'integer' },
+          markets: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          signature: { type: 'object', additionalProperties: true },
+        } },
       GraphScoreEdge: { type: 'object', additionalProperties: true, properties: { fromDid: { type: 'string' }, toDid: { type: 'string' }, score: { type: 'number' }, edgeType: { type: 'string' } } },
       GraphNeighbours: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, neighbours: { type: 'array', items: { type: 'object', additionalProperties: true } } } },
       GraphStats: { type: 'object', additionalProperties: true, properties: { totalNodes: { type: 'integer' }, totalEdges: { type: 'integer' }, avgDegree: { type: 'number' } } },
@@ -1261,16 +1275,7 @@ export const spec: OpenAPIV3_1.Document = {
           { name: 'sort', in: 'query', schema: { type: 'string', enum: ['wallets', 'net', 'value'], default: 'wallets' } },
           { name: 'open_only', in: 'query', schema: { type: 'boolean', default: true } },
         ],
-        responses: { '200': { description: 'Signed operator-cluster feed', content: { 'application/json': { schema: { type: 'object',
-          properties: {
-            filters: { type: 'object', description: 'Values applied to this answer, also in the signed payload',
-              required: ['limit', 'min_wallets', 'sort', 'open_only', 'open_on'],
-              properties: {
-                limit: { type: 'integer' }, min_wallets: { type: 'integer' },
-                sort: { type: 'string', enum: ['wallets', 'net', 'value'] }, open_only: { type: 'boolean' },
-                open_on: { type: ['string', 'null'], format: 'date', description: 'UTC day open_only was measured against; null when open_only is false' },
-              } },
-          } } } } } } },
+        responses: { '200': { description: 'Signed operator-cluster feed', content: { 'application/json': { schema: { '$ref': '#/components/schemas/RadarClusters' } } } } } },
     },
     '/radar/operators': {
       get: { tags: ['prediction-markets'], summary: 'Operator ranking (signed)',
