@@ -17,7 +17,7 @@ import http from 'node:http';
 import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { serve } from '@hono/node-server';
 import { privateKeyToAccount } from 'viem/accounts';
 
@@ -153,13 +153,14 @@ const ANSWER = {
 let handlerRuns = 0;
 /** What the handler does before it answers. */
 let duringHandler: () => Promise<void> = async () => {};
-let respond: () => Response = () => Response.json(ANSWER);
+const answer = (c: Context): Response => c.json(ANSWER);
+let respond = answer;
 const app = new Hono();
 app.use('*', createX402Middleware());
-app.all('*', async () => {
+app.all('*', async (c) => {
   handlerRuns += 1;
   await duringHandler();
-  return respond();
+  return respond(c);
 });
 
 let server: ReturnType<typeof serve>;
@@ -183,7 +184,7 @@ beforeEach(() => {
   later = 0;
   duringSettle = async () => {};
   duringHandler = async () => {};
-  respond = () => Response.json(ANSWER);
+  respond = answer;
 });
 
 // --- the buyer ----------------------------------------------------------------
@@ -372,19 +373,19 @@ describe('an answer that was written is not given out again', () => {
   it('nor after the caller hung up in the middle of it', async () => {
     const header = await payment(SCAN);
     let stop = () => {};
-    respond = () => new Response(new ReadableStream({
+    respond = (c) => c.body(new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode('{"answer":"paid"'));
         stop = () => { try { controller.close(); } catch { /* cancelled */ } };
       },
-    }), { headers: { 'content-type': 'application/json' } });
+    }), 200, { 'content-type': 'application/json' });
     const { request } = send(SCAN, header);
     await new Promise<void>((done) => {
       request.on('response', (res) => res.once('data', () => { request.destroy(); done(); }));
     });
     await quiet();
     stop();
-    respond = () => Response.json(ANSWER);
+    respond = answer;
     expect((await buy(SCAN, header))?.body.paymentError).toBe('authorization_replayed');
   });
 
