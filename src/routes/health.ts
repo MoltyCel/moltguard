@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../config.js';
+import { publicKeyHexFor, signingKid } from '../crypto/credential-keys.js';
 import { paymentAddress } from '../paymentAddress.js';
 import { gateLogStats } from '../services/gateLog.js';
 import { gateStats } from '../middleware/x402.js';
@@ -119,8 +120,8 @@ app.get('/api/info', (c) => {
     },
     signing: {
       algorithm: 'EdDSA (Ed25519)',
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
-      publicKeyHex: CONFIG.publicKeyHex || 'not configured',
+      verificationMethod: signingKid(),
+      publicKeyHex: publicKeyHexFor(signingKid()) || 'not configured',
     },
   };
   return c.json(info);

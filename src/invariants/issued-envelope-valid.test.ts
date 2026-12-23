@@ -109,9 +109,11 @@ const ISSUERS: Record<string, Array<Record<string, () => Promise<Issued>>>> = {
   }],
 };
 
-beforeAll(() => {
-  const { privateKey } = generateKeyPairSync('ed25519');
+beforeAll(async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   keys.priv = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })).toString('base64');
+  (await import('../config.js')).CONFIG.publicKey =
+    Buffer.from(publicKey.export({ type: 'spki', format: 'pem' })).toString('base64');
 });
 
 describe('invariant: an issued envelope is valid', () => {

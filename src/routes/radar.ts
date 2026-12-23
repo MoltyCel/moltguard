@@ -16,7 +16,8 @@
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { readFile, stat } from 'node:fs/promises'
-import { createJWS } from '../services/credential.js'  // suite EdDSA JWS signer (reuses #moltguard-key-1)
+import { createJWS } from '../services/credential.js'  // suite EdDSA JWS signer, same key as the credentials
+import { signingKid } from '../crypto/credential-keys.js'
 
 const STORE_PATH = process.env.RADAR_STORE ?? './data/radar_store.json'
 const VERSION = '1.5.0'
@@ -73,13 +74,13 @@ interface Signature { algorithm: string; verificationMethod: string; value: stri
 //   fn:   createJWS() from src/services/credential.ts — JWS Compact Serialization, EdDSA.
 //         NOTE: the suite signs JWS compact, NOT bare-Ed25519-over-JCS. Key material is
 //         loaded inside createJWS via src/crypto/kms-signer.ts (KMS-decrypted or env fallback).
-//   key:  did:web:moltrust.ch#moltguard-key-1  (published in /.well-known/jwks.json).
+//   key:  signingKid() in src/crypto/credential-keys.ts  (published in /.well-known/jwks.json).
 //         Do NOT mint a #moltradar-key-1 — absent from the DID doc/JWKS, would not verify.
 // `value` is therefore a JWS compact string (header.payload.signature) that self-contains the
 // signed `payload`; verify with the suite verifyJWS() / the published JWKS.
 async function signPayload(payload: unknown): Promise<Signature> {
   const value = await createJWS(payload as object)
-  return { algorithm: 'EdDSA', verificationMethod: 'did:web:moltrust.ch#moltguard-key-1', value }
+  return { algorithm: 'EdDSA', verificationMethod: signingKid(), value }
 }
 
 const meta = (tier: 'free' | 'paid') => ({

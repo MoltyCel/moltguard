@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 
 import { randomUUID, createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createJWS } from '../services/credential.js';
+import { signingKid } from '../crypto/credential-keys.js';
 import { internalError } from '../lib/internal-error.js';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
@@ -193,7 +194,7 @@ app.post('/internal/harness/publish-proof', async (c) => {
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },

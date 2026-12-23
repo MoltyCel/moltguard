@@ -1,5 +1,6 @@
 // MT Salesguard — Business logic: brand registration, product provenance, reseller authorization
 import { randomUUID, createHash } from 'node:crypto';
+import { signingKid } from '../crypto/credential-keys.js';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
 import {
@@ -81,7 +82,7 @@ export async function registerProduct(
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },
@@ -139,7 +140,7 @@ export async function authorizeReseller(
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },
