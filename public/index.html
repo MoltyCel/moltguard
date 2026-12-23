@@ -68,7 +68,7 @@
   <h2>Credential Signing</h2>
   <div class="signing">
     <span>Algorithm:</span> EdDSA (Ed25519)<br>
-    <span>Verification Method:</span> did:web:moltrust.ch#moltguard-key-1<br>
+    <span>Verification Method:</span> <span id="kid">loading...</span><br>
     <span>Public Key:</span> <code id="pubkey">loading...</code>
   </div>
 
@@ -96,6 +96,7 @@ fetch('/guard/api/agent/sample').then(r=>r.json()).then(d=>{
   document.getElementById('sample').innerHTML=s;
 });
 fetch('/guard/api/info').then(r=>r.json()).then(d=>{
+  if(d.signing?.verificationMethod) document.getElementById('kid').textContent=d.signing.verificationMethod;
   if(d.signing?.publicKeyHex) document.getElementById('pubkey').textContent=d.signing.publicKeyHex;
 });
 </script>

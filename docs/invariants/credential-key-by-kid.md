@@ -10,7 +10,8 @@ therefore stays valid after the signing key has been replaced.
 - `createJWS()` signs only when the private key belongs to the `kid` it writes
   and the public key for it is configured.
 - `proof.verificationMethod`, `/api/info` and the OpenAPI text take the `kid`
-  from the same list. No other file under `src/` or `scripts/` names a key.
+  from the same list. No other file under `src/`, `scripts/` or `public/` names a
+  key; the page at `/guard/` loads the name from `/api/info`.
 
 `MOLTGUARD_SIGNING_KID` chooses the key that signs: `moltguard-key-1` (default)
 or `moltguard-key-2`. With any other value MoltGuard does not start. The steps
@@ -20,8 +21,8 @@ for a replacement are in `config/key_purposes.json` under
 `src/invariants/credential-key-by-kid.test.ts` replaces the key with two real
 key pairs and checks each point above.
 
-The scan covers code. `public/index.html` and the examples in `docs/` contain
-the name of the current key as text.
+The scan covers code and the served pages. The examples in `docs/` contain the
+name of the current key as text.
 
 ## Origin
 

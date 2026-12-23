@@ -162,11 +162,11 @@ describe('a half-done replacement signs nothing', () => {
 });
 
 describe('the list of keys', () => {
-  it('is the only place in the code that names a credential key', () => {
+  it('is the only place in the code and the served pages that names a credential key', () => {
     const root = fileURLToPath(new URL('../..', import.meta.url));
-    const naming = ['src', 'scripts'].flatMap((dir) =>
+    const naming = ['src', 'scripts', 'public'].flatMap((dir) =>
       readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' })
-        .filter((f) => /\.(ts|js|mjs|cjs)$/.test(f) && !f.endsWith('.test.ts'))
+        .filter((f) => /\.(ts|js|mjs|cjs|html)$/.test(f) && !f.endsWith('.test.ts'))
         .map((f) => `${dir}/${f}`)
         .filter((f) => /moltguard-key-/.test(readFileSync(join(root, f), 'utf8'))));
     expect(naming).toEqual(['src/crypto/credential-keys.ts']);
