@@ -6,9 +6,16 @@ import {
   createBrand, getBrandByApiKey, createProduct, getProduct,
   createReseller, getReseller,
 } from './salesguard-db.js';
-import type {
-  ProductProvenanceCredential, AuthorizedResellerCredential,
+import {
+  UNPROVEN_BRAND,
+  type ProductProvenanceCredential, type AuthorizedResellerCredential,
 } from '../schemas/SalesguardCredentials.js';
+
+// The mark as the public JSON answers carry it (snake_case, like their other fields).
+const BRAND_MARK = {
+  brand_verified: UNPROVEN_BRAND.brandVerified,
+  brand_verification_note: UNPROVEN_BRAND.brandVerificationNote,
+};
 
 // ── Brand Registration ──
 
@@ -24,6 +31,7 @@ export async function registerBrand(name: string, domain: string, contactEmail?:
     api_key: brand.api_key,
     name: brand.name,
     domain: brand.domain,
+    ...BRAND_MARK,
     created_at: brand.created_at,
     _meta: { service: 'moltguard', module: 'mt-salesguard' },
   };
@@ -46,6 +54,7 @@ export async function registerProduct(
     brand: brand.name,
     brandDid: brand.did,
     brandDomain: brand.domain || '',
+    ...UNPROVEN_BRAND,
     issuedAt: now.toISOString(),
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', brand.did, authorizationEnvelope, 365 * 86400),
   };
@@ -102,6 +111,7 @@ export async function authorizeReseller(
     id: resellerDid,
     authorizedBy: brand.did,
     brandName: brand.name,
+    ...UNPROVEN_BRAND,
     authorizedSkus,
     expiresAt: expiry.toISOString(),
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', resellerDid, authorizationEnvelope, Math.floor((expiry.getTime() - now.getTime()) / 1000)),
@@ -157,10 +167,16 @@ export async function verifyProduct(productId: string) {
     };
   }
 
+  // A row shows that someone registered this product under this brand name. No
+  // check establishes that the registrant is the brand, so the answer is not
+  // `verified` (docs/invariants/salesguard-brand-mark.md).
   return {
     product_id: product.product_id,
-    verified: true,
-    risk_level: 'LOW',
+    verified: false,
+    risk_level: 'MEDIUM',
+    message: 'A provenance record exists, but the registrant has not proven that it owns this '
+      + 'brand. The record does not confirm that the product is genuine.',
+    ...BRAND_MARK,
     brand: {
       name: product.brand_name,
       did: product.brand_did,
@@ -196,6 +212,7 @@ export async function verifyReseller(resellerDid: string) {
       name: reseller.brand_name,
       did: reseller.brand_did,
     },
+    ...BRAND_MARK,
     reseller_name: reseller.reseller_name,
     authorized_skus: reseller.authorized_skus,
     expires_at: reseller.expires_at,
