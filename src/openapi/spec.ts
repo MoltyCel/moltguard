@@ -429,6 +429,7 @@ export const spec: OpenAPIV3_1.Document = {
         description: 'Verification of an issued VerifiedSkillCredential by skillHash or DID.',
         properties: {
           verified: { type: 'boolean' },
+          authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked; verified is false then', additionalProperties: true },
           skillHash: { type: 'string' },
           credential: { type: ['object', 'null'], additionalProperties: true },
           anchor_tx: { type: ['string', 'null'] },

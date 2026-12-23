@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
+import { revocationOf, type Revocation } from '../services/revocation.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,
@@ -333,9 +334,19 @@ app.get('/skill/verify/:skillHash', async (c) => {
   // Check expiry
   const expired = new Date(vc.expirationDate) < new Date();
 
+  // The author's DID can be revoked while the credential still holds. No verdict
+  // when that cannot be read.
+  let authorRevoked: Revocation | null;
+  try {
+    authorRevoked = await revocationOf(vc.credentialSubject.id);
+  } catch {
+    return c.json({ verified: null, error: 'revocation_status_unavailable' }, 503);
+  }
+
   return c.json({
-    verified: !expired,
+    verified: !expired && !authorRevoked,
     expired,
+    authorRevoked,
     credential: vc,
   });
 });

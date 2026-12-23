@@ -1,6 +1,7 @@
 // Challenge-Response Holder Binding — Service Layer
 import { randomBytes, verify, createPublicKey } from 'node:crypto';
 import { query } from './db.js';
+import { DID_REVOKED, revocationOf } from './revocation.js';
 
 const NONCE_BYTES = 32;
 const EXPIRY_MINUTES = 5;
@@ -99,7 +100,13 @@ export async function verifyBinding(
     return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err.message}` };
   }
 
-  // 5. Mark nonce as used (prevent replay). The read in step 1 and this write
+  // 5. The key of a revoked DID is still on record and still signs. Asked after
+  // the signature, before the nonce is spent; a failed lookup throws.
+  if (await revocationOf(did)) {
+    return { verified: false, ...DID_REVOKED };
+  }
+
+  // 6. Mark nonce as used (prevent replay). The read in step 1 and this write
   // are two statements, so only the request whose UPDATE flips the row wins.
   const consumed = await query(
     'UPDATE vc_challenges SET used = TRUE WHERE nonce = $1 AND used = FALSE',

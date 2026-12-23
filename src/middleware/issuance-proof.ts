@@ -16,6 +16,7 @@
 import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
 import { query } from '../services/db.js';
+import { DID_REVOKED, revocationOf } from '../services/revocation.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { normalizePath } from './x402-prices.js';
 
@@ -85,6 +86,7 @@ export async function checkHolderProof(did: string, proof: unknown): Promise<Pro
   } catch (err: any) {
     return { ok: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err?.message ?? 'unknown error'}` };
   }
+  if (await revocationOf(did)) return { ok: false, ...DID_REVOKED };
   return { ok: true };
 }
 
