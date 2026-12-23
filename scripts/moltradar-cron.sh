@@ -18,17 +18,9 @@ trap '[ -n "$tmp" ] && rm -f "$tmp"' EXIT   # never leak a hidden temp on kill
 python3 moltradar_scan.py            # -> active_wallets.json (cwd)
 python3 moltradar_store_writer.py    # -> radar_store.json    (cwd)
 
-# sanity gate: don't overwrite a good store with a drastically thinner one
-# (guards against a partial RPC sweep that "succeeds" but is semantically degraded)
-new_count=$(python3 -c "import json;print(len(json.load(open('radar_store.json'))['markets']))")
-old_count=0
-if [ -f "$RADAR_STORE" ]; then
-  old_count=$(python3 -c "import json;print(len(json.load(open('$RADAR_STORE')).get('markets',{})))" 2>/dev/null || echo 0)
-fi
-if [ "$old_count" -ge 10 ] && [ "$new_count" -lt $((old_count / 2)) ]; then
-  echo "$(date -u +%FT%TZ) DEGRADED: new=$new_count < 50% of live=$old_count — keeping last good store" >&2
-  exit 3
-fi
+# sanity gate: don't overwrite a good store with a drastically thinner or empty one;
+# a non-zero exit ends the run here and the live store stays
+python3 moltradar_gate.py radar_store.json "$RADAR_STORE"
 
 # atomic publish: temp in the SAME dir (same fs), readable perms, then mv over live
 tmp="$(mktemp "$dest_dir/.radar_store.XXXXXX")"
@@ -36,4 +28,4 @@ cp -f radar_store.json "$tmp"
 chmod 0644 "$tmp"                    # mktemp is 0600; store must be readable by the Hono user
 mv -f "$tmp" "$RADAR_STORE"
 tmp=""
-echo "$(date -u +%FT%TZ) published $RADAR_STORE ($new_count markets)"
+echo "$(date -u +%FT%TZ) published $RADAR_STORE"

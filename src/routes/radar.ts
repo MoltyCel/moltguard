@@ -13,6 +13,7 @@
 //
 // Align Hono import + signer import to the neighbouring routes (prediction.ts, market.ts).
 
+import { staleRadar } from '../lib/radar-fresh.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { readFile, stat } from 'node:fs/promises'
@@ -90,6 +91,16 @@ const meta = (tier: 'free' | 'paid') => ({
 })
 
 const routes = new Hono()
+
+// Every route that answers from the store: old data is refused, not signed or sold.
+// docs/invariants/radar-data-fresh.md
+for (const path of ['/clusters', '/market/:id', '/operators']) {
+  routes.use(path, async (c, next) => {
+    const stale = staleRadar((await loadStore()).generated)
+    if (stale) return c.json(stale, 503)
+    await next()
+  })
+}
 
 const SORT_KEYS = { wallets: 'identifiedWallets', net: 'netSize', value: 'currentValueUsd' } as const
 
@@ -227,7 +238,7 @@ const EMBED_JS = String.raw`/*! MoltRadar embed widget — drop-in live operator
     if(U)U.textContent='updated '+ago(d.generated);
   }
   function load(){fetch(base+'/radar/clusters?limit='+limit+'&sort=wallets')
-    .then(function(r){return r.json();}).then(render)
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(render)
     .catch(function(){G.innerHTML='<div class="sk">Feed unavailable.</div>';});}
   load(); setInterval(load, 90000);
 })();
