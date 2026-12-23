@@ -97,8 +97,10 @@ app.get('/api/info', (c) => {
     credential_issuance: {
       holder_binding:
         'Required. GET /vc/challenge?did=<subject DID>, sign the nonce (hex-decoded bytes) with the Ed25519 key '
-        + 'registered for that DID, send proof: { nonce, signatureB64url }. Without it the route answers 401 '
-        + 'and nothing is charged.',
+        + 'registered for that DID, send proof: { nonce, signatureB64url }. A request without payment '
+        + 'gets the 402 with the price first. Send payment and proof together: a paid request without valid '
+        + 'proof is refused (401, or 403/404/409/410 for the nonce) before the payment is settled, so nothing '
+        + 'is charged.',
       routes: [
         'POST /vc/skill/issue (subject: authorDID)',
         'POST /vc/prediction/issue (subject: did)',

@@ -119,6 +119,11 @@ export interface GateOptions {
    * operator asking.
    */
   allowTrackRecord?: boolean;
+  /**
+   * Replay store. Called with the verified proof as unpadded base64url, the
+   * same key for every spelling of the header. Return false if it has been
+   * presented before.
+   */
   seen?: (proof: string) => boolean;
 }
 
@@ -324,6 +329,17 @@ export function verifyProof(
     + candidates.map((c) => JSON.stringify(c)).join(' or ');
 }
 
+/**
+ * The key a proof has in the replay store: its bytes, in one spelling. The
+ * header is text and the decoder is lenient: spare bits in the last character,
+ * padding, `+/` for `-_` and characters outside the alphabet all decode to the
+ * same 64 bytes. A store asked about the text would let a used proof through
+ * again under another spelling.
+ */
+function replayKey(proofB64: string): string {
+  return b64urlEncode(b64urlDecode(proofB64));
+}
+
 function header(headers: HeaderBag, name: string): string {
   if (!headers) return '';
   const bag = headers as { get?: (n: string) => string | undefined | null };
@@ -389,7 +405,7 @@ export function gateFor(options: GateOptions): (
     const problem = verifyProof(att, method, path, timestamp, proof, maxAgeSeconds, now);
     if (problem) return deny('proof_invalid', problem, { did: att.did });
 
-    if (seen && !seen(proof)) {
+    if (seen && !seen(replayKey(proof))) {
       return deny('proof_replayed', 'this proof has been presented before', { did: att.did });
     }
 
