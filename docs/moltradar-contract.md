@@ -32,6 +32,7 @@ Markets dominated by a single operator cluster, ranked.
   "service": "moltradar",
   "feed": "operator-clusters",
   "generated": "2026-06-14T18:00:00Z",
+  "filters": { "limit": 20, "min_wallets": 5, "sort": "wallets", "open_only": true, "open_on": "2026-06-14" },
   "count": 12,
   "markets": [
     {
@@ -62,12 +63,13 @@ Markets dominated by a single operator cluster, ranked.
 ```
 
 ### Field semantics
+- `filters` — the values applied to this answer, after defaults and limits. `count` is the number of markets left after them. `open_on` is the UTC day `open_only` was measured against, `null` when `open_only` is false.
 - `identifiedWallets` — distinct ERC-8004-identified wallets holding the market (subset of all holders).
 - `distinctOperators` — those wallets after ERC-8004 owner-resolution. `1` = single operator.
 - `concentration` — `dominantWallets / identifiedWallets`. `1.0` = all identified wallets are one operator.
 - `netDirection` / `netSize` — the dominant operator's net signed position (YES positive).
 - `flag` — `SINGLE_OPERATOR` (1 operator, ≥`min_wallets`) \| `MULTI_OPERATOR`.
-- `signature.value` — JWS Compact Serialization (EdDSA, key `#moltguard-key-1`) signed via the suite `createJWS()` over `{generated, count, markets}`. Self-contained; verify with the suite `verifyJWS()` / the published `/.well-known/jwks.json`. (The suite signs JWS compact, not bare-Ed25519-over-JCS.)
+- `signature.value` — JWS Compact Serialization (EdDSA, key `#moltguard-key-1`) signed via the suite `createJWS()` over `{generated, filters, count, markets}`; older payloads have no `filters`. Self-contained; verify with the suite `verifyJWS()` / the published `/.well-known/jwks.json`. (The suite signs JWS compact, not bare-Ed25519-over-JCS.)
 
 ---
 

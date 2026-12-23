@@ -91,23 +91,23 @@ const meta = (tier: 'free' | 'paid') => ({
 
 const routes = new Hono()
 
+const SORT_KEYS = { wallets: 'identifiedWallets', net: 'netSize', value: 'currentValueUsd' } as const
+
 // GET /radar/clusters  (FREE) — markets dominated by a single operator cluster
 routes.get('/clusters', async (c: Context) => {
   const store = await loadStore()
   const limit = Math.min(parseInt(c.req.query('limit') ?? '20', 10) || 20, 100)
   const minW = parseInt(c.req.query('min_wallets') ?? '5', 10) || 5
-  const sort = c.req.query('sort') ?? 'wallets'
+  const asked = c.req.query('sort') ?? 'wallets'
+  const sort = (Object.hasOwn(SORT_KEYS, asked) ? asked : 'wallets') as keyof typeof SORT_KEYS
   const openOnly = (c.req.query('open_only') ?? 'true') !== 'false'
+  const today = new Date().toISOString().slice(0, 10)
 
   let rows = Object.values(store.markets)
     .filter((m) => m.distinctOperators === 1 && m.identifiedWallets >= minW)
-  if (openOnly) {
-    const today = new Date().toISOString().slice(0, 10)
-    rows = rows.filter((m) => !m.endDate || m.endDate >= today)
-  }
+  if (openOnly) rows = rows.filter((m) => !m.endDate || m.endDate >= today)
 
-  const key = ({ wallets: 'identifiedWallets', net: 'netSize', value: 'currentValueUsd' } as const)
-    [sort as 'wallets' | 'net' | 'value'] ?? 'identifiedWallets'
+  const key = SORT_KEYS[sort]
   rows.sort((a, b) => Math.abs((b as any)[key]) - Math.abs((a as any)[key]))
 
   const markets = rows.slice(0, limit).map((m) => ({
@@ -118,7 +118,9 @@ routes.get('/clusters', async (c: Context) => {
     flag: m.flag, detail: `/radar/market/${m.conditionId}`,
   }))
 
-  const signed = { generated: store.generated, count: markets.length, markets }
+  // Applied values, never the caller's text: docs/invariants/signed-answer-names-filter.md
+  const filters = { limit, min_wallets: minW, sort, open_only: openOnly, open_on: openOnly ? today : null }
+  const signed = { generated: store.generated, filters, count: markets.length, markets }
   return c.json({ service: 'moltradar', feed: 'operator-clusters', ...signed,
     _meta: meta('free'), signature: await signPayload(signed) })
 })
