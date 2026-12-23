@@ -4,7 +4,10 @@ import {
   idParamProblem, ID_PARAM_ROUTES,
 } from './x402-prices.js';
 import { radarMarketExists, polymarketMarketExists } from './x402-id-exists.js';
-import { verifyPayment, preparePayment, type VerifyOutcome } from '../services/x402-verify.js';
+import {
+  verifyPayment, preparePayment, SETTLEMENT_IN_PROGRESS, type VerifyOutcome,
+} from '../services/x402-verify.js';
+import { reopenIfLost } from './x402-delivery.js';
 import {
   SETTLE_AFTER_ANSWER, EMPTY_HIT_VAR, buildReceiptCore, finalizeReceipt, encodeReceiptHeader,
 } from '../services/x402-receipt.js';
@@ -491,8 +494,9 @@ export function createX402Middleware(): MiddlewareHandler {
         headers: {
           'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64'),
           ...(help ? { Link: help } : {}),
-          // Settled but not yet readable: the same request again collects it.
-          ...(failure?.txHash ? { 'Retry-After': '5' } : {}),
+          // Settled but not yet readable, or still being settled by an
+          // earlier request: the same request again collects it.
+          ...(failure?.txHash || failure?.reason === SETTLEMENT_IN_PROGRESS ? { 'Retry-After': '5' } : {}),
         },
         body: {
           error: 'Payment Required',
@@ -611,6 +615,7 @@ export function createX402Middleware(): MiddlewareHandler {
             status: answer.status,
             headers,
           });
+          await reopenIfLost(c, outcome.reopen);
           logGate(false);
           return;
         }
@@ -635,6 +640,9 @@ export function createX402Middleware(): MiddlewareHandler {
         c.set('x402_tx_hash', outcome.txHash);
         c.header(...settlementHeader(outcome));
         logGate(false);
+        // Nobody is there to read the answer: leave the work, and with it a
+        // single-use holder proof, to the request that collects it.
+        if (await reopenIfLost(c, outcome.reopen)) return new Response(null, { status: 499 });
         return next();
       }
       failure = { reason: outcome.reason, detail: outcome.detail, txHash: outcome.txHash };
