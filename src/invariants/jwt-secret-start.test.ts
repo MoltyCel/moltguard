@@ -66,7 +66,7 @@ async function start(secret: string): Promise<'started' | { code: number | null;
 
 describe('start with JWT_SECRET', () => {
   it.each([
-    ['5 bytes', 'short'],
+    ['5 bytes', 'qzqzq'],
     ['31 bytes', 'x'.repeat(31)],
     ['31 bytes padded with blanks', ` ${'x'.repeat(31)} `],
   ])('of %s is refused', async (_name, secret) => {

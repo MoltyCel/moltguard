@@ -6,6 +6,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { getClientIp, ipToBigInt } from './clientIp.js';
 
+/** RFC 7518 section 3.2: an HS256 key is at least as long as the hash output. */
+const MIN_JWT_SECRET_BYTES = 32;
+
 /**
  * Refuse to serve with an unusable auth configuration.
  *
@@ -14,6 +17,9 @@ import { getClientIp, ipToBigInt } from './clientIp.js';
  * source is public. That is a complete bypass of the internal harness without
  * ever needing the password. JWT_SECRET was also missing from .env.example, so
  * an operator following the example started in exactly that state.
+ *
+ * A short JWT_SECRET is refused too: anyone holding one token can guess the
+ * secret offline and then sign tokens of their own.
  *
  * Called from the entrypoint before any listener is bound.
  */
@@ -26,6 +32,12 @@ export function assertAuthConfig(): void {
       `Missing required auth configuration: ${missing.join(', ')}. ` +
         'An empty JWT_SECRET makes every internal token forgeable. ' +
         'See .env.example.',
+    );
+  }
+  if (Buffer.byteLength(getJwtSecret().trim()) < MIN_JWT_SECRET_BYTES) {
+    throw new Error(
+      `JWT_SECRET is shorter than ${MIN_JWT_SECRET_BYTES} bytes. ` +
+        'Generate one with: openssl rand -hex 32',
     );
   }
 }

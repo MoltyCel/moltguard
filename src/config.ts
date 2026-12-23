@@ -11,7 +11,6 @@ if (isTestnet) {
 export const CONFIG = {
   port: parseInt(process.env.PORT || '3000'),
   baseRpcUrl: process.env.BASE_RPC_URL || 'https://mainnet.base.org',
-  basescanApiKey: process.env.BASESCAN_API_KEY || null,
   facilitatorUrl: process.env.FACILITATOR_URL || 'https://x402.org/facilitator',
   // Settlement is synchronous: the caller waits while the facilitator lands the
   // transaction, because a 200 is only honest once the transfer is on-chain.
@@ -26,7 +25,6 @@ export const CONFIG = {
   polymarketGammaApi: process.env.POLYMARKET_GAMMA_API || 'https://gamma-api.polymarket.com',
   rateLimitWindowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '600000'),
   rateLimitMaxFree: parseInt(process.env.RATE_LIMIT_MAX_FREE || '1'),
-  signingKey: process.env.MOLTGUARD_SIGNING_KEY || null,
   publicKey: process.env.MOLTGUARD_PUBLIC_KEY || null,
   publicKeyHex: process.env.MOLTGUARD_PUBLIC_KEY_HEX || null,
   isTestnet,
