@@ -571,6 +571,22 @@ export const spec: OpenAPIV3_1.Document = {
       FlagRecordResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, flagId: { type: 'string' } } },
       AAEEvalResult: { type: 'object', additionalProperties: true, description: 'AAE permission evaluation verdict.',
         properties: { decision: { type: 'string', enum: ['permit','deny','indeterminate'] }, reasons: { type: 'array', items: { type: 'string' } }, constraints: { type: 'object', additionalProperties: true } } },
+      AAEEnvelopeLookup: { type: 'object', required: ['credentialId', 'did', 'holderBinding', 'authorizationEnvelope'],
+        description: 'Envelope of a stored credential. `holderBinding` equals the requested `did`.',
+        properties: {
+          credentialId: { type: 'string' },
+          did: { type: 'string' },
+          holderBinding: { type: 'string', description: 'validity.holderBinding of the envelope' },
+          authorizationEnvelope: { type: 'object', additionalProperties: true, description: 'Agent Authorization Envelope (mandate, constraints, validity) as @moltrust/aae validates it' },
+        } },
+      AAEEnvelopeRefusal: { type: 'object', required: ['error', 'message'],
+        description: 'Reason why no envelope is returned. Never contains the envelope.',
+        properties: {
+          error: { type: 'string', enum: ['missing_param', 'credential_not_found', 'no_envelope', 'holder_mismatch',
+            'credential_revoked', 'holder_revoked', 'credential_expired', 'inactive_envelope',
+            'credential_unverifiable', 'invalid_envelope', 'lookup_unavailable'] },
+          message: { type: 'string' },
+        } },
       AAEInfo: { type: 'object', additionalProperties: true, description: 'AAE-evaluation service info: schema URI, supported operations.' },
       GovernanceValidateResult: { type: 'object', additionalProperties: true,
         description: 'Capability-validation verdict (used by aeoess + MolTrust agents). Spend-ceiling + score-gate.',
@@ -1340,6 +1356,26 @@ export const spec: OpenAPIV3_1.Document = {
       post: { tags: ['aae-evaluation'], summary: 'Evaluate AAE — POST variant (body-driven)', operationId: 'evaluateAAEPost',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: { '200': { description: 'AAE evaluation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEvalResult' } } } } } },
+    },
+    '/vc/aae/envelope': {
+      get: { tags: ['aae-evaluation'], summary: 'Envelope of a credential, bound to a DID (free)', operationId: 'getAAEEnvelope',
+        description: 'For a relying party that received a DID and a credential id from an agent (@moltrust/sdk: X-Agent-DID, X-Agent-Credential). '
+          + 'Returns the authorization envelope only if the credential was issued to `did`, the envelope is bound to `did`, and neither the credential nor the DID is revoked or expired. '
+          + 'It does not prove that the caller controls the DID; use GET /vc/challenge and POST /vc/verify-binding for that.',
+        parameters: [
+          { name: 'credentialId', in: 'query', required: true, schema: { type: 'string' },
+            description: 'Row number of a credential, or the skill hash (`sha256:` and 64 hex characters) or row id of a skill credential' },
+          { name: 'did', in: 'query', required: true, schema: { type: 'string' }, description: 'DID of the agent that presents the credential' },
+        ],
+        responses: {
+          '200': { description: 'Envelope bound to `did`', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeLookup' } } } },
+          '400': { description: 'missing_param', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '403': { description: 'holder_mismatch', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '404': { description: 'credential_not_found, no_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '410': { description: 'credential_revoked, holder_revoked, credential_expired, inactive_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '422': { description: 'credential_unverifiable, invalid_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '503': { description: 'lookup_unavailable', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+        } },
     },
     '/vc/aae/info': {
       get: { tags: ['aae-evaluation'], summary: 'AAE-evaluation service info', operationId: 'getAAEInfo',
