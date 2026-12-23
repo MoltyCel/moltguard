@@ -277,6 +277,7 @@ export async function issueTravelAgentVC(params: {
     },
     trustLevel: params.trustLevel || 'verified',
     issuedBy: 'did:web:moltrust.ch',
+    authorizationEnvelope: resolveAAE('did:web:moltrust.ch', params.agentDID, params.authorizationEnvelope, params.validDays * 86400),
   };
 
   const jws = await createJWS({
@@ -305,6 +306,8 @@ export async function issueTravelAgentVC(params: {
       proofPurpose: 'assertionMethod',
       jws,
     },
-    authorizationEnvelope: resolveAAE('did:web:moltrust.ch', params.agentDID, params.authorizationEnvelope, params.validDays * 86400),
+    // Until 2026-12-23 the envelope stood only here, outside the signature. Kept
+    // for callers that read it here; the signed one is in credentialSubject.
+    authorizationEnvelope: credentialSubject.authorizationEnvelope,
   } as any;
 }
