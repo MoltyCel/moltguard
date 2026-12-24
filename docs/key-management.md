@@ -20,7 +20,9 @@ variable name.
 **Replacement.** Each key is replaced after the interval in the register, 12
 months unless an entry says otherwise. Where the date of the last replacement is
 not known, the interval runs from the first commit that read the variable. The
-owner of the wallets and keys carries out every replacement.
+owner of the wallets and keys carries out every replacement. The new date goes
+into `rotation.set_on` in the register; a daily check in moltrust-api reads it
+and reports every key from 30 days before it is due.
 
 **Suspected disclosure.** The key is replaced at once, whatever its age, and
 revoked at the issuer where there is one. For the credential signing key the

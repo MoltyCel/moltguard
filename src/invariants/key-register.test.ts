@@ -16,7 +16,13 @@ interface Purpose {
   variables: Record<string, Record<string, string>>;
   signs_in: string[];
   not_for: string;
-  rotation: { months?: number; register?: string; how: string };
+  rotation: {
+    months?: number;
+    set_on?: Record<string, string>;
+    undated?: Record<string, string>;
+    register?: string;
+    how: string;
+  };
 }
 const text = readFileSync(join(ROOT, REGISTER), 'utf8');
 const purposes = (JSON.parse(text) as { purposes: Record<string, Purpose> }).purposes;
@@ -114,6 +120,20 @@ describe('key register', () => {
     else expect(p.rotation.months).toBeGreaterThan(0);
     for (const file of p.signs_in) expect(existsSync(join(ROOT, file)), file).toBe(true);
   });
+
+  // The daily check in moltrust-api computes the due date from these.
+  it.each(Object.entries(purposes).filter(([, p]) => !p.rotation.register))(
+    '%s says for each variable when it was set, or why it has no date', (_name, p) => {
+      const { set_on = {}, undated = {} } = p.rotation;
+      expect([...Object.keys(set_on), ...Object.keys(undated)].sort()).toEqual(Object.keys(p.variables).sort());
+      const today = new Date().toISOString().slice(0, 10);
+      for (const [name, day] of Object.entries(set_on)) {
+        expect(day, name).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10), name).toBe(day);
+        expect(day <= today, `${name} is set in the future`).toBe(true);
+      }
+      for (const [name, reason] of Object.entries(undated)) expect(reason, name).toMatch(/\w{3}/);
+    });
 
   it('holds names, never values', () => {
     expect(text).not.toMatch(/[0-9a-fA-F]{32,}|[A-Za-z0-9+/]{40,}|BEGIN [A-Z ]*KEY/);
