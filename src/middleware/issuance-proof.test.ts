@@ -246,6 +246,14 @@ describe.each(ROUTES)('$path: holder binding before settlement', (r) => {
 });
 
 describe('/vc/prediction/issue: wallet signature before settlement', () => {
+  it('paid, valid proofs, a platform the figures do not come from: 400, nothing settled', async () => {
+    const res = await post(app, '/vc/prediction/issue', await body('/vc/prediction/issue', 'did',
+      { nonce: NONCE, signatureB64url: sig(owner.privateKey) }, { platform: 'kalshi' }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'unsupported_platform', charged: false });
+    expect(settleMock).not.toHaveBeenCalled();
+  });
+
   it('paid, valid DID proof, no wallet signature: 401, nothing settled', async () => {
     const res = await post(app, '/vc/prediction/issue', await body('/vc/prediction/issue', 'did',
       { nonce: NONCE, signatureB64url: sig(owner.privateKey) }, { walletSignature: undefined }));
