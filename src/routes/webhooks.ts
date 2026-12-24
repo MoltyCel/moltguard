@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { verifyAeoessSignature } from '../services/aeoess-verify.js';
-import pool, { query } from '../services/db.js';
+import pool from '../services/db.js';
 
 const app = new Hono();
 
@@ -24,26 +24,6 @@ function eventTimeMs(ts: unknown): number | null {
   } else return null;
   if (!Number.isFinite(n) || n <= 0) return null;
   return n < 1e12 ? n * 1000 : n;
-}
-
-let seenReady: Promise<void> | null = null;
-
-function ensureSeenTable(): Promise<void> {
-  if (!seenReady) {
-    seenReady = query(`
-      CREATE TABLE IF NOT EXISTS aeoess_webhook_seen (
-        payload_sha256 TEXT PRIMARY KEY,
-        event_at       TIMESTAMPTZ NOT NULL,
-        seen_at        TIMESTAMPTZ NOT NULL DEFAULT now()
-      );
-      COMMENT ON TABLE aeoess_webhook_seen IS
-        'One row per applied aeoess webhook event (K6-10, ops KLASSEN-SWEEP-1219). Written by moltguard src/routes/webhooks.ts.';
-    `).then(() => undefined, (err) => {
-      seenReady = null;
-      throw err;
-    });
-  }
-  return seenReady;
 }
 
 // POST /api/webhooks/aeoess — Grade changes + Revocation events
@@ -74,7 +54,6 @@ app.post('/api/webhooks/aeoess', async (c) => {
   // Key on the signed bytes, not on the signature encoding.
   const payloadHash = createHash('sha256').update(JSON.stringify(payloadToVerify), 'utf8').digest('hex');
 
-  await ensureSeenTable();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

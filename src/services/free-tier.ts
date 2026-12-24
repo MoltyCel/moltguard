@@ -281,35 +281,6 @@ export async function apiKeyIdentity(apiKey: string): Promise<Identity | null> {
 
 // --- the counter -----------------------------------------------------------
 
-let tableReady: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!tableReady) {
-    tableReady = query(`
-      CREATE TABLE IF NOT EXISTS x402_free_calls (
-        id            BIGSERIAL PRIMARY KEY,
-        ts            TIMESTAMPTZ NOT NULL DEFAULT now(),
-        identity_kind TEXT NOT NULL CHECK (identity_kind IN ('wallet', 'did')),
-        identity      TEXT NOT NULL,
-        via           TEXT NOT NULL,
-        net           TEXT NOT NULL,
-        path          TEXT NOT NULL,
-        price_key     TEXT NOT NULL,
-        list_amount   BIGINT NOT NULL,
-        proof_sha256  TEXT UNIQUE
-      );
-      CREATE INDEX IF NOT EXISTS x402_free_calls_identity_ts ON x402_free_calls (identity, ts);
-      CREATE INDEX IF NOT EXISTS x402_free_calls_net_ts ON x402_free_calls (net, ts);
-      COMMENT ON TABLE x402_free_calls IS
-        'One row per free x402 call (ops ADOPT-2-FREETIER). Written by moltguard src/services/free-tier.ts.';
-    `).then(() => undefined, (err) => {
-      tableReady = null;
-      throw err;
-    });
-  }
-  return tableReady;
-}
-
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`counter did not answer within ${ms} ms`)), ms);
@@ -347,7 +318,6 @@ export async function consumeFreeCall(input: ConsumeInput): Promise<FreeOutcome>
 }
 
 async function consumeLocked(input: ConsumeInput, now: Date): Promise<FreeOutcome> {
-  await ensureTable();
   const { identity } = input;
   const client = await pool.connect();
   try {

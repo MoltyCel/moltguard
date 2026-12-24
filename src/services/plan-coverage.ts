@@ -26,27 +26,6 @@ import { query } from './db.js';
 
 export const FAIR_USE_PER_AGENT_MONTH = Number(process.env.PLAN_GUARD_FAIR_USE ?? 10_000);
 
-let tableReady: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!tableReady) {
-    tableReady = query(`
-      CREATE TABLE IF NOT EXISTS plan_guard_usage (
-        payer_ref TEXT NOT NULL,
-        did       TEXT NOT NULL,
-        month     DATE NOT NULL,
-        calls     BIGINT NOT NULL DEFAULT 0,
-        last_call TIMESTAMPTZ,
-        PRIMARY KEY (payer_ref, did, month)
-      )
-    `).then(() => undefined, (err) => {
-      tableReady = null;
-      throw err;
-    });
-  }
-  return tableReady;
-}
-
 /** Visible to /health. */
 export const planCoverageStats = { covered: 0, overFairUse: 0, lookupFailed: 0 };
 
@@ -75,7 +54,6 @@ export async function planCovers(apiKey: string): Promise<Coverage> {
     if (owner.rows.length === 0) return { covered: false, reason: 'no_plan' };
     const { payer_ref: payerRef, owner_did: did } = owner.rows[0];
 
-    await ensureTable();
     const counted = await query(
       `INSERT INTO plan_guard_usage (payer_ref, did, month, calls, last_call)
        VALUES ($1, $2, date_trunc('month', now())::date, 1, now())
