@@ -167,6 +167,24 @@ describe('GET /radar/clusters signs the filter with the result', () => {
     expect(JSON.stringify(signed)).not.toMatch(/attacker|constructor|abc/);
   });
 
+  // ops FIX-RADAR-LIMIT-1223: slice(0, -1) drops the last market instead of limiting the list.
+  it.each([
+    ['-1', 20, 4],
+    ['-5', 20, 4],
+    ['-5000', 20, 4],
+    ['0', 20, 4],
+    ['0.5', 20, 4],
+    ['', 20, 4],
+    ['1', 1, 1],
+    ['100', 100, 4],
+    ['101', 100, 4],
+  ])('limit=%s: applied and signed is %i', async (asked, limit, count) => {
+    const { signed } = await clusters(`?open_only=false&limit=${asked}`);
+    expect(signed.filters.limit).toBe(limit);
+    expect(signed.count).toBe(count);
+    expect(signed.markets).toHaveLength(count);
+  });
+
   it('the day behind open_only is signed, and only when it was applied', async () => {
     const day = () => new Date().toISOString().slice(0, 10);
     const before = day();
