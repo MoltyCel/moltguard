@@ -176,13 +176,6 @@ async function readWallet(address: string): Promise<WalletActivity> {
   };
 }
 
-/** Logs why an answer could not be used, and returns it. */
-function unusable(what: string, err: unknown): string {
-  const reason = err instanceof UnexpectedAnswer ? err.message : `no answer (${(err as Error).name})`;
-  console.error(`Polymarket ${what}: ${reason}`);
-  return reason;
-}
-
 /**
  * When the wallet traded first: the start of the history its figures cover.
  * Null without a usable answer. The caller then names no start.
@@ -199,7 +192,7 @@ export async function fetchFirstTradeAt(walletAddress: string): Promise<string |
     if (trade.wallet !== address) throw new UnexpectedAnswer('the first trade is of another wallet of the account');
     return iso(trade.at);
   } catch (err) {
-    unusable('first trade', err);
+    console.error(`Polymarket first trade: ${err instanceof UnexpectedAnswer ? err.message : (err as Error).name}`);
     return null;
   }
 }
@@ -213,7 +206,10 @@ export async function fetchWalletActivity(walletAddress: string): Promise<Wallet
   try {
     data = await readWallet(address);
   } catch (err) {
-    data = { status: 'source_unavailable', reason: unusable('sync', err) };
+    let reason = `no answer (${(err as Error).name})`;
+    if (err instanceof UnexpectedAnswer) reason = err.message;
+    console.error(`Polymarket sync: ${reason}`);
+    data = { status: 'source_unavailable', reason };
   }
   cache.set(address, { data, ts: Date.now() });
   return data;
