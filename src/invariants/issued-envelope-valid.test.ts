@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
+import { stripComments } from './verdict-revocation.js';
 
 const keys = vi.hoisted(() => ({ priv: '' }));
 
@@ -100,12 +101,9 @@ const ISSUERS: Record<string, Array<Record<string, () => Promise<Issued>>>> = {
   }],
 };
 
-/** Code only, so a mention in a comment does not count. */
-const codeOf = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-
 /** Calls of resolveAAE( in a source, and whether it builds an envelope around it, which would skip the limit. */
 function envelopes(text: string): { resolved: number; around: boolean } {
-  const code = codeOf(text);
+  const code = stripComments(text);
   return { resolved: code.match(/\bresolveAAE\(/g)?.length ?? 0, around: /\b(defaultAAE|buildDefaultAAE)\(/.test(code) };
 }
 

@@ -15,8 +15,8 @@ const OWN_PATTERN = [
   'src/schemas/claim-fields.test.ts', // open: ops FIX-FELDWAECHTER-KOMMENTAR-1224
 ];
 
-/** A regular expression for a whole block comment: escaped slash and star, then a class, a dot or a group. */
-const BLOCK_PATTERN = /\\\/\\\*[[.(]/;
+/** A regular expression for a whole block comment: its start, a class, a dot or a group, its end on the same line. */
+const BLOCK_PATTERN = /\\\/\\\*[[.(].*\\\*\\\//;
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -83,7 +83,8 @@ describe('the check itself', () => {
     for (const rest of ['[\\s\\S]*?\\*\\/', '[^]*?\\*\\/', '.*?\\*\\/', '(?:.|\\n)*?\\*\\/']) {
       expect(BLOCK_PATTERN.test(`text.replace(/${open}${rest}/g, '')`), rest).toBe(true);
     }
-    // Looks at the start of a line and removes nothing.
+    // The path '/internal/*', and a look at the start of a line. Neither removes anything.
+    expect(BLOCK_PATTERN.test(`/app\\.use\\(\\s*['"]\\/internal${open}['"]\\s*,/`)).toBe(false);
     expect(BLOCK_PATTERN.test(`/^\\s*(\\/\\/|\\*|${open})/.test(line)`)).toBe(false);
   });
 

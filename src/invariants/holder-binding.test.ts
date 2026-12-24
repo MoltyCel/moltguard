@@ -5,6 +5,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { stripComments } from './verdict-revocation.js';
 
 const ROOT = join(__dirname, '..', '..');
 const DOC = join(ROOT, 'docs', 'invariants', 'holder-binding-before-signing.md');
@@ -60,15 +61,9 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
-/** Code only: line comments and block comments removed, so a mention in prose does not count. */
+/** Code only, so a mention in prose does not count. */
 function code(path: string): string {
-  return codeOf(readFileSync(join(ROOT, path), 'utf8'));
-}
-
-function codeOf(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  return stripComments(readFileSync(join(ROOT, path), 'utf8'));
 }
 
 /** requireHolderBinding( between the route registration that holds `call` and `call` itself. */
@@ -106,8 +101,8 @@ describe('invariant: holder binding before signing', () => {
   });
 
   it('sees a signer behind a string that holds a slash and a star', () => {
-    expect(signs(codeOf("const accept = '*/*';\nawait createJWS(p);\n/** The next function. */"))).toBe(true);
-    expect(signs(codeOf("const accept = '*/*';\n// createJWS(p)\n/* createJWS(p) */"))).toBe(false);
+    expect(signs(stripComments("const accept = '*/*';\nawait createJWS(p);\n/** The next function. */"))).toBe(true);
+    expect(signs(stripComments("const accept = '*/*';\n// createJWS(p)\n/* createJWS(p) */"))).toBe(false);
   });
 
   for (const r of rows.filter((x) => x.rule === 'binding')) {

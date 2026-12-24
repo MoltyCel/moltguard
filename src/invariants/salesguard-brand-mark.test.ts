@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
+import { stripComments } from './verdict-revocation.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 process.env.MOLTGUARD_SIGNING_KEY = Buffer.from(
@@ -141,12 +142,11 @@ function sources(dir: string): string[] {
     return p.endsWith('.ts') && !p.endsWith('.test.ts') && !p.endsWith('.d.ts') ? [p] : [];
   });
 }
-const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 const count = (text: string, re: RegExp) => [...text.matchAll(re)].length;
 
 /** What is wrong with a file that reads brands; empty when nothing is. */
 function unmarked(text: string): string[] {
-  const c = code(text);
+  const c = stripComments(text);
   const out: string[] = [];
   const signers = count(c, /\bcreateJWS\(/g);
   if (count(c, /\.\.\.UNPROVEN_BRAND\b/g) < signers) out.push('signs a subject without ...UNPROVEN_BRAND');
@@ -159,15 +159,15 @@ describe('sources that handle a brand', () => {
   const files = sources(join(ROOT, 'src')).map((p) => ({ name: relative(ROOT, p), text: readFileSync(p, 'utf8') }));
 
   it('only the known files read the brand tables', () => {
-    const readers = files.filter((f) => /\b(FROM|JOIN|INTO|UPDATE)\s+(brands|products|resellers)\b/i.test(code(f.text)));
+    const readers = files.filter((f) => /\b(FROM|JOIN|INTO|UPDATE)\s+(brands|products|resellers)\b/i.test(stripComments(f.text)));
     expect(readers.map((f) => f.name)).toEqual(['src/services/salesguard-db.ts']);
-    const users = files.filter((f) => /salesguard-db\.js/.test(code(f.text))).map((f) => f.name).sort();
+    const users = files.filter((f) => /salesguard-db\.js/.test(stripComments(f.text))).map((f) => f.name).sort();
     expect(users).toEqual(['src/routes/salesguard.ts', SERVICE]);
   });
 
   it('each of them carries the mark wherever it signs', () => {
     const service = files.find((f) => f.name === SERVICE)!;
-    expect(count(code(service.text), /\bcreateJWS\(/g)).toBe(2);
+    expect(count(stripComments(service.text), /\bcreateJWS\(/g)).toBe(2);
     for (const name of [SERVICE, 'src/routes/salesguard.ts']) {
       expect(unmarked(files.find((f) => f.name === name)!.text), name).toEqual([]);
     }
