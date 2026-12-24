@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { calculatePredictionScore } from '../services/prediction-scoring.js';
+import { calculatePredictionScore, currentScore } from '../services/prediction-scoring.js';
 
 type Row = Record<string, any>;
 const row = (n: number, stored: number, bets: number, volume: string, breakdown: Row): Row => ({
@@ -70,6 +70,7 @@ vi.mock('../services/credential.js', () => ({
 }));
 
 const { default: prediction, vcPredictionRoute } = await import('../routes/prediction.js');
+const { CURRENT_SCORE_SQL } = await import('../services/prediction-db.js');
 
 const get = async (path: string) => ((await (await prediction.request(path)).json()) as any);
 
@@ -120,6 +121,12 @@ describe('a stored score that counted a win rate is served without it', () => {
 });
 
 describe('the leaderboard is ordered by the score it shows', () => {
+  // The SQL is written out, so each weight is compared on its own.
+  it.each(PARTS)('the SQL that sorts weighs %s as currentScore does', (part) => {
+    const alone = { prediction_score: 7, score_breakdown: Object.fromEntries(PARTS.map((p) => [p, p === part ? 100 : 0])) };
+    expect(sqlValue(CURRENT_SCORE_SQL, alone)).toBe(currentScore(alone).prediction_score);
+  });
+
   it('also where old and new rows mix, and across pages', async () => {
     // By the stored scores this row is last; by today's it is among the first three.
     const last = old(7, 10, 200, '900', [33, 59, 10, 0, 100]);

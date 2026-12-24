@@ -12,15 +12,16 @@ parts `calculatePredictionScore` has today: `roi`, `volume`, `sampleSize` and
 2. Every function in `src/services/prediction-db.ts` that returns a wallet row
    passes it through `currentScore()`.
 3. The leaderboard and the market route sort by the same number.
-   `CURRENT_SCORE_SQL` is built from the same weights.
+   `CURRENT_SCORE_SQL` in `prediction-db.ts` is written out with the same
+   weights, because `invariants/sql-statements.ts` cannot follow an import.
 
 ## Checked by
 
 `src/invariants/prediction-score-parts.test.ts` runs the leaderboard, the profile, the market route and the credential route over
 rows as the live leaderboard served them on 2026-12-24. It fails when an answer
 names another part, when a score differs from its parts, when the order differs
-from the scores shown, or when another file under `src/` reads
-`prediction_score` in SQL.
+from the scores shown, when a weight in the SQL differs from the calculation, or
+when another file under `src/` reads `prediction_score` in SQL.
 
 `src/middleware/issuance-proof.ts` is allowed to read the column. It only asks
 whether the score is 0, and a wallet with trades has at least 2 either way.
@@ -33,7 +34,8 @@ whether the score is 0, and a wallet with trades has at least 2 either way.
   lists wallets with an event on the market. A sync that stores such an event also
   stores the score by today's parts.
 - `recency` is the value of the last sync.
-- The test evaluates the ORDER BY expression itself; it has no Postgres.
+- The test evaluates the ORDER BY expression itself; it has no Postgres. That
+  PostgreSQL accepts the statements is asked by `db-role.test.ts`.
 
 ## Origin
 

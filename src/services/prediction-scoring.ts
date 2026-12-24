@@ -39,11 +39,6 @@ export function currentScore<W extends { prediction_score: number; score_breakdo
   return { ...row, prediction_score: scoreOf(breakdown), score_breakdown: breakdown };
 }
 
-/** The same number in SQL, to sort by: built from the same weights. */
-export const CURRENT_SCORE_SQL = `COALESCE(ROUND((${
-  PARTS.map((part) => `(score_breakdown->>'${part}')::numeric * ${WEIGHTS[part]}`).join(' + ')
-}) / ${WEIGHT_SUM}), prediction_score)`;
-
 export function calculatePredictionScore(stats: {
   totalBets: number;
   totalVolume: number;

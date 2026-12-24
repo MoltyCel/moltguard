@@ -1,9 +1,19 @@
 import { query } from "./db.js";
-import { CURRENT_SCORE_SQL, ScoreResult, currentScore } from "./prediction-scoring.js";
+import { ScoreResult, currentScore } from "./prediction-scoring.js";
 
 // Every row that leaves this file carries the score by today's parts
 // (docs/invariants/prediction-score-parts.md): rows last synced before
 // 2026-11-11 store one that counts an invented win rate.
+
+/**
+ * The number currentScore() computes, in SQL, to sort by. Written out because
+ * invariants/sql-statements.ts reads every statement from the source and cannot
+ * follow an import; prediction-score-parts.test.ts holds it to the weights.
+ */
+export const CURRENT_SCORE_SQL = `COALESCE(ROUND((
+  (score_breakdown->>'roi')::numeric * 25 +(score_breakdown->>'volume')::numeric * 15
+  + (score_breakdown->>'sampleSize')::numeric * 20 + (score_breakdown->>'recency')::numeric * 10
+) / 70), prediction_score)`;
 
 export interface PredictionWallet {
   id: number;
