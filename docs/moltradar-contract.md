@@ -95,8 +95,21 @@ Full operator decomposition for one market (backs the detail view).
 
 ## 3. `GET /radar/operators`  — free
 
-Operator ranking by markets / wallet count. (Own namespace — does not touch the existing
-`/prediction/leaderboard`.)
+Up to 50 operators, ranked by number of markets. (Own namespace — does not touch the existing
+`/prediction/leaderboard`.) The answer is not signed; the signed feed is `/radar/clusters`.
+
+```json
+{
+  "entries": [
+    { "operator": "0x6f12...14db", "markets": 61, "wallets": 45, "identitySource": "erc8004:polygon:owner" }
+  ],
+  "total": 1,
+  "_meta": { "service": "moltradar", "version": "1.5.0", "pricingTier": "free" }
+}
+```
+
+- `wallets` — the largest number of identified wallets the operator has on one market.
+- `total` — number of entries in this answer.
 
 ---
 

@@ -586,6 +586,18 @@ export const spec: OpenAPIV3_1.Document = {
           markets: { type: 'array', items: { type: 'object', additionalProperties: true } },
           signature: { type: 'object', additionalProperties: true },
         } },
+      RadarOperators: { type: 'object', additionalProperties: true, description: 'MoltRadar operator ranking. Not signed.',
+        required: ['entries', 'total', '_meta'],
+        properties: {
+          entries: { type: 'array', maxItems: 50, items: { type: 'object', required: ['operator', 'markets', 'wallets', 'identitySource'], properties: {
+            operator: { type: 'string', description: 'On-chain owner address of the wallets' },
+            markets: { type: 'integer', description: 'Number of prediction markets the operator holds a position in' },
+            wallets: { type: 'integer', description: 'Largest number of identified wallets of this operator on one market' },
+            identitySource: { type: 'string' },
+          } } },
+          total: { type: 'integer', description: 'Number of entries in this answer' },
+          _meta: { type: 'object', additionalProperties: true },
+        } },
       GraphScoreEdge: { type: 'object', additionalProperties: true, properties: { fromDid: { type: 'string' }, toDid: { type: 'string' }, score: { type: 'number' }, edgeType: { type: 'string' } } },
       GraphNeighbours: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, neighbours: { type: 'array', items: { type: 'object', additionalProperties: true } } } },
       GraphStats: { type: 'object', additionalProperties: true, properties: { totalNodes: { type: 'integer' }, totalEdges: { type: 'integer' }, avgDegree: { type: 'number' } } },
@@ -1286,10 +1298,10 @@ export const spec: OpenAPIV3_1.Document = {
           '503': { description: 'radar_data_stale: the data is older than 12 hours and is not served' } } },
     },
     '/radar/operators': {
-      get: { tags: ['prediction-markets'], summary: 'Operator ranking (signed)',
-        description: `MoltRadar: on-chain operators ranked by number of prediction markets and identified-wallet count. Same EdDSA-JWS signing as /radar/clusters (key ${signingKid()}). Free.`,
+      get: { tags: ['prediction-markets'], summary: 'Operator ranking',
+        description: 'MoltRadar: on-chain operators ranked by number of prediction markets, up to 50, each with its identified-wallet count. Unlike /radar/clusters, this answer is not signed. Free.',
         operationId: 'getRadarOperators',
-        responses: { '200': { description: 'Operator ranking', content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: { '200': { description: 'Operator ranking', content: { 'application/json': { schema: { '$ref': '#/components/schemas/RadarOperators' } } } },
           '503': { description: 'radar_data_stale: the data is older than 12 hours and is not served' } } },
     },
     '/radar/market/{id}': {
