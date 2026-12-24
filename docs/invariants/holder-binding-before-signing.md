@@ -60,6 +60,10 @@ gate in front of every issuer listed as `binding` below and in front of
 revoked. Behaviour: `src/services/challenge.revoked-did.test.ts` and
 `src/routes/skill.revoked-author.test.ts`.
 
+24.12.2026, ops FIX-REGISTERKEY-1223: `POST /vc/register-key` replaces no key any
+more, so MoltGuard has no writer of `agents` left and the row below is gone. See
+agent-key-one-writer.md.
+
 ## Adding a signer
 
 A new call to `createJWS` needs a row here in the same change. Use `binding`
@@ -107,4 +111,3 @@ the route registration and it.
 | wallet_attestations | src/routes/wallet.ts | src/routes/wallet.ts | INSERT INTO wallet_attestations | binding | subject is `did` from the body; the wallet signs a message naming the DID and the nonce too |
 | endorsements | src/routes/webhooks.ts | src/routes/webhooks.ts | UPDATE endorsements | exempt | AEOESS webhook: body verified against the AEOESS JWKS; the DID comes from `did_bridges`, not from the request |
 | trust_score_cache | src/routes/webhooks.ts | src/routes/webhooks.ts | DELETE FROM trust_score_cache | exempt | cache invalidation after a verified AEOESS event; deleting forces a recompute and adds nothing |
-| agents | src/services/challenge.ts | src/routes/challenge.ts | registerPublicKey( | exempt | writes `public_key_hex` only, which the score does not read; replacing a key requires a challenge signed with the key on record (`verifyBinding`) |
