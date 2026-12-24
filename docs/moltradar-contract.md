@@ -21,7 +21,7 @@ Markets dominated by a single operator cluster, ranked.
 ### Query params
 | param | type | default | notes |
 |---|---|---|---|
-| `limit` | int | 20 | max 100 |
+| `limit` | int | 20 | 1 to 100; larger is cut to 100, below 1 gives the default |
 | `min_wallets` | int | 5 | min identified wallets; filters down and up |
 | `sort` | enum | `wallets` | `wallets` \| `net` \| `value` |
 | `open_only` | bool | true | only currently-open markets |

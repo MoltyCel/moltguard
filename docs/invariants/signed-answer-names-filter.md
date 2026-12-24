@@ -7,6 +7,8 @@ reads.
 
 - The values are the ones the handler used, after defaults and limits. Text
   from the caller is not signed.
+- A `limit` lies between 1 and 100. A larger value is cut to 100; zero, a
+  negative value or text gives the default.
 - A condition the server adds, such as the day `open_only` is measured
   against, belongs in the same field.
 
@@ -24,6 +26,9 @@ The scan covers query parameters. Routes that sign a request body fall under
 23.12.2026, internal finding: `GET /radar/clusters?min_wallets=999999` returned
 a signed `count: 0` with an empty list. The payload held `generated`, `count`
 and `markets`, so the token read as "there are no clusters".
+
+24.12.2026 (ops FIX-RADAR-LIMIT-1223): `limit=-5` cut the last five markets off
+the list, and the signed filter named `limit: -5`.
 
 ## Adding a route
 
