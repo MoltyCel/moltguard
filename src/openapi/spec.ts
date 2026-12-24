@@ -506,7 +506,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'personal_sign (EIP-191) by the wallet over "MolTrust prediction wallet v1\\naction: <link|issue>\\n'
               + 'address: <address lowercase>\\ndid: <did>\\nnonce: <proof.nonce>". EOA only.',
           },
-          platform: { type: 'string', default: 'polymarket' },
+          platform: { type: 'string', enum: ['polymarket'], default: 'polymarket', description: 'Track records are read from Polymarket only; any other value is refused' },
           authorizationEnvelope: { type: 'object', additionalProperties: true },
         },
       },
@@ -581,7 +581,7 @@ export const spec: OpenAPIV3_1.Document = {
         required: ['address', 'platform', 'linked_did', 'didRevoked', 'predictionScore', 'totalBets', 'lastSynced', 'synced', 'syncStatus'],
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
-          platform: { type: 'string' },
+          platform: { type: 'string', enum: ['polymarket'] },
           linked_did: { type: ['string', 'null'] },
           didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
@@ -598,7 +598,7 @@ export const spec: OpenAPIV3_1.Document = {
         required: ['address', 'platform', 'linked_did', 'didRevoked', 'predictionScore', 'scoreBreakdown', 'totalBets', 'totalVolume', 'netPnl', 'lastSynced', 'recentEvents'],
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
-          platform: { type: 'string' },
+          platform: { type: 'string', enum: ['polymarket'] },
           linked_did: { type: ['string', 'null'] },
           didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
@@ -671,7 +671,7 @@ export const spec: OpenAPIV3_1.Document = {
                 properties: {
                   id: { type: 'string', description: 'The did from the request' },
                   wallet: { type: 'string' },
-                  platform: { type: 'string' },
+                  platform: { type: 'string', enum: ['polymarket'], description: 'Where the record comes from' },
                   predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
                   scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
                   trackRecord: { type: 'object', required: ['totalBets', 'totalVolume', 'netPnl'], properties: {
@@ -679,8 +679,8 @@ export const spec: OpenAPIV3_1.Document = {
                     totalVolume: { type: 'number', description: 'USDC' },
                     netPnl: { type: 'number', description: 'USDC' },
                   } },
-                  period: { type: 'object', required: ['from', 'to'], properties: {
-                    from: { type: 'string', format: 'date-time', description: 'When the wallet was registered with MolTrust' },
+                  period: { type: 'object', required: ['to'], description: 'The time trackRecord covers', properties: {
+                    from: { type: 'string', format: 'date-time', description: 'First trade of the wallet on Polymarket. Missing when Polymarket did not name it at issuance' },
                     to: { type: 'string', format: 'date-time', description: 'Last sync of the record' },
                   } },
                   authorizationEnvelope: { type: 'object', additionalProperties: true },
@@ -1404,6 +1404,7 @@ export const spec: OpenAPIV3_1.Document = {
         requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletProofRequest' } } } },
         responses: {
           '200': { description: 'Registered or linked', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletLink' } } } },
+          '400': { description: 'unsupported_platform: platform names another source than Polymarket; or address or did is malformed' },
           '401': { description: 'did sent without a valid walletSignature or proof' },
           '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
         } },
@@ -1461,6 +1462,7 @@ export const spec: OpenAPIV3_1.Document = {
         requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletProofRequest' } } } },
         responses: {
           '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionTrackCredential' } } } },
+          '400': { description: 'unsupported_platform: platform names another source than Polymarket; or address or did is missing' },
           '401': { description: 'walletSignature or proof missing or invalid' },
           '403': { description: 'nonce issued for another DID' },
           '404': { description: 'prediction_data_missing: no track record for this wallet' },

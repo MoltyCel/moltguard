@@ -23,7 +23,8 @@ Since 2026-12-23.
 - `src/routes/prediction.holder-binding.test.ts` and
   `src/middleware/issuance-proof.test.ts` cover the 7 days.
 - `src/scripts/check_prediction_sync.ts` runs the same reader against the live
-  API for one wallet whose trades date from 2024. The daily selftest on the
+  API for one wallet whose trades date from 2024, and compares its first trade
+  (`prediction-credential-source.md`). The daily selftest on the
   server calls it (`c-prediction-sync-delivers` in moltrust-api). CI does not:
   a Polymarket outage must not turn a pull request red.
 

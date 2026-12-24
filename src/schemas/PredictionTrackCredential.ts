@@ -1,7 +1,7 @@
 export interface PredictionTrackCredentialSubject {
   id: string;
   wallet: string;
-  platform: string;
+  platform: "polymarket";
   predictionScore: number;
   scoreBreakdown: {
     roi: number;
@@ -15,7 +15,9 @@ export interface PredictionTrackCredentialSubject {
     netPnl: number;
   };
   period: {
-    from: string;
+    /** First trade of the wallet. Missing when Polymarket did not name it. */
+    from?: string;
+    /** Last sync of the record. */
     to: string;
   };
   anchorTx?: string;

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2026-12-24 (ops FIX-PREDICTION-VC-ANGABEN-1223)
+
+- `period.from` in a `PredictionTrackCredential` is the wallet's first trade on
+  Polymarket. Until now it was the day the wallet was registered with MolTrust,
+  while `trackRecord` covered its whole history. The field is missing when
+  Polymarket does not name the first trade at issuance.
+- `POST /prediction/wallet-link` and `POST /vc/prediction/issue` answer 400
+  `unsupported_platform` when `platform` is anything but `polymarket`. Nothing
+  is stored or charged. Until now any text was accepted and signed, although
+  the figures always came from Polymarket.
+- `platform` is `polymarket` in every prediction answer, also for wallets
+  registered under another name before.
+
 ## Unreleased — 2026-12-24 (ops FIX-WIDERRUF-ANZEIGE-MG-1223)
 
 - Answers that show a rating next to a DID say whether that DID is revoked:

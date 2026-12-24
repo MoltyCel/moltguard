@@ -14,6 +14,7 @@ const recorded = (name: string) =>
 let activity: any;
 let stats: any;
 let volume: any;
+let first: any;
 let calls: string[];
 const realFetch = globalThis.fetch;
 
@@ -21,12 +22,14 @@ beforeEach(() => {
   activity = recorded('v2-activity.json');
   stats = recorded('v2-user-stats.json');
   volume = recorded('v2-user-volume.json');
+  first = recorded('v2-activity-first.json');
   calls = [];
   clearWalletActivityCache();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   globalThis.fetch = (async (url: string) => {
     calls.push(String(url));
-    const { pathname } = new URL(String(url));
+    const { pathname, searchParams } = new URL(String(url));
+    if (searchParams.get('sort_direction') === 'ASC') return Response.json(first);
     return Response.json(pathname === '/v2/activity' ? activity : pathname === '/v2/user-stats' ? stats : volume);
   }) as typeof fetch;
 });
@@ -100,12 +103,17 @@ describe('an answer in another shape is no answer', () => {
 describe('the live check', () => {
   it('finds nothing in the recorded answers', async () => {
     expect(await check(0)).toEqual([]);
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
+  });
+  it('reports a first trade that is not the first', async () => {
+    first = { data: [recorded('v2-activity.json').data[0]] };
+    expect(await check(0)).toEqual(['the first trade is 2024-11-13T09:16:49.000Z, expected 2024-10-14T15:15:52.000Z']);
   });
   it('reports a source that has gone, after three tries', async () => {
     globalThis.fetch = (async (url: string) => { calls.push(String(url)); return new Response('{}', { status: 410 }); }) as typeof fetch;
-    expect(await check(0)).toEqual(['the sync delivers nothing: source_unavailable (activity answered 410)']);
-    expect(calls).toHaveLength(9);
+    expect(await check(0)).toEqual(['the sync delivers nothing: source_unavailable (activity answered 410)',
+      'the first trade is null, expected 2024-10-14T15:15:52.000Z']);
+    expect(calls).toHaveLength(12);
   });
   it('one failed try is no finding', async () => {
     const answers = globalThis.fetch;
