@@ -71,6 +71,7 @@ app.get('/api/agent/detail/:address', async (c) => {
       did: profile.did,
       displayName: profile.displayName,
       verified: profile.verified,
+      revoked: profile.revoked,
       reputationScore: profile.reputationScore,
       totalRatings: profile.totalRatings,
       hasCredentials: profile.hasCredentials,
