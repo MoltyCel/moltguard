@@ -181,4 +181,9 @@ describe('sources that handle a brand', () => {
     expect(unmarked('return { verified: true }')).toHaveLength(1);
     expect(unmarked('return { brand_verified: true }')).toHaveLength(1);
   });
+
+  it('sees an answer behind a string that holds a slash and a star', () => {
+    expect(unmarked("const accept = '*/*';\nreturn { verified: true };\n/** The next function. */")).toHaveLength(1);
+    expect(unmarked("const accept = '*/*';\n// verified: true\n/* verified: true */")).toEqual([]);
+  });
 });

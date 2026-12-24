@@ -217,6 +217,13 @@ describe('the scan itself', () => {
     expect(sites(file(helper))).toEqual(['src/routes/x.ts /y since']);
   });
 
+  it('reports a handler behind a string that holds a slash and a star', () => {
+    const handler = `app.get('/x', async (c) => { const m = c.req.query('min'); return c.json(await createJWS({ m })); });`;
+    const scan = (src: string) => sites(file(stripComments(src)));
+    expect(scan(`const accept = '*/*';\n${handler}\n/** The next route. */`)).toEqual(['src/routes/x.ts /x min']);
+    expect(scan(`const accept = '*/*';\n// ${handler}\n/* ${handler} */`)).toEqual([]);
+  });
+
   it('reports a parameter it cannot name', () => {
     const src = `app.get('/x', async (c) => { const { min } = c.req.query(); return c.json(await createJWS({ min })); });`;
     expect(sites(file(src))).toEqual(['src/routes/x.ts /x *']);
