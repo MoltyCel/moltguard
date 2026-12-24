@@ -7,13 +7,13 @@ is there.
 - Data another program prepares for MoltGuard goes into `data/`:
   `data/radar_store.json` from `scripts/moltradar-cron.sh`,
   `data/moltguard_events.json` from `agents/moltguard.py scan-events` in
-  moltrust-api. Both are in `.gitignore`, because the deploy wants a clean
-  checkout.
+  moltrust-api. Both are in `.gitignore`. Without that, moltrust-api's hourly
+  check of the checkouts reports them as changes made by hand.
 - No source names a parent of the working directory, the home directory or a path
   below `/home`. `src/secretsFile.ts` is the one exception: it asks for the home
   directory only when `MOLTRUST_SECRETS_FILE` is not set, and on the server it is
   set.
-- In that directory the service can write to `data/trust-proofs` only.
+- In its directory the service can write to `data/trust-proofs` only.
 
 The test `src/invariants/own-files.test.ts` searches the sources and asks
 `GET /events/feed` with a file in either place. It does not follow a path that
