@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../config.js';
 import { publicKeyHexFor, signingKid } from '../crypto/credential-keys.js';
 import { paymentAddress } from '../paymentAddress.js';
-import { databaseReachable } from '../services/db.js';
+import { databaseReachable } from '../services/database-reachable.js';
 import { gateLogStats } from '../services/gateLog.js';
 import { gateStats } from '../middleware/x402.js';
 import { freeTierStats, FREE_CALLS_PER_MONTH, NET_DAILY_CAP, HOW_TEXT } from '../services/free-tier.js';
