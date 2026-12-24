@@ -603,7 +603,7 @@ export const spec: OpenAPIV3_1.Document = {
       GraphStats: { type: 'object', additionalProperties: true, properties: { totalNodes: { type: 'integer' }, totalEdges: { type: 'integer' }, avgDegree: { type: 'number' } } },
       FlagSummary: { type: 'object', additionalProperties: true, properties: { flagId: { type: 'string' }, severity: { type: 'string' }, target: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } } },
       FlagList: { type: 'array', items: { '$ref': '#/components/schemas/FlagSummary' } },
-      FlagTrackRecord: { type: 'object', additionalProperties: true, properties: { totalFlags: { type: 'integer' }, resolvedCount: { type: 'integer' }, openCount: { type: 'integer' } } },
+      FlagTrackRecord: { type: 'object', additionalProperties: true, properties: { settled_flags: { type: 'integer', description: 'Flags whose market has settled' }, computed_at: { type: 'string', format: 'date-time' } } },
       FlagRecordResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, flagId: { type: 'string' } } },
       AAEEvalResult: { type: 'object', additionalProperties: true, description: 'AAE permission evaluation verdict.',
         properties: { decision: { type: 'string', enum: ['permit','deny','indeterminate'] }, reasons: { type: 'array', items: { type: 'string' } }, constraints: { type: 'object', additionalProperties: true } } },
@@ -1363,7 +1363,7 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Recorded', content: { 'application/json': { schema: { '$ref': '#/components/schemas/FlagRecordResult' } } } } } },
     },
     '/api/flags/track-record': {
-      get: { tags: ['agent-flags'], summary: 'Aggregated flag track-record (open vs resolved)', operationId: 'getFlagTrackRecord',
+      get: { tags: ['agent-flags'], summary: 'Number of flags whose market has settled', operationId: 'getFlagTrackRecord',
         responses: { '200': { description: 'Track record', content: { 'application/json': { schema: { '$ref': '#/components/schemas/FlagTrackRecord' } } } } } },
     },
     '/api/flags/{flagId}': {
