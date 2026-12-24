@@ -5,6 +5,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { stripComments } from './verdict-revocation.js';
 
 const ROOT = join(__dirname, '..', '..');
 const DOC = join(ROOT, 'docs', 'invariants', 'holder-binding-before-signing.md');
@@ -60,11 +61,9 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
-/** Code only: line comments and block comments removed, so a mention in prose does not count. */
+/** Code only, so a mention in prose does not count. */
 function code(path: string): string {
-  return readFileSync(join(ROOT, path), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+  return stripComments(readFileSync(join(ROOT, path), 'utf8'));
 }
 
 /** requireHolderBinding( between the route registration that holds `call` and `call` itself. */
@@ -78,6 +77,9 @@ function expectGateBefore(routeFile: string, call: string) {
   const gate = src.lastIndexOf('requireHolderBinding(', at);
   expect(gate, `no requireHolderBinding( between the handler start and ${call} in ${routeFile}`).toBeGreaterThan(handler);
 }
+
+/** A call of createJWS(, not its definition. */
+const signs = (src: string) => /(^|[^.\w])createJWS\(/.test(src.replace(/export async function createJWS\(/, ''));
 
 const files = sourceFiles(join(ROOT, 'src')).map((p) => relative(ROOT, p).split('\\').join('/'));
 const rows = tableRows();
@@ -94,8 +96,13 @@ describe('invariant: holder binding before signing', () => {
   });
 
   it('every file that calls createJWS( has a row, and every row still calls it', () => {
-    const callers = files.filter((p) => /(^|[^.\w])createJWS\(/.test(code(p).replace(/export async function createJWS\(/, '')));
+    const callers = files.filter((p) => signs(code(p)));
     expect(callers.sort()).toEqual(rows.map((r) => r.signer).sort());
+  });
+
+  it('sees a signer behind a string that holds a slash and a star', () => {
+    expect(signs(stripComments("const accept = '*/*';\nawait createJWS(p);\n/** The next function. */"))).toBe(true);
+    expect(signs(stripComments("const accept = '*/*';\n// createJWS(p)\n/* createJWS(p) */"))).toBe(false);
   });
 
   for (const r of rows.filter((x) => x.rule === 'binding')) {

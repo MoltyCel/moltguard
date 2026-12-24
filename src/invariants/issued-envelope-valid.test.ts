@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
+import { stripComments } from './verdict-revocation.js';
 
 const keys = vi.hoisted(() => ({ priv: '' }));
 
@@ -100,6 +101,12 @@ const ISSUERS: Record<string, Array<Record<string, () => Promise<Issued>>>> = {
   }],
 };
 
+/** Calls of resolveAAE( in a source, and whether it builds an envelope around it, which would skip the limit. */
+function envelopes(text: string): { resolved: number; around: boolean } {
+  const code = stripComments(text);
+  return { resolved: code.match(/\bresolveAAE\(/g)?.length ?? 0, around: /\b(defaultAAE|buildDefaultAAE)\(/.test(code) };
+}
+
 beforeAll(async () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   keys.priv = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })).toString('base64');
@@ -150,6 +157,13 @@ describe('invariant: an issued envelope is valid', () => {
     expect([at(MAX_TTL), at(MAX_TTL + 1)]).toEqual([true, false]);
   });
 
+  it('sees a call behind a string that holds a slash and a star', () => {
+    const behind = (call: string) => envelopes(`const accept = '*/*';\n${call}\n/** The next function. */`);
+    expect(behind('resolveAAE(issuer, did);')).toEqual({ resolved: 1, around: false });
+    expect(behind('defaultAAE(issuer, did);')).toEqual({ resolved: 0, around: true });
+    expect(behind('// resolveAAE(a); defaultAAE(b)')).toEqual({ resolved: 0, around: false });
+  });
+
   it('every resolveAAE( call in the sources has an issuer above', () => {
     const root = join(__dirname, '..', '..');
     const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
@@ -160,11 +174,9 @@ describe('invariant: an issued envelope is valid', () => {
     for (const p of files(join(root, 'src'))) {
       const rel = relative(root, p).split('\\').join('/');
       if (rel === 'src/lib/aae.ts') continue;
-      const code = readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
-      const n = code.match(/\bresolveAAE\(/g)?.length ?? 0;
-      if (n) found[rel] = n;
-      // The two ways around resolveAAE() would skip the limit.
-      expect(code, `${rel} builds an envelope without resolveAAE()`).not.toMatch(/\b(defaultAAE|buildDefaultAAE)\(/);
+      const { resolved, around } = envelopes(readFileSync(p, 'utf8'));
+      if (resolved) found[rel] = resolved;
+      expect(around, `${rel} builds an envelope without resolveAAE()`).toBe(false);
     }
     expect(found).toEqual(Object.fromEntries(Object.entries(ISSUERS).map(([f, c]) => [f, c.length])));
   });
