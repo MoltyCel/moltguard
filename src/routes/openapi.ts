@@ -9,7 +9,7 @@ import { spec } from '../openapi/spec.js';
 
 const app = new Hono();
 
-app.get('/openapi.json', async (c) => c.json(await withMarketExamples(spec)));
+app.get('/openapi.json', (c) => c.json(withMarketExamples(spec)));
 
 /** Where the MolTrust MCP server answers (streamable HTTP), and its card. */
 export const MCP_ENDPOINT = 'https://api.moltrust.ch/mcp';
