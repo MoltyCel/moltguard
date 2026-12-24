@@ -1277,7 +1277,7 @@ export const spec: OpenAPIV3_1.Document = {
         description: `MoltRadar: prediction markets where the ERC-8004-identified wallets (the identity-carrying subset, NOT total holders) resolve to a single on-chain operator. Fields: identifiedWallets, distinctOperators, netDirection/netSize, concentration. EdDSA-JWS signed — verify against ${signingKid()} (JWKS at /.well-known/jwks.json). The signed payload is {generated, filters, count, markets}; filters holds the values applied to this answer, so count is the number of markets after them. Free (in X402_FREE_PATHS).`,
         operationId: 'getRadarClusters',
         parameters: [
-          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, maximum: 100 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 } },
           { name: 'min_wallets', in: 'query', schema: { type: 'integer', default: 5 } },
           { name: 'sort', in: 'query', schema: { type: 'string', enum: ['wallets', 'net', 'value'], default: 'wallets' } },
           { name: 'open_only', in: 'query', schema: { type: 'boolean', default: true } },
