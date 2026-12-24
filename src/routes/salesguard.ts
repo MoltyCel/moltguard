@@ -136,7 +136,7 @@ app.get('/salesguard/reseller/verify/:reseller_did', async (c) => {
       return c.json({ error: 'missing_field', message: 'reseller_did is required' }, 400);
     }
     const result = await verifyReseller(resellerDid);
-    return c.json(result);
+    return c.json(result, result.authorized === null ? 503 : 200);
   } catch (e: any) {
     console.error('[Salesguard] reseller/verify error:', e);
     return c.json({ error: 'internal_error', message: 'Verification failed' }, 500);

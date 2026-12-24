@@ -30,8 +30,9 @@ mark, and neither file contains a literal `verified: true`.
 ## Limits
 
 `GET /salesguard/reseller/verify/{reseller_did}` still answers `authorized: true`
-for an unexpired authorization. That says the registrant of the named brand
-authorized the reseller, and has to be read together with `brand_verified`.
+for an unexpired authorization of a reseller whose DID is not revoked. That says
+the registrant of the named brand authorized the reseller, and has to be read
+together with `brand_verified`.
 
 Credentials signed before this change have no mark and stay valid under their
 signature until they expire, at most one year after issuance for product

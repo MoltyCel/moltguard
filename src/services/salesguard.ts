@@ -3,6 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { signingKid } from '../crypto/credential-keys.js';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { revocationOf, type Revocation } from './revocation.js';
 import {
   createBrand, getBrandByApiKey, createProduct, getProduct,
   createReseller, getReseller,
@@ -206,9 +207,19 @@ export async function verifyReseller(resellerDid: string) {
   const now = new Date();
   const expired = reseller.expires_at && new Date(reseller.expires_at) < now;
 
+  // The authorization outlasts a revocation of the reseller's DID. No verdict
+  // when that cannot be read (docs/invariants/verdict-asks-revocation.md).
+  let revoked: Revocation | null;
+  try {
+    revoked = await revocationOf(resellerDid);
+  } catch {
+    return { reseller_did: resellerDid, authorized: null, error: 'revocation_status_unavailable' };
+  }
+
   return {
     reseller_did: resellerDid,
-    authorized: !expired,
+    authorized: !expired && !revoked,
+    reseller_revoked: revoked,
     brand: {
       name: reseller.brand_name,
       did: reseller.brand_did,

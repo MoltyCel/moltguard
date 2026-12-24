@@ -43,6 +43,9 @@ vi.mock('../services/salesguard-db.js', () => ({
     skus.filter((s) => !tables.products.some((p) => p.product_id === s && p.brand_id === brand_id)),
 }));
 
+// The registry knows no revocation of the reseller.
+vi.mock('../services/revocation.js', () => ({ revocationOf: async () => null }));
+
 const { default: routes } = await import('../routes/salesguard.js');
 const { verifyJWS } = await import('../services/credential.js');
 
