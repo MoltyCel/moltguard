@@ -205,8 +205,8 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     output: {
       type: 'json',
       example: {
-        market_id: EXAMPLE_CONDITION_ID, wallets: 20, verified: 7,
-        avg_prediction_score: 61, herding: false,
+        marketId: EXAMPLE_CONDITION_ID, trackedWallets: 20, verifiedWallets: 7, averagePredictionScore: 61,
+        positionBreakdown: { yes: 12, no: 8 }, herdingDetected: false, topParticipants: [],
       },
     },
   },
@@ -318,11 +318,14 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     output: {
       type: 'json',
       example: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
-        type: ['VerifiableCredential'],
-        issuer: 'did:web:moltrust.ch',
-        issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: EXAMPLE_DID },
+        credential: {
+          '@context': ['https://www.w3.org/2018/credentials/v1'],
+          type: ['VerifiableCredential', 'PredictionTrackCredential'],
+          issuer: 'did:web:moltrust.ch',
+          issuanceDate: '2026-12-24T00:00:00.000Z',
+          expirationDate: '2027-03-24T00:00:00.000Z',
+          credentialSubject: {},
+        },
         jws: 'string',
       },
     },
