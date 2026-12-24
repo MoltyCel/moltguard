@@ -10,6 +10,25 @@
   the same 410 where it got 403 `did_revoked` before. A DID without a key still
   gets 403 `first_registration_locked`, an unknown DID 404 `did_not_found`.
 
+## Unreleased — 2026-12-23 (ops FIX-MARKE-NACHWEIS-1223)
+
+- `GET /salesguard/verify/{product_id}` answers `verified: false`,
+  `risk_level: "MEDIUM"` for a product it has a record of. Until now it
+  answered `verified: true`, `"LOW"`. The answer also carries `message`,
+  `brand_verified: false` and `brand_verification_note`. SalesGuard has no
+  check yet that a registrant owns the brand it names, so this applies to
+  every brand, including those registered before. A product without a record
+  still answers `verified: false`, `"HIGH"`.
+- `ProductProvenanceCredential` and `AuthorizedResellerCredential` carry
+  `brandVerified: false` and `brandVerificationNote` in the signed subject.
+  Credentials signed before this change do not have the fields and stay valid
+  until they expire. Treat a missing `brandVerified` as false.
+- `GET /salesguard/reseller/verify/{reseller_did}` (when it has a record) and
+  `POST /salesguard/brand/register` add `brand_verified: false` and
+  `brand_verification_note`. The meaning of `authorized` is unchanged: the
+  registrant of the named brand has authorized the reseller. Read it together
+  with `brand_verified`.
+
 ## Unreleased — 2026-12-23 (ops DEFEKT-MOLTGUARD-1223)
 
 - `POST /api/credential/verify` answers `valid: false` with
