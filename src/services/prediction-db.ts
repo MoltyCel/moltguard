@@ -11,7 +11,7 @@ import { ScoreResult, currentScore } from "./prediction-scoring.js";
  * follow an import; prediction-score-parts.test.ts holds it to the weights.
  */
 export const CURRENT_SCORE_SQL = `COALESCE(ROUND((
-  (score_breakdown->>'roi')::numeric * 25 +(score_breakdown->>'volume')::numeric * 15
+  (score_breakdown->>'roi')::numeric * 25 + (score_breakdown->>'volume')::numeric * 15
   + (score_breakdown->>'sampleSize')::numeric * 20 + (score_breakdown->>'recency')::numeric * 10
 ) / 70), prediction_score)`;
 
