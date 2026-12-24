@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../config.js';
 import { publicKeyHexFor, signingKid } from '../crypto/credential-keys.js';
 import { paymentAddress } from '../paymentAddress.js';
+import { databaseReachable } from '../services/database-reachable.js';
 import { gateLogStats } from '../services/gateLog.js';
 import { gateStats } from '../middleware/x402.js';
 import { freeTierStats, FREE_CALLS_PER_MONTH, NET_DAILY_CAP, HOW_TEXT } from '../services/free-tier.js';
@@ -24,8 +25,15 @@ try {
 
 app.get('/', (c) => c.html(landingHtml));
 
-app.get('/health', (c) =>
-  c.json({ status: 'ok', timestamp: new Date().toISOString() }),
+// 200 as long as the process answers: the public status page reads the code.
+// `database` is for the deploy, which rolls back when it is not "connected"
+// (docs/invariants/health-names-database.md).
+app.get('/health', async (c) =>
+  c.json({
+    status: 'ok',
+    database: (await databaseReachable()) ? 'connected' : 'unavailable',
+    timestamp: new Date().toISOString(),
+  }),
 );
 
 /**
