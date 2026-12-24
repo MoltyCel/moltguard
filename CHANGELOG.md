@@ -17,6 +17,15 @@
 - These routes, except `/api/agent/detail`, answer 503
   `revocation_status_unavailable` when the registry cannot be read.
 
+## Unreleased — 2026-12-24 (ops FIX-PREDICTION-ALTSCORE-1223)
+
+- `predictionScore` and `scoreBreakdown` no longer count a win rate for wallets
+  last synced before 2026-11-11. The score is computed from `roi`, `volume`,
+  `sampleSize` and `recency` when it is read, and `winRate` is gone from the
+  breakdown. Affects `GET /prediction/leaderboard`,
+  `GET /prediction/wallet/:address` and `GET /prediction/integrity/:market_id`.
+  The leaderboard is sorted by the score it shows.
+
 ## Unreleased — 2026-12-24 (ops FIX-REGISTERKEY-1223)
 
 - `POST /vc/register-key` no longer replaces a key. For a DID that has a key on
