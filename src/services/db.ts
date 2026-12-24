@@ -44,8 +44,34 @@ const pool = new Pool({
   idleTimeoutMillis: 30000,
 });
 
+// The server closes idle connections when it restarts. Without a listener that
+// event ends the process; the pool opens a new connection by itself.
+pool.on("error", (err) => {
+  console.error(`database: idle connection lost: ${err.message}`);
+});
+
 export async function query(text: string, params?: any[]): Promise<QueryResult> {
   return pool.query(text, params);
+}
+
+const ANSWER_WITHIN_MS = 2000;
+let asking: Promise<boolean> | null = null;
+
+/**
+ * Whether the database answers a query, known after two seconds at the latest.
+ * Callers share the query that is already open: /health is public and has no
+ * rate limit, so it must not be able to fill the pool.
+ */
+export function databaseReachable(): Promise<boolean> {
+  asking ??= pool
+    .query("SELECT 1")
+    .then(() => true, () => false)
+    .finally(() => { asking = null; });
+  let timer: NodeJS.Timeout;
+  const tooLate = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ANSWER_WITHIN_MS);
+  });
+  return Promise.race([asking, tooLate]).finally(() => clearTimeout(timer));
 }
 
 export default pool;
