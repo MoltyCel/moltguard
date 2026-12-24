@@ -3,16 +3,16 @@
 // docs/invariants/market-id-schema.md. Set when the document is served, because
 // the radar example changes with the store.
 import type { OpenAPIV3_1 } from 'openapi-types';
-import { radarExampleId } from '../middleware/x402-id-exists.js';
+import { radarExampleId } from '../lib/radar-markets.js';
 import { EXAMPLE_CONDITION_ID, EXAMPLE_MARKET_ID } from '../services/x402-bazaar.js';
 
 /** A copy of the document with the examples set; the document itself stays as it is. */
-export async function withMarketExamples(doc: OpenAPIV3_1.Document): Promise<OpenAPIV3_1.Document> {
+export function withMarketExamples(doc: OpenAPIV3_1.Document): OpenAPIV3_1.Document {
   const examples: Record<string, string> = {
     '/api/market/check/{marketId}': EXAMPLE_MARKET_ID,
     '/api/market/check-free/{marketId}': EXAMPLE_MARKET_ID,
     '/prediction/integrity/{market_id}': EXAMPLE_CONDITION_ID,
-    '/radar/market/{id}': await radarExampleId() ?? EXAMPLE_CONDITION_ID,
+    '/radar/market/{id}': radarExampleId() ?? EXAMPLE_CONDITION_ID,
   };
   const paths = { ...doc.paths };
   for (const [path, example] of Object.entries(examples)) {

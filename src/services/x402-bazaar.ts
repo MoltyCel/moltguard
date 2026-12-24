@@ -14,6 +14,7 @@
 //
 // Spec: https://github.com/x402-foundation/x402/blob/main/specs/extensions/bazaar.md
 
+import { radarExampleId } from '../lib/radar-markets.js';
 import { matchPriceKey } from '../middleware/x402-prices.js';
 
 // Example values a catalogue shows and a buyer copies (X402-FIX, 2026-12-01).
@@ -23,8 +24,9 @@ import { matchPriceKey } from '../middleware/x402-prices.js';
 //   moltrust-api (app/own_addresses.py). Not a productive or legacy address.
 // - EXAMPLE_MARKET_ID: Polymarket Gamma id of "Venezuela election scheduled by
 //   December 31, 2026?", active, end date 2027-01-01.
-// - EXAMPLE_CONDITION_ID: the condition id of the same market, listed in
-//   radar_store.json.
+// - EXAMPLE_CONDITION_ID: the condition id of the same market. /radar/market
+//   sells only the open markets in radar_store.json, so its example is read
+//   from there and this id stands in only when the store lists none.
 export const EXAMPLE_WALLET = '0xd8f5bB747f7459BF3e1cc1aD041E2cA57B946C38';
 export const EXAMPLE_MARKET_ID = '1301552';
 export const EXAMPLE_CONDITION_ID = '0xc781e58a292d54eea740c30117a52fc6382d0aa282f286997032e7f4b6862ccd';
@@ -104,7 +106,7 @@ type QueryEndpoint = ServiceMeta & {
   /** `:param` form, including the mount prefix. Absent for a static path. */
   routeTemplate?: string;
   /**
-   * What the catalogue shows for the path parameters. A fixed example, never
+   * What the catalogue shows for the path parameters. Our own example, never
    * the values of the request that happened to settle: those are the caller's
    * own address, and the catalogue is public.
    */
@@ -210,23 +212,28 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       },
     },
   },
-  'GET /radar/market': {
-    method: 'GET',
-    description:
-      'MoltRadar operator view of one market: identified wallets, distinct operators and concentration.',
-    routeTemplate: `${GUARD_PREFIX}/radar/market/:id`,
-    pathParamExample: { id: EXAMPLE_CONDITION_ID },
-    output: {
-      type: 'json',
-      example: {
-        conditionId: EXAMPLE_CONDITION_ID,
-        question: 'string',
-        identifiedWallets: 0,
-        distinctOperators: 0,
-        concentration: 0,
-        operators: [],
+  // Read anew each time: a market leaves the store when it closes, and the
+  // route answers 404 for it from then on (docs/invariants/market-id-schema.md).
+  get 'GET /radar/market'(): BazaarEndpoint {
+    const id = radarExampleId() ?? EXAMPLE_CONDITION_ID;
+    return {
+      method: 'GET',
+      description:
+        'MoltRadar operator view of one market: identified wallets, distinct operators and concentration.',
+      routeTemplate: `${GUARD_PREFIX}/radar/market/:id`,
+      pathParamExample: { id },
+      output: {
+        type: 'json',
+        example: {
+          conditionId: id,
+          question: 'string',
+          identifiedWallets: 0,
+          distinctOperators: 0,
+          concentration: 0,
+          operators: [],
+        },
       },
-    },
+    };
   },
   'POST /api/credential/issue': {
     method: 'POST',
@@ -530,7 +537,7 @@ export function buildBazaarExtension(
       // The request path is still matched against the template, because a
       // mismatch means the two tables have drifted and the field is then
       // omitted rather than guessed. The extracted values are discarded: what
-      // goes into the catalogue is the fixed example, never the address of
+      // goes into the catalogue is the table's example, never the address of
       // whoever happened to pay first. Until 2026-10-05 it was that address,
       // and ours sat in the public entry for twelve days.
       if (extractPathParams(entry.routeTemplate, path) && entry.pathParamExample) {

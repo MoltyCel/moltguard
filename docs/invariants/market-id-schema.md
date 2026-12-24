@@ -18,16 +18,19 @@ fails.
 
 Each of these ids also has an `example` that the route answers with 402.
 Directories fill the path from it. The examples are set when the document is
-served (`src/openapi/market-examples.ts`). `/radar/market` sells only the
-markets in `radar_store.json`, and a market leaves that store when it closes, so
-its example is read from the store. The test
-`src/invariants/market-id-example.test.ts` sends the example of every entry of
+served (`src/openapi/market-examples.ts`). The bazaar extension of the 402 shows
+an example for the same ids (`src/services/x402-bazaar.ts`), which catalogues
+and buyers copy. `/radar/market` sells only the markets in `radar_store.json`,
+and a market leaves that store when it closes, so both read its example from the
+store (`src/lib/radar-markets.ts`). The test
+`src/invariants/market-id-example.test.ts` sends both examples of every entry of
 `ID_PARAM_ROUTES` through the x402 middleware and expects 402.
 
 While the radar data is older than 12 hours, `/radar/market` answers 503 for
 every id (`radar-data-fresh.md`), the example included. The document of
 moltrust-api (`https://api.moltrust.ch/openapi.json`) copies the paid routes and
-can show an older example.
+can show an older example. An entry in a catalogue is written when a payment
+settles and keeps its example until the next one.
 
 The first test does not see a route that checks an id without `ID_PARAM_ROUTES`, and
 it does not read the pages on moltrust.ch.
@@ -41,3 +44,6 @@ got a 400.
 ops FIX-OPENAPI-BEISPIEL-1223 added the examples on 2026-12-24. Without one,
 x402apis.com sent a value of its own, got 400 and listed two of the three paid
 routes as "Needs input".
+
+ops FIX-BAZAAR-RADAR-BEISPIEL-1224 added the 402 on 2026-12-24. Its radar
+example was a fixed market that ends on 2027-01-01.
