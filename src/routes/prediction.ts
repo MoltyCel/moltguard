@@ -5,7 +5,6 @@ import * as db from "../services/prediction-db.js";
 import { MAX_RECORD_AGE_DAYS, checkTrackRecord } from "../services/prediction-freshness.js";
 import { createJWS } from "../services/credential.js";
 import { PredictionTrackCredentialType } from "../schemas/PredictionTrackCredential.js";
-import { query as dbQuery } from "../services/db.js";
 import { resolveAAE } from "../lib/aae.js";
 import { internalError } from "../lib/internal-error.js";
 import { requireHolderBinding } from "../services/challenge.js";
@@ -156,19 +155,9 @@ prediction.get("/wallet/:address", async (c) => {
 prediction.get("/integrity/:market_id", async (c) => {
   const marketId = c.req.param("market_id");
 
-  let walletData: any[] = [];
+  let walletData: db.MarketWallet[] = [];
   try {
-    const result = await dbQuery(
-      `SELECT pw.address, pw.prediction_score, pw.linked_did, pw.total_bets,
-              pme.position, pme.amount_in
-       FROM prediction_market_events pme
-       JOIN prediction_wallets pw ON pw.address = pme.wallet_address
-       WHERE pme.market_id = $1
-       ORDER BY pw.prediction_score DESC
-       LIMIT 20`,
-      [marketId]
-    );
-    walletData = result.rows;
+    walletData = await db.getMarketWallets(marketId);
   } catch {}
 
   const verified = walletData.filter((w) => w.linked_did).length;
