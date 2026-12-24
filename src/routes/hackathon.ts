@@ -30,8 +30,25 @@ function checkRateLimit(ip: string): boolean {
   return true;
 }
 
+/**
+ * Self-service registration belongs to a time-boxed event. It is off unless
+ * HACKATHON_REGISTRATION_ENABLED is set to 1/true/yes/on for that event.
+ * Keys issued earlier keep their own 72-hour expiry.
+ */
+export function hackathonRegistrationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = String(env.HACKATHON_REGISTRATION_ENABLED ?? '').trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on';
+}
+
 // POST /hackathon/register — get a 72h API key
 app.post('/hackathon/register', async (c) => {
+  if (!hackathonRegistrationEnabled()) {
+    return c.json({
+      error: 'registration_closed',
+      message: 'Hackathon key registration is closed.',
+    }, 410);
+  }
+
   const ip = c.req.header('x-real-ip')
     || c.req.header('x-forwarded-for')?.split(',').pop()?.trim()
     || 'unknown';

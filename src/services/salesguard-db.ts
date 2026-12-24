@@ -57,6 +57,16 @@ export async function getProduct(productId: string) {
   return result.rows[0] || null;
 }
 
+/** The SKUs in `skus` that are not products of this brand. */
+export async function skusNotOwnedByBrand(brandId: string, skus: string[]): Promise<string[]> {
+  const result = await query(
+    `SELECT product_id FROM products WHERE brand_id = $1 AND product_id = ANY($2::text[])`,
+    [brandId, skus]
+  );
+  const owned = new Set(result.rows.map((r: { product_id: string }) => r.product_id));
+  return skus.filter((s) => !owned.has(s));
+}
+
 // ── Resellers ──
 
 export async function createReseller(
