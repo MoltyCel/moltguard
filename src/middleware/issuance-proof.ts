@@ -18,6 +18,7 @@ import type { MiddlewareHandler } from 'hono';
 import { logInternal } from '../lib/internal-error.js';
 import { query } from '../services/db.js';
 import { checkTrackRecord } from '../services/prediction-freshness.js';
+import { refusePlatform } from '../services/prediction-platform.js';
 import { DID_REVOKED, revocationOf } from '../services/revocation.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { normalizePath } from './x402-prices.js';
@@ -124,6 +125,8 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
       if (typeof address !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
         return refuse(c, 'missing_field', 'address required (0x followed by 40 hex characters). Nothing was charged.', 400);
       }
+      const refused = refusePlatform(b.platform);
+      if (refused) return refuse(c, refused.error, `${refused.message} Nothing was charged.`, 400, 'platform');
       const nonce = (b.proof as { nonce?: unknown } | undefined)?.nonce;
       const wallet = await verifyPredictionWalletSignature('issue', address, did, nonce, b.walletSignature);
       if (!wallet.ok) return refuse(c, wallet.error, `${wallet.detail} Nothing was charged.`, wallet.status);

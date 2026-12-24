@@ -3,7 +3,7 @@
 // and types the routes return.
 //
 // The real handlers answer, over a small in-memory table. Polymarket is stubbed
-// with the answers recorded on 2026-12-23. The document is read as it is served.
+// with the answers recorded on 2026-12-23 and 24. The document is read as it is served.
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -177,7 +177,8 @@ beforeAll(async () => {
   globalThis.fetch = (async (url: string) => {
     const { pathname, searchParams } = new URL(String(url));
     if ([NEW_WALLET, REVOKED_WALLET].includes(searchParams.get('user')!)) return Response.json({ data: [] });
-    return new Response(recorded(`${pathname.slice(1).replace('/', '-')}.json`).replaceAll(RECORDED_WALLET, WALLET));
+    const file = pathname.slice(1).replace('/', '-') + (searchParams.get('sort_direction') === 'ASC' ? '-first' : '');
+    return new Response(recorded(`${file}.json`).replaceAll(RECORDED_WALLET, WALLET));
   }) as typeof fetch;
 
   // One wallet without a trade, one with a record, so that both forms of an answer occur.

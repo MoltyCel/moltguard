@@ -1,4 +1,5 @@
 import { query } from "./db.js";
+import { PLATFORM } from "./prediction-platform.js";
 import { ScoreResult, currentScore } from "./prediction-scoring.js";
 
 // Every row that leaves this file carries the score by today's parts
@@ -15,10 +16,13 @@ export const CURRENT_SCORE_SQL = `COALESCE(ROUND((
   + (score_breakdown->>'sampleSize')::numeric * 20 + (score_breakdown->>'recency')::numeric * 10
 ) / 70), prediction_score)`;
 
+/**
+ * A row of prediction_wallets without its column platform: until 2026-12-24
+ * that took any text the caller sent (docs/invariants/prediction-credential-source.md).
+ */
 export interface PredictionWallet {
   id: number;
   address: string;
-  platform: string;
   linked_did: string | null;
   total_bets: number;
   wins: number;
@@ -63,14 +67,14 @@ export type MarketWallet = Pick<PredictionWallet, 'address' | 'prediction_score'
  * existing binding. Binding is now setLinkedDid(), called only after the route
  * has checked a wallet signature and proof of possession of the DID.
  */
-export async function upsertWallet(address: string, platform: string): Promise<PredictionWallet> {
+export async function upsertWallet(address: string): Promise<PredictionWallet> {
   const addr = address.toLowerCase();
   const result = await query(
     `INSERT INTO prediction_wallets (address, platform)
      VALUES ($1, $2)
      ON CONFLICT (address) DO UPDATE SET updated_at = NOW()
      RETURNING *`,
-    [addr, platform]
+    [addr, PLATFORM]
   );
   return currentScore(result.rows[0]);
 }
@@ -116,7 +120,7 @@ export async function updateWalletStats(
  * on wallet and market, so two syncs of one wallet must not run at once
  * (syncWallet in routes/prediction.ts). Nothing fills the column amount_out.
  */
-export async function saveMarketEvents(address: string, platform: string, events: MarketEvent[]): Promise<void> {
+export async function saveMarketEvents(address: string, events: MarketEvent[]): Promise<void> {
   if (events.length === 0) return;
   await query(
     `WITH input AS (
@@ -135,7 +139,7 @@ export async function saveMarketEvents(address: string, platform: string, events
      SELECT $1, $2, i.market_id, i.market_question, i.outcome, i.position, i.amount_in, i.event_timestamp
        FROM input i
       WHERE i.market_id NOT IN (SELECT market_id FROM updated)`,
-    [address.toLowerCase(), platform,
+    [address.toLowerCase(), PLATFORM,
      events.map((e) => e.market_id), events.map((e) => e.market_question), events.map((e) => e.outcome),
      events.map((e) => e.position), events.map((e) => e.amount_in), events.map((e) => e.event_timestamp)]
   );
