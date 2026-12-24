@@ -2,13 +2,12 @@
 -- Free audit verdicts, kept against the canonical skill hash so /skill/vet-free
 -- can answer for exactly those bytes without a second GitHub fetch.
 --
--- Apply by hand:
---   psql -h localhost -U moltstack -d moltstack \
+-- Apply by hand, before the first start on a new database:
+--   psql -h /var/run/postgresql -U moltstack -d moltstack -v ON_ERROR_STOP=1 -1 \
 --        -f migrations/2026-09-19_skill_audits.sql
 --
--- ensureAuditCacheTable() in src/services/skill.ts creates the same table on
--- first use, so a deploy does not depend on this file having been run. It is
--- here so the schema is versioned next to the code that needs it (#25).
+-- Until 2026-12-24 src/services/skill.ts created the same table on first use.
+-- The service creates no tables any more (docs/invariants/db-role.md).
 
 CREATE TABLE IF NOT EXISTS skill_audits (
     skill_hash      TEXT PRIMARY KEY,
