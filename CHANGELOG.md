@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — 2026-12-24 (ops FIX-REGISTERKEY-1223)
+
+- `POST /vc/register-key` no longer replaces a key. For a DID that has a key on
+  record it answers 410 `key_replacement_moved`, and `use` names
+  `POST https://api.moltrust.ch/identity/rotate-key`, which takes the API key of
+  the agent and a signature by the current key and keeps the retired key in the
+  DID document. `proof` is no longer read. A revoked DID that has a key gets
+  the same 410 where it got 403 `did_revoked` before. A DID without a key still
+  gets 403 `first_registration_locked`, an unknown DID 404 `did_not_found`.
+
 ## Unreleased — 2026-12-23 (ops DEFEKT-MOLTGUARD-1223)
 
 - `POST /api/credential/verify` answers `valid: false` with
