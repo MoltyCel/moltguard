@@ -16,6 +16,7 @@ process.env.MOLTGUARD_PUBLIC_KEY = Buffer.from(signer.publicKey.export({ type: '
 
 type Row = Record<string, any>;
 const DID = 'did:moltrust:owner00000000001';
+const REVOKED_DID = 'did:moltrust:gone000000000001';
 const agent = generateKeyPairSync('ed25519');
 const agentHex = (agent.publicKey.export({ format: 'der', type: 'spki' }) as Buffer).subarray(12).toString('hex');
 const wallets = new Map<string, Row>();
@@ -30,7 +31,9 @@ vi.mock('../services/db.js', () => ({
     const own = wallets.get(p[0]);
     if (sql.includes('FROM vc_challenges')) return rows(nonces.has(p[0]) ? [nonces.get(p[0])!] : []);
     if (sql.includes('UPDATE vc_challenges')) { nonces.get(p[0])!.used = true; return { rows: [], rowCount: 1 }; }
-    if (sql.includes('revoked_at')) return rows([]);
+    if (sql.includes('revoked_at')) {
+      return rows([p[0]].flat().includes(REVOKED_DID) ? [{ did: REVOKED_DID, revoked_at: new Date(), revocation_reason: 'key_compromise' }] : []);
+    }
     if (sql.includes('FROM agents')) return rows(p[0] === DID ? [{ public_key_hex: agentHex }] : []);
     if (sql.includes('INSERT INTO prediction_market_events')) {
       // One array per column from $3 on, in the order of `AS t(...)`.
@@ -144,6 +147,7 @@ const RECORDED_WALLET: string = JSON.parse(recorded('v2-activity.json')).data[0]
 const account = privateKeyToAccount(generatePrivateKey());
 const WALLET = account.address.toLowerCase();
 const NEW_WALLET = '0x' + 'cd'.repeat(20);
+const REVOKED_WALLET = '0x' + 'ef'.repeat(20);
 
 const realFetch = globalThis.fetch;
 /** `METHOD /path` as in the document -> answers with status 200. */
@@ -172,15 +176,20 @@ async function proofs(action: 'link' | 'issue') {
 beforeAll(async () => {
   globalThis.fetch = (async (url: string) => {
     const { pathname, searchParams } = new URL(String(url));
-    if (searchParams.get('user') === NEW_WALLET) return Response.json({ data: [] });
+    if ([NEW_WALLET, REVOKED_WALLET].includes(searchParams.get('user')!)) return Response.json({ data: [] });
     return new Response(recorded(`${pathname.slice(1).replace('/', '-')}.json`).replaceAll(RECORDED_WALLET, WALLET));
   }) as typeof fetch;
 
   // One wallet without a trade, one with a record, so that both forms of an answer occur.
+  // A third has a record and is bound to a revoked DID.
   await call('POST /prediction/wallet-link', '/prediction/wallet-link', { address: NEW_WALLET });
   await call('POST /prediction/wallet-link', '/prediction/wallet-link', { address: WALLET, ...(await proofs('link')) });
   await call('GET /prediction/wallet/{address}', `/prediction/wallet/${NEW_WALLET}`);
   const { recentEvents } = await call('GET /prediction/wallet/{address}', `/prediction/wallet/${WALLET}`);
+  wallets.set(REVOKED_WALLET, { ...wallets.get(WALLET), address: REVOKED_WALLET, linked_did: REVOKED_DID });
+  events.push({ ...events.find((e) => e.market_id === recentEvents[0].marketId)!, wallet_address: REVOKED_WALLET });
+  await call('POST /prediction/wallet-link', '/prediction/wallet-link', { address: REVOKED_WALLET });
+  await call('GET /prediction/wallet/{address}', `/prediction/wallet/${REVOKED_WALLET}`);
   await call('GET /prediction/leaderboard', '/prediction/leaderboard');
   await call('GET /prediction/integrity/{market_id}', `/prediction/integrity/${recentEvents[0].marketId}`);
   await call('POST /vc/prediction/issue', '/vc/prediction/issue', { address: WALLET, ...(await proofs('issue')) });

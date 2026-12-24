@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — 2026-12-24 (ops FIX-WIDERRUF-ANZEIGE-MG-1223)
+
+- Answers that show a rating next to a DID say whether that DID is revoked:
+  `{ at, reason }` when it is, null otherwise. The field is `didRevoked` in
+  `GET /prediction/wallet/{address}`, `POST /prediction/wallet-link`, the
+  entries of `GET /prediction/leaderboard` and the participants of
+  `GET /prediction/integrity/{market_id}`; `from_did_revoked` and
+  `to_did_revoked` in `GET /api/graph/score/{fromDid}/{toDid}`;
+  `to_did_revoked` per entry in `GET /api/graph/neighbours/{did}`;
+  `did_revoked` in `GET /api/wallet/attest/{did}`; `authorRevoked` in
+  `GET /skill/verify/did/{did}`; `moltrust.revoked` in
+  `GET /api/agent/detail/{address}`. The rating itself is unchanged.
+- `verifiedWallets` in `GET /prediction/integrity/{market_id}` leaves out
+  wallets bound to a revoked DID.
+- These routes, except `/api/agent/detail`, answer 503
+  `revocation_status_unavailable` when the registry cannot be read.
+
 ## Unreleased — 2026-12-24 (ops FIX-PREDICTION-ALTSCORE-1223)
 
 - `predictionScore` and `scoreBreakdown` no longer count a win rate for wallets

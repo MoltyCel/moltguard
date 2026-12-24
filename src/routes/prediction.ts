@@ -9,6 +9,7 @@ import { resolveAAE } from "../lib/aae.js";
 import { internalError } from "../lib/internal-error.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
+import { REVOCATION_UNAVAILABLE, revocationsAmong, type Revocation } from "../services/revocation.js";
 
 const prediction = new Hono();
 
@@ -17,6 +18,12 @@ const SYNC_MESSAGE: Record<Exclude<WalletActivity["status"], "ok">, string> = {
   shared_account: "Wallet registered. Polymarket reports this wallet together with others of the same account, so its result cannot be told apart.",
   source_unavailable: "Wallet registered. Polymarket did not answer as expected; the stored record is unchanged. Try again later.",
 };
+
+// A record outlasts a revocation of the DID its wallet is bound to, so every
+// answer that shows both names it (docs/invariants/rating-names-revocation.md).
+// Null when the registry could not be asked.
+const revokedAmong = (wallets: { linked_did: string | null }[]): Promise<Map<string | null, Revocation> | null> =>
+  revocationsAmong(wallets.map((w) => w.linked_did)).catch(() => null);
 
 const running = new Map<string, Promise<WalletActivity["status"]>>();
 
@@ -81,6 +88,10 @@ prediction.post("/wallet-link", async (c) => {
   if (did) {
     wallet = (await db.setLinkedDid(address, did)) ?? wallet;
   }
+  // A DID bound by this call has just been checked by requireHolderBinding.
+  const revoked = did ? new Map<string | null, Revocation>() : await revokedAmong([wallet]);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+  const didRevoked = revoked.get(wallet.linked_did) ?? null;
 
   // `wins` and `losses` were computed here from a fixed quota — 55 % of trades
   // if PnL was positive, 40 % otherwise. Both fields are gone, and with them the
@@ -92,6 +103,7 @@ prediction.post("/wallet-link", async (c) => {
       address: updated!.address,
       platform: updated!.platform,
       linked_did: updated!.linked_did,
+      didRevoked,
       predictionScore: updated!.prediction_score,
       totalBets: updated!.total_bets,
       totalVolume: parseFloat(String(updated!.total_volume)),
@@ -107,6 +119,7 @@ prediction.post("/wallet-link", async (c) => {
     address: wallet.address,
     platform: wallet.platform,
     linked_did: wallet.linked_did,
+    didRevoked,
     predictionScore: wallet.prediction_score,
     totalBets: wallet.total_bets,
     lastSynced: wallet.last_synced,
@@ -128,12 +141,16 @@ prediction.get("/wallet/:address", async (c) => {
     return c.json({ error: "Wallet not found. Use POST /prediction/wallet-link first." }, 404);
   }
 
+  const revoked = await revokedAmong([wallet]);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+
   const events = await db.getWalletEvents(address, 10);
 
   return c.json({
     address: wallet.address,
     platform: wallet.platform,
     linked_did: wallet.linked_did,
+    didRevoked: revoked.get(wallet.linked_did) ?? null,
     predictionScore: wallet.prediction_score,
     scoreBreakdown: wallet.score_breakdown,
     totalBets: wallet.total_bets,
@@ -160,7 +177,9 @@ prediction.get("/integrity/:market_id", async (c) => {
     walletData = await db.getMarketWallets(marketId);
   } catch {}
 
-  const verified = walletData.filter((w) => w.linked_did).length;
+  const revoked = await revokedAmong(walletData);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+  const verified = walletData.filter((w) => w.linked_did && !revoked.has(w.linked_did)).length;
   const totalWallets = walletData.length;
   const avgScore = totalWallets > 0
     ? Math.round(walletData.reduce((s, w) => s + w.prediction_score, 0) / totalWallets)
@@ -183,6 +202,7 @@ prediction.get("/integrity/:market_id", async (c) => {
     topParticipants: walletData.slice(0, 10).map((w) => ({
       address: w.address,
       did: w.linked_did,
+      didRevoked: revoked.get(w.linked_did) ?? null,
       predictionScore: w.prediction_score,
       position: w.position,
       amountIn: w.amount_in ? parseFloat(String(w.amount_in)) : null,
@@ -196,12 +216,15 @@ prediction.get("/leaderboard", async (c) => {
   const offset = parseInt(c.req.query("offset") || "0");
 
   const entries = await db.getLeaderboard(limit, offset);
+  const revoked = await revokedAmong(entries);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
 
   return c.json({
     entries: entries.map((w, i) => ({
       rank: offset + i + 1,
       address: w.address,
       did: w.linked_did,
+      didRevoked: revoked.get(w.linked_did) ?? null,
       predictionScore: w.prediction_score,
       totalBets: w.total_bets,
       totalVolume: parseFloat(String(w.total_volume)),

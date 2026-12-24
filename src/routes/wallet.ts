@@ -8,6 +8,7 @@ import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 import { internalError } from "../lib/internal-error.js";
 import { BASE } from "../network.js";
+import { REVOCATION_UNAVAILABLE, revocationOf, type Revocation } from "../services/revocation.js";
 
 const app = new Hono();
 
@@ -117,6 +118,14 @@ app.get("/api/wallet/attest/:did", async (c) => {
   // identifier is a 400 now, and the 404 below means what it says.
   if (!isDidForm(did)) return c.json(didFormErrorBody("did", did), 400);
 
+  // The attestation outlasts a revocation of the DID it was stored for.
+  let didRevoked: Revocation | null;
+  try {
+    didRevoked = await revocationOf(did);
+  } catch {
+    return c.json(REVOCATION_UNAVAILABLE, 503);
+  }
+
   const client = await pool.connect();
   try {
     const { rows } = await client.query(
@@ -127,7 +136,7 @@ app.get("/api/wallet/attest/:did", async (c) => {
 
     const r = rows[0];
     const age_min = (Date.now() - new Date(r.attested_at).getTime()) / 60000;
-    return c.json({ ...r, stale: age_min > 30 });
+    return c.json({ ...r, stale: age_min > 30, did_revoked: didRevoked });
   } finally {
     client.release();
   }

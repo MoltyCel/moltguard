@@ -242,12 +242,19 @@ export const spec: OpenAPIV3_1.Document = {
           available: { type: 'boolean' },
         },
       },
+      RevocationNote: {
+        type: ['object', 'null'],
+        description: 'When and why the DID was revoked. Null when the registry holds no revocation for it',
+        required: ['at', 'reason'],
+        properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } },
+      },
       MolTrustProfile: {
         type: ['object', 'null'],
         properties: {
           did: { type: 'string' },
           displayName: { type: 'string' },
           verified: { type: 'boolean' },
+          revoked: { '$ref': '#/components/schemas/RevocationNote' },
           reputationScore: { type: 'number' },
           totalRatings: { type: 'integer' },
           hasCredentials: { type: 'boolean' },
@@ -430,7 +437,7 @@ export const spec: OpenAPIV3_1.Document = {
         description: 'Verification of an issued VerifiedSkillCredential by skillHash or DID.',
         properties: {
           verified: { type: 'boolean' },
-          authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked; verified is false then', additionalProperties: true },
+          authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked. In the answer for a skillHash verified is false then', additionalProperties: true },
           skillHash: { type: 'string' },
           credential: { type: ['object', 'null'], additionalProperties: true },
           anchor_tx: { type: ['string', 'null'] },
@@ -569,11 +576,12 @@ export const spec: OpenAPIV3_1.Document = {
           recency: { type: 'integer', description: 'Age of the last trade at the time of the sync' },
         } },
       PredictionWalletLink: { type: 'object', additionalProperties: true,
-        required: ['address', 'platform', 'linked_did', 'predictionScore', 'totalBets', 'lastSynced', 'synced', 'syncStatus'],
+        required: ['address', 'platform', 'linked_did', 'didRevoked', 'predictionScore', 'totalBets', 'lastSynced', 'synced', 'syncStatus'],
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
           platform: { type: 'string' },
           linked_did: { type: ['string', 'null'] },
+          didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
           totalBets: { type: 'integer', description: 'Trades of the whole history' },
           totalVolume: { type: 'number', description: 'USDC volume of the whole history. Only when synced is true' },
@@ -585,11 +593,12 @@ export const spec: OpenAPIV3_1.Document = {
           message: { type: 'string', description: 'What syncStatus means for this call. Only when synced is false' },
         } },
       PredictionWalletInfo: { type: 'object', additionalProperties: true,
-        required: ['address', 'platform', 'linked_did', 'predictionScore', 'scoreBreakdown', 'totalBets', 'totalVolume', 'netPnl', 'lastSynced', 'recentEvents'],
+        required: ['address', 'platform', 'linked_did', 'didRevoked', 'predictionScore', 'scoreBreakdown', 'totalBets', 'totalVolume', 'netPnl', 'lastSynced', 'recentEvents'],
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
           platform: { type: 'string' },
           linked_did: { type: ['string', 'null'] },
+          didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
           scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
           totalBets: { type: 'integer', description: 'Trades of the whole history' },
@@ -610,11 +619,12 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           entries: { type: 'array', description: 'Wallets with at least one trade, highest predictionScore first',
             items: { type: 'object', additionalProperties: true,
-              required: ['rank', 'address', 'did', 'predictionScore', 'totalBets', 'totalVolume', 'netPnl', 'scoreBreakdown', 'lastSynced'],
+              required: ['rank', 'address', 'did', 'didRevoked', 'predictionScore', 'totalBets', 'totalVolume', 'netPnl', 'scoreBreakdown', 'lastSynced'],
               properties: {
                 rank: { type: 'integer' },
                 address: { type: 'string' },
                 did: { type: ['string', 'null'], description: 'DID the wallet is bound to' },
+                didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
                 predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
                 totalBets: { type: 'integer' },
                 totalVolume: { type: 'number', description: 'USDC' },
@@ -629,15 +639,16 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           marketId: { type: 'string', description: 'The condition id from the path' },
           trackedWallets: { type: 'integer', minimum: 0, maximum: 20, description: 'Wallets registered with MolTrust that traded on this market, at most the 20 with the highest predictionScore. The other fields are computed over these wallets. 0 when none is known' },
-          verifiedWallets: { type: 'integer', description: 'How many of them are bound to a DID' },
+          verifiedWallets: { type: 'integer', description: 'How many of them are bound to a DID that is not revoked' },
           averagePredictionScore: { type: 'integer', minimum: 0, maximum: 100, description: '0 when trackedWallets is 0' },
           positionBreakdown: { type: 'object', required: ['yes', 'no'], description: 'Wallets per side',
             properties: { yes: { type: 'integer' }, no: { type: 'integer' } } },
           herdingDetected: { type: 'boolean', description: 'More than 5 wallets, and more than 80 % of them on one side' },
           topParticipants: { type: 'array', maxItems: 10, description: 'Highest predictionScore first',
-            items: { type: 'object', required: ['address', 'did', 'predictionScore', 'position', 'amountIn'], properties: {
+            items: { type: 'object', required: ['address', 'did', 'didRevoked', 'predictionScore', 'position', 'amountIn'], properties: {
               address: { type: 'string' },
               did: { type: ['string', 'null'] },
+              didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
               predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
               position: { type: ['string', 'null'], description: 'yes is the first outcome of the market, no the second' },
               amountIn: { type: ['number', 'null'], description: 'USDC spent on this market' },
@@ -701,8 +712,8 @@ export const spec: OpenAPIV3_1.Document = {
           total: { type: 'integer', description: 'Number of entries in this answer' },
           _meta: { type: 'object', additionalProperties: true },
         } },
-      GraphScoreEdge: { type: 'object', additionalProperties: true, properties: { fromDid: { type: 'string' }, toDid: { type: 'string' }, score: { type: 'number' }, edgeType: { type: 'string' } } },
-      GraphNeighbours: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, neighbours: { type: 'array', items: { type: 'object', additionalProperties: true } } } },
+      GraphScoreEdge: { type: 'object', additionalProperties: true, properties: { from_did: { type: 'string' }, to_did: { type: 'string' }, from_did_revoked: { '$ref': '#/components/schemas/RevocationNote' }, to_did_revoked: { '$ref': '#/components/schemas/RevocationNote' }, score: { type: ['number', 'null'], description: 'Null without an interaction on record' } } },
+      GraphNeighbours: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, neighbours: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { to_did: { type: 'string' }, to_did_revoked: { '$ref': '#/components/schemas/RevocationNote' } } } } } },
       GraphStats: { type: 'object', additionalProperties: true, properties: { totalNodes: { type: 'integer' }, totalEdges: { type: 'integer' }, avgDegree: { type: 'number' } } },
       FlagSummary: { type: 'object', additionalProperties: true, properties: { flagId: { type: 'string' }, severity: { type: 'string' }, target: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } } },
       FlagList: { type: 'array', items: { '$ref': '#/components/schemas/FlagSummary' } },
@@ -735,7 +746,8 @@ export const spec: OpenAPIV3_1.Document = {
       ActionStats: { type: 'object', additionalProperties: true, properties: { totalChecks: { type: 'integer' }, allowed: { type: 'integer' }, denied: { type: 'integer' } } },
       ActionEvents: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { eventId: { type: 'string' }, did: { type: 'string' }, action: { type: 'string' }, timestamp: { type: 'string', format: 'date-time' } } } },
       WalletAttestResult: { type: 'object', additionalProperties: true,
-        properties: { ok: { type: 'boolean' }, did: { type: 'string' }, address: { type: 'string' }, signature: { type: 'string' } } },
+        properties: { ok: { type: 'boolean' }, did: { type: 'string' }, address: { type: 'string' }, signature: { type: 'string' },
+          did_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Only in the answer of GET /api/wallet/attest/{did}' } } },
       HackathonRegisterResult: { type: 'object', additionalProperties: true,
         properties: { apiKey: { type: 'string', description: 'Hackathon API key. It does not replace an x402 payment.' }, expiresAt: { type: 'string', format: 'date-time' } } },
       HackathonStats: { type: 'object', additionalProperties: true,
@@ -1133,7 +1145,10 @@ export const spec: OpenAPIV3_1.Document = {
         parameters: [
           { name: 'did', in: 'path', required: true, schema: { type: 'string' }, description: 'URL-encoded DID' },
         ],
-        responses: { '200': { description: 'Verification result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SkillVerifyResult' } } } } },
+        responses: {
+          '200': { description: 'Verification result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SkillVerifyResult' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        },
       },
     },
     '/skill/verify/{skillHash}': {
@@ -1366,11 +1381,15 @@ export const spec: OpenAPIV3_1.Document = {
           '200': { description: 'Integrity result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionIntegrity' } } } },
           '400': { description: 'invalid_market_id: not a Polymarket condition id. No payment is requested' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
         } },
     },
     '/prediction/leaderboard': {
       get: { tags: ['prediction-markets'], summary: 'Prediction track leaderboard (free)', operationId: 'getPredictionLeaderboard',
-        responses: { '200': { description: 'Leaderboard', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionLeaderboard' } } } } } },
+        responses: {
+          '200': { description: 'Leaderboard', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionLeaderboard' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/prediction/wallet-link': {
       post: { tags: ['prediction-markets'], summary: 'Register a wallet; with did, bind it to that DID', operationId: 'linkPredictionWallet',
@@ -1381,12 +1400,16 @@ export const spec: OpenAPIV3_1.Document = {
         responses: {
           '200': { description: 'Registered or linked', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletLink' } } } },
           '401': { description: 'did sent without a valid walletSignature or proof' },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
         } },
     },
     '/prediction/wallet/{address}': {
       get: { tags: ['prediction-markets'], summary: 'Track record, DID and last markets of a wallet', operationId: 'getPredictionWallet',
         parameters: [{ name: 'address', in: 'path', required: true, schema: { type: 'string', pattern: '^0x[a-fA-F0-9]{40}$' } }],
-        responses: { '200': { description: 'Wallet info', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletInfo' } } } } } },
+        responses: {
+          '200': { description: 'Wallet info', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletInfo' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/radar/clusters': {
       get: { tags: ['prediction-markets'], summary: 'Single-operator prediction-market clusters (signed)',
@@ -1443,7 +1466,10 @@ export const spec: OpenAPIV3_1.Document = {
     '/api/graph/neighbours/{did}': {
       get: { tags: ['agent-graph'], summary: 'Get endorsement-graph neighbours for a DID', operationId: 'getGraphNeighbours',
         parameters: [{ name: 'did', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'Neighbours', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphNeighbours' } } } } } },
+        responses: {
+          '200': { description: 'Neighbours', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphNeighbours' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/api/graph/score/{fromDid}/{toDid}': {
       get: { tags: ['agent-graph'], summary: 'Compute graph-based trust score along an endorsement path', operationId: 'getGraphScore',
@@ -1451,7 +1477,10 @@ export const spec: OpenAPIV3_1.Document = {
           { name: 'fromDid', in: 'path', required: true, schema: { type: 'string' } },
           { name: 'toDid', in: 'path', required: true, schema: { type: 'string' } },
         ],
-        responses: { '200': { description: 'Score edge', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphScoreEdge' } } } } } },
+        responses: {
+          '200': { description: 'Score edge', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphScoreEdge' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/api/graph/stats': {
       get: { tags: ['agent-graph'], summary: 'Aggregate endorsement-graph statistics', operationId: 'getGraphStats',
@@ -1544,7 +1573,10 @@ export const spec: OpenAPIV3_1.Document = {
     '/api/wallet/attest/{did}': {
       get: { tags: ['attestation-and-hackathon'], summary: 'Look up wallet attestation by DID', operationId: 'getWalletAttestation',
         parameters: [{ name: 'did', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } } } },
+        responses: {
+          '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/hackathon/register': {
       post: { tags: ['attestation-and-hackathon'], summary: 'Register for hackathon (issues an API key)',

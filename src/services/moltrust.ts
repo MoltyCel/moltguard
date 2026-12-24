@@ -4,6 +4,7 @@
  */
 
 import { pathSegment } from '../lib/outbound-url.js';
+import type { Revocation } from './revocation.js';
 
 const MOLTRUST_API = 'https://api.moltrust.ch';
 
@@ -35,6 +36,8 @@ export interface MolTrustProfile {
   did: string | null;
   displayName: string | null;
   verified: boolean;
+  /** As /identity/verify gives it. Absent when that route was not asked or did not answer. */
+  revoked?: Revocation | null;
   reputationScore: number;
   totalRatings: number;
   hasCredentials: boolean;
@@ -89,6 +92,7 @@ export async function resolveByAgentId(agentId: string | number): Promise<MolTru
         if (verifyRes.ok) {
           const verifyData = await verifyRes.json();
           result.verified = verifyData.verified === true;
+          result.revoked = verifyData.revoked ?? null;
           result.reputationScore = verifyData.reputation || 0;
         }
 
