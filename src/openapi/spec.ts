@@ -1217,6 +1217,7 @@ export const spec: OpenAPIV3_1.Document = {
         responses: {
           '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/CredentialIssueResult' } } } },
           '400': { description: 'address is not a 0x wallet address, or the body carries an authorizationEnvelope (envelope_not_supported, not charged): the credential assesses a wallet and carries no mandate' },
+          '403': { description: 'payer_mismatch: the payment did not come from the address the credential is issued to' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         },
       },
@@ -1378,7 +1379,11 @@ export const spec: OpenAPIV3_1.Document = {
     '/salesguard/reseller/authorize': {
       post: { tags: ['salesguard'], summary: 'Authorize a reseller (AuthorizedResellerCredential)', operationId: 'authorizeReseller',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-        responses: { '200': { description: 'Authorized', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardRegResult' } } } } } },
+        responses: {
+          '200': { description: 'Authorized', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardRegResult' } } } },
+          '400': { description: 'missing_field or invalid_field: expires_at needs an offset and lies at most 730 days ahead' },
+          '403': { description: 'sku_not_owned: authorized_skus names a product this brand has not registered' },
+        } },
     },
     '/salesguard/reseller/verify/{reseller_did}': {
       get: { tags: ['salesguard'], summary: 'Verify which brands authorize a reseller', operationId: 'verifyReseller',
@@ -1617,6 +1622,7 @@ export const spec: OpenAPIV3_1.Document = {
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: {
           '200': { description: 'Registered', content: { 'application/json': { schema: { '$ref': '#/components/schemas/HackathonRegisterResult' } } } },
+          '410': { description: 'No event runs, so no keys are issued' },
           '429': { description: 'IP rate limit exceeded', content: { 'application/json': { schema: { '$ref': '#/components/schemas/RateLimitError' } } } },
         } },
     },
