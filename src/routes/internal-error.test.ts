@@ -70,7 +70,13 @@ describe('a route whose dependency throws', () => {
   beforeEach(() => {
     logged = [];
     vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { logged.push(args.join(' ')); });
-    vi.stubGlobal('fetch', async () => boom());
+    // The chains answer /api/wallet/attest, so that its database is what fails.
+    // A chain that fails is a 503: docs/invariants/wallet-balance-read.md.
+    vi.stubGlobal('fetch', async (url: unknown, init?: RequestInit) => {
+      if (!String(url).startsWith('https://1rpc.io/')) return boom();
+      const { id } = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: `0x${'0'.repeat(64)}` }), { headers: { 'content-type': 'application/json' } });
+    });
   });
   afterEach(() => {
     vi.restoreAllMocks();

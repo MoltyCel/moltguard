@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops DEFEKT-WALLET-ATTEST-RPC-1225)
+
+- `POST /api/wallet/attest` answers 503 `balance_unavailable` when the USDC
+  balance cannot be read on Base or on Polygon. It gives no score then and
+  stores nothing; a stored attestation stays as it was. Until now the balance on
+  that chain counted as 0, and with a `did` the lower score replaced the stored
+  one. An empty wallet still gets 200 with a score of 0.
+
 ## Unreleased — 2026-12-25 (ops VC-AGENTTRUST-1223)
 
 - `POST /api/credential/issue` no longer puts an `authorizationEnvelope` into
