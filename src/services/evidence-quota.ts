@@ -20,6 +20,7 @@
  * operator DID. Same for calls paid via x402.
  */
 import { createHash } from 'node:crypto';
+import { INTERNAL_API, internalUrl } from '../lib/internal-api.js';
 
 /** Price keys of the x402 routes a plan key may pay from the quota. */
 export const QUOTA_COVERED_PRICE_KEYS: ReadonlySet<string> = new Set(['POST /api/molcheck/check']);
@@ -30,7 +31,7 @@ const API_ROUTE: Record<string, string> = {
 };
 
 export const EVIDENCE_CHARGE_URL =
-  process.env.EVIDENCE_CHARGE_URL || 'http://127.0.0.1:8000/evidence/charge';
+  internalUrl('EVIDENCE_CHARGE_URL', `${INTERNAL_API}/evidence/charge`);
 
 const CHARGE_TIMEOUT_MS = 3_000;
 

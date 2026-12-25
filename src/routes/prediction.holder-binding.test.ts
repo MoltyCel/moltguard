@@ -100,9 +100,11 @@ const post = async (app: any, path: string, body: unknown) => {
 const link = (body: Record<string, unknown>) => post(prediction, '/wallet-link', { address: ADDR, ...body });
 const issue = (body: Record<string, unknown>) => post(vcPredictionRoute, '/issue', { address: ADDR, ...body });
 
-function scoredWallet(linked: string | null) {
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+
+function scoredWallet(linked: string | null, lastSynced: Date | null = daysAgo(1)) {
   wallets.set(ADDR, { address: ADDR, platform: 'polymarket', linked_did: linked, prediction_score: 640, total_bets: 30,
-    total_volume: 1200, net_pnl: 80, score_breakdown: null, created_at: '2026-01-01T00:00:00Z' });
+    total_volume: 1200, net_pnl: 80, score_breakdown: null, created_at: '2026-01-01T00:00:00Z', last_synced: lastSynced });
 }
 
 beforeEach(() => {
@@ -201,6 +203,23 @@ describe('POST /vc/prediction/issue', () => {
     expect(r.status).toBe(401);
     expect(r.body.error).toBe('invalid_wallet_signature');
     expect(signed).toHaveLength(0);
+  });
+
+  it.each([['8 days old', daysAgo(8)], ['from October', new Date('2026-10-24T00:00:00Z')], ['never synced', null]])(
+    'track record %s: 409, nothing signed', async (_name, lastSynced) => {
+      scoredWallet(OWNER_DID, lastSynced);
+      const r = await issue({ did: OWNER_DID, ...(await both('issue', OWNER_DID, ownerKey)) });
+      expect(r.status).toBe(409);
+      expect(r.body).toMatchObject({ error: 'prediction_data_stale', maxAgeDays: 7 });
+      expect(signed).toHaveLength(0);
+    });
+
+  it('track record 6 days old: issued, and the credential names the day of the sync', async () => {
+    const lastSynced = daysAgo(6);
+    scoredWallet(OWNER_DID, lastSynced);
+    const r = await issue({ did: OWNER_DID, ...(await both('issue', OWNER_DID, ownerKey)) });
+    expect(r.status).toBe(200);
+    expect(r.body.credential.credentialSubject.period.to).toBe(lastSynced.toISOString());
   });
 
   it('a link signature does not serve as an issue signature', async () => {

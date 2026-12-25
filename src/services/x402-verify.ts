@@ -29,9 +29,7 @@ import { settle } from './x402-facilitator.js';
 import { buildExtensions } from './x402-bazaar.js';
 import { logInternal } from '../lib/internal-error.js';
 
-const USDC_CONTRACT = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const USDC_DECIMALS = 6;
-const BASE_CHAIN_ID = 8453;
 
 const ERC20_TRANSFER_ABI = [
   {
@@ -48,8 +46,13 @@ const ERC20_TRANSFER_ABI = [
 export type VerifyOutcome =
   // `block` is the block the paying transaction landed in, read from the same
   // receipt that proves the transfer. Null only where a stubbed chain client
-  // returns a receipt without one.
-  | { ok: true; txHash: string; paid: bigint; payer: string | null; block: number | null }
+  // returns a receipt without one. `reopen` is there on an authorization only:
+  // the caller runs it when the connection closed before any of the answer was
+  // written, and the payer can then collect with the same authorization.
+  | {
+      ok: true; txHash: string; paid: bigint; payer: string | null; block: number | null;
+      reopen?: () => Promise<void>;
+    }
   // `txHash` is set when money has already moved for this request (a settlement
   // whose receipt the RPC node has not shown us yet). The caller repeats the
   // same request with the same payment header and gets the answer.
@@ -77,46 +80,12 @@ const PENDING_PREFIX = 'pending:';
 const chain = CONFIG.isTestnet ? baseSepolia : base;
 const client = createPublicClient({ chain, transport: http(CONFIG.baseRpcUrl) });
 
-let replayTableReady: Promise<void> | null = null;
-
-/** Idempotent; the table is small and append-only. */
-function ensureReplayTable(): Promise<void> {
-  if (!replayTableReady) {
-    replayTableReady = query(`
-      CREATE TABLE IF NOT EXISTS x402_receipts (
-        tx_hash    TEXT PRIMARY KEY,
-        path       TEXT NOT NULL,
-        amount_usdc NUMERIC NOT NULL,
-        seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `)
-      .then(() =>
-        // An EIP-3009 nonce is single-use on-chain, so this table is not what
-        // makes a replay impossible. It stops the second attempt before it
-        // costs a facilitator call and a reverted settlement.
-        query(`
-      CREATE TABLE IF NOT EXISTS x402_authorizations (
-        nonce       TEXT PRIMARY KEY,
-        payer       TEXT,
-        path        TEXT NOT NULL,
-        amount_usdc NUMERIC NOT NULL,
-        tx_hash     TEXT,
-        seen_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `),
-      )
-      .then(() => undefined);
-  }
-  return replayTableReady;
-}
-
 /**
  * Reserve a transaction hash. Returns false if it was already spent.
  * Claiming before the chain lookup keeps two concurrent requests from both
  * passing on the same payment.
  */
 async function claimTxHash(txHash: string, path: string, amount: number): Promise<boolean> {
-  await ensureReplayTable();
   const result = await query(
     `INSERT INTO x402_receipts (tx_hash, path, amount_usdc)
      VALUES ($1, $2, $3)
@@ -176,7 +145,7 @@ async function usdcPaidTo(
   let total = 0n;
   let payer: string | null = null;
   for (const log of receipt.logs) {
-    if (log.address.toLowerCase() !== USDC_CONTRACT.toLowerCase()) continue;
+    if (log.address.toLowerCase() !== CONFIG.usdc.address.toLowerCase()) continue;
     try {
       const event = decodeEventLog({
         abi: ERC20_TRANSFER_ABI,
@@ -286,7 +255,6 @@ async function recordPaymentEvent(
 
 /** Reserve an authorization nonce. False if it was already used. */
 async function claimNonce(nonce: string, path: string, amount: number): Promise<boolean> {
-  await ensureReplayTable();
   const result = await query(
     `INSERT INTO x402_authorizations (nonce, path, amount_usdc)
      VALUES ($1, $2, $3)
@@ -323,15 +291,48 @@ async function dropSettlement(nonce: string, txHash: string): Promise<void> {
 }
 
 /**
+ * Prefix on x402_receipts.path of a payment whose answer was lost: served, but
+ * the connection had closed before a byte of it was written. The full form is
+ * `undelivered:<repeats used>:<path>`. See docs/invariants/paid-answer-lost.md.
+ */
+const UNDELIVERED_PREFIX = 'undelivered:';
+
+/**
+ * How long after settlement, and how often, a lost answer can be asked for
+ * again. The count is there because every repeat runs the handler, and a caller
+ * who keeps hanging up would otherwise get that work for one payment.
+ */
+export const REDELIVERY = { windowSeconds: 600, maxRepeats: 5 } as const;
+
+/**
+ * How long a claimed nonce without a transaction counts as being settled right
+ * now. Handler and facilitator call (15 s) fit in it; an older row is a request
+ * that died in between.
+ */
+const IN_FLIGHT_SECONDS = 120;
+
+type ClaimedNonce =
+  // Settled and not served, or served and lost. `repeats` counts the times a
+  // lost answer has been asked for; `lostAs` is the row value of a lost one.
+  | { state: 'open'; txHash: string; repeats: number; lostAs?: string }
+  // Another request holds this authorization and has not settled it yet.
+  | { state: 'in_flight' }
+  | { state: 'used' };
+
+/**
  * A nonce that is already claimed: has it been settled and not yet served,
  * for this payer and this path? Then the transaction it names is returned and
  * the request resumes at the receipt read, with no second settlement.
  */
-async function pendingSettlement(nonce: string, payer: string, path: string): Promise<string | null> {
-  let row: { tx_hash: string | null; payer: string | null; path: string; receipt_path: string | null } | undefined;
+async function claimedNonce(nonce: string, payer: string, path: string): Promise<ClaimedNonce> {
+  const used: ClaimedNonce = { state: 'used' };
+  let row: {
+    tx_hash: string | null; payer: string | null; path: string; receipt_path: string | null; in_flight?: boolean;
+  } | undefined;
   try {
     const result = await query(
-      `SELECT a.tx_hash, a.payer, a.path, r.path AS receipt_path
+      `SELECT a.tx_hash, a.payer, a.path, r.path AS receipt_path,
+              a.seen_at > NOW() - INTERVAL '${IN_FLIGHT_SECONDS} seconds' AS in_flight
          FROM x402_authorizations a
          LEFT JOIN x402_receipts r ON r.tx_hash = lower(a.tx_hash)
         WHERE a.nonce = $1`,
@@ -339,30 +340,70 @@ async function pendingSettlement(nonce: string, payer: string, path: string): Pr
     );
     row = result?.rows?.[0];
   } catch {
-    return null;
+    return used;
   }
-  if (!row || !row.tx_hash) return null;
+  if (!row || row.path !== path) return used;
+  if (!row.tx_hash) return row.in_flight === true ? { state: 'in_flight' } : used;
   // The nonce is public once the transaction is mined, and EIP-3009 nonces are
   // per signer: someone else can sign their own authorization with this nonce.
   // Only the payer who settled it may collect.
-  if (!row.payer || row.payer.toLowerCase() !== payer.toLowerCase()) return null;
-  if (row.path !== path) return null;
-  // Served already (the prefix is gone), or the hold row was never written.
-  if (row.receipt_path !== null && !row.receipt_path.startsWith(PENDING_PREFIX)) return null;
-  return row.tx_hash;
+  if (!row.payer || row.payer.toLowerCase() !== payer.toLowerCase()) return used;
+  // Held and not served, or the hold row was never written.
+  if (row.receipt_path === null || row.receipt_path.startsWith(PENDING_PREFIX)) {
+    return { state: 'open', txHash: row.tx_hash, repeats: 0 };
+  }
+  const lost = /^undelivered:(\d+):/.exec(row.receipt_path);
+  if (lost && Number(lost[1]) < REDELIVERY.maxRepeats) {
+    return { state: 'open', txHash: row.tx_hash, repeats: Number(lost[1]), lostAs: row.receipt_path };
+  }
+  // Served: the row carries the bare path.
+  return used;
+}
+
+/**
+ * Use up one repeat of a lost answer. False when the window has closed or
+ * another request took this repeat first. Counted before the handler runs, so
+ * the limit holds for parallel requests too. Call it only after the signature
+ * has been checked, or a stranger could use the repeats up.
+ */
+async function claimRepeat(txHash: string, path: string, repeats: number, lostAs: string): Promise<boolean> {
+  const result = await query(
+    `UPDATE x402_receipts SET path = $3
+      WHERE tx_hash = $1 AND path = $2
+        AND seen_at > NOW() - INTERVAL '${REDELIVERY.windowSeconds} seconds'`,
+    [txHash.toLowerCase(), lostAs, `${UNDELIVERED_PREFIX}${repeats + 1}:${path}`],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+/**
+ * Take "served" back: the connection closed before any of the answer was
+ * written. Changes nothing on a row that is not marked served.
+ */
+async function reopenSettlement(txHash: string, path: string, repeats: number): Promise<void> {
+  try {
+    await query('UPDATE x402_receipts SET path = $3 WHERE tx_hash = $1 AND path = $2', [
+      txHash.toLowerCase(),
+      path,
+      `${UNDELIVERED_PREFIX}${repeats}:${path}`,
+    ]);
+    console.warn(`[x402] answer for ${txHash} not delivered, connection closed; the payer can repeat the request`);
+  } catch (err: any) {
+    console.error('[x402] could not reopen undelivered payment', txHash, err?.message ?? err);
+  }
 }
 
 /**
  * Mark a settled transaction as served. Exactly one request wins: the insert
- * if no hold row exists, the update if it still carries the pending prefix.
+ * if no hold row exists, the update if it is still held or its answer was lost.
  */
 async function serveSettlement(txHash: string, path: string, amount: number): Promise<boolean> {
-  await ensureReplayTable();
   const result = await query(
     `INSERT INTO x402_receipts (tx_hash, path, amount_usdc)
      VALUES ($1, $2, $3)
      ON CONFLICT (tx_hash) DO UPDATE SET path = EXCLUDED.path
-       WHERE x402_receipts.path LIKE '${PENDING_PREFIX}%'`,
+       WHERE x402_receipts.path LIKE '${PENDING_PREFIX}%'
+          OR x402_receipts.path LIKE '${UNDELIVERED_PREFIX}%'`,
     [txHash.toLowerCase(), path, amount],
   );
   return (result.rowCount ?? 0) > 0;
@@ -389,8 +430,8 @@ const TRANSFER_WITH_AUTHORIZATION_TYPES = {
  * handler's work done and the upstream called for a payment that never existed.
  *
  * The domain is the one the challenge advertises in `extra` (name, version),
- * on Base mainnet against the USDC contract, built by the same function the
- * 402 uses. checkAuthorization() only admits 65-byte signatures, so this is a
+ * on the configured network against its USDC contract, built by the same
+ * function the 402 uses. checkAuthorization() only admits 65-byte signatures, so this is a
  * plain ECDSA recovery; a smart-wallet (ERC-1271/6492) signature never gets
  * this far, today or before this change.
  */
@@ -400,7 +441,7 @@ async function authorizationSignatureValid(
   expectedPrice: number,
   recipient: string,
 ): Promise<boolean> {
-  const { extra } = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
+  const { extra, asset } = buildPaymentRequirements(path, expectedPrice, CONFIG.network, recipient);
   const auth = checked.payload.payload.authorization;
   try {
     // Addresses lowercased: EIP-712 encodes an address as 20 bytes, so case
@@ -411,8 +452,8 @@ async function authorizationSignatureValid(
       domain: {
         name: extra.name,
         version: extra.version,
-        chainId: BASE_CHAIN_ID,
-        verifyingContract: USDC_CONTRACT.toLowerCase() as Address,
+        chainId: CONFIG.chainId,
+        verifyingContract: asset.toLowerCase() as Address,
       },
       types: TRANSFER_WITH_AUTHORIZATION_TYPES,
       primaryType: 'TransferWithAuthorization',
@@ -431,10 +472,15 @@ async function authorizationSignatureValid(
   }
 }
 
+/** The 402 reason while another request is settling the same authorization. */
+export const SETTLEMENT_IN_PROGRESS = 'settlement_in_progress';
+
 type PrecheckedAuthorization =
   // `pendingTx`: this authorization was settled by an earlier request that ran
-  // out of time reading the receipt; commit resumes there.
-  | { ok: true; checked: Extract<AuthorizationCheck, { ok: true }>; pendingTx?: string }
+  // out of time reading the receipt or lost its connection; commit resumes
+  // there. `repeats`: how often a lost answer has been asked for, this time
+  // included.
+  | { ok: true; checked: Extract<AuthorizationCheck, { ok: true }>; pendingTx?: string; repeats?: number }
   | { ok: false; reason: string; detail: string };
 
 /**
@@ -460,14 +506,14 @@ async function precheckAuthorization(
       ok: false,
       reason: 'invalid_signature',
       detail: 'The signature does not recover to authorization.from under the USDC EIP-712 domain '
-        + '(name and version as in accepts[0].extra, chainId 8453).',
+        + `(name and version as in accepts[0].extra, chainId ${CONFIG.chainId}).`,
     };
   }
 
   const claimed = await claimNonce(checked.nonce, path, expectedPrice);
   if (!claimed) {
-    const pendingTx = await pendingSettlement(checked.nonce, checked.payer, path);
-    if (pendingTx) {
+    const earlier = await claimedNonce(checked.nonce, checked.payer, path);
+    if (earlier.state === 'open') {
       // Resuming hands out a paid answer, so the signature is checked here
       // even where the facilitator would otherwise have done it: it will not
       // be asked again.
@@ -478,7 +524,19 @@ async function precheckAuthorization(
           detail: 'The signature does not recover to authorization.from under the USDC EIP-712 domain.',
         };
       }
-      return { ok: true, checked, pendingTx };
+      const { txHash, repeats, lostAs } = earlier;
+      if (lostAs === undefined) return { ok: true, checked, pendingTx: txHash };
+      if (await claimRepeat(txHash, path, repeats, lostAs)) {
+        return { ok: true, checked, pendingTx: txHash, repeats: repeats + 1 };
+      }
+    }
+    if (earlier.state === 'in_flight') {
+      return {
+        ok: false,
+        reason: SETTLEMENT_IN_PROGRESS,
+        detail: 'An earlier request with this authorization is still being settled. Do not pay again; '
+          + 'repeat the same request with the same payment header in a few seconds.',
+      };
     }
     return {
       ok: false,
@@ -512,6 +570,7 @@ async function commitAuthorization(
   recipient: string,
   method: string,
   pendingTx?: string,
+  repeats = 0,
 ): Promise<VerifyOutcome> {
   let txHash: string;
   if (pendingTx) {
@@ -623,6 +682,7 @@ async function commitAuthorization(
     paid: settlement.total,
     payer: settlement.payer ?? checked.payer,
     block: settlement.block,
+    reopen: () => reopenSettlement(txHash, path, repeats),
   };
 }
 
@@ -641,7 +701,7 @@ async function settleAuthorization(
 ): Promise<VerifyOutcome> {
   const pre = await precheckAuthorization(decoded, expectedPrice, path, recipient, false);
   if (!pre.ok) return pre;
-  return commitAuthorization(pre.checked, expectedPrice, path, recipient, method, pre.pendingTx);
+  return commitAuthorization(pre.checked, expectedPrice, path, recipient, method, pre.pendingTx, pre.repeats);
 }
 
 /**
@@ -697,9 +757,9 @@ async function verifyTransfer(
     };
   }
 
-  const declaredNetwork = Number(receipt.network ?? receipt.chainId ?? BASE_CHAIN_ID);
-  if (declaredNetwork !== BASE_CHAIN_ID) {
-    return { ok: false, reason: 'wrong_network', detail: `Payments settle on Base (${BASE_CHAIN_ID}).` };
+  const declaredNetwork = Number(receipt.network ?? receipt.chainId ?? CONFIG.chainId);
+  if (declaredNetwork !== CONFIG.chainId) {
+    return { ok: false, reason: 'wrong_network', detail: `Payments settle on ${CONFIG.networkLabel} (${CONFIG.chainId}).` };
   }
 
   const required = BigInt(Math.round(expectedPrice * 10 ** USDC_DECIMALS));
@@ -799,11 +859,11 @@ export async function preparePayment(
   if (isAuthorizationPayload(receipt)) {
     const pre = await precheckAuthorization(receipt, expectedPrice, path, recipient, true);
     if (!pre.ok) return pre;
-    const { checked, pendingTx } = pre;
+    const { checked, pendingTx, repeats } = pre;
     return {
       ok: true,
       rail: 'eip3009',
-      commit: () => commitAuthorization(checked, expectedPrice, path, recipient, method, pendingTx),
+      commit: () => commitAuthorization(checked, expectedPrice, path, recipient, method, pendingTx, repeats),
       release: () => releaseNonce(checked.nonce),
     };
   }

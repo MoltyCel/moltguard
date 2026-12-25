@@ -33,6 +33,7 @@ import radarRoutes from './routes/radar.js';
 import { authMiddleware, assertAuthConfig } from './middleware/auth.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { internalError } from './lib/internal-error.js';
+import { LISTEN_HOST } from './lib/internal-api.js';
 
 const app = new Hono();
 
@@ -126,4 +127,4 @@ console.log(`
 // internal token forgeable rather than rejected.
 assertAuthConfig();
 
-serve({ fetch: app.fetch, port: CONFIG.port, hostname: "127.0.0.1" });
+serve({ fetch: app.fetch, port: CONFIG.port, hostname: LISTEN_HOST });

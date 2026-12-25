@@ -2,9 +2,10 @@
 // was built on `wins`/`losses`, which routes/prediction.ts derived from a fixed
 // 55/40 quota — the Polymarket query returns no trade outcome and stores
 // `outcome: undefined` explicitly, so no source for a win or a loss exists on
-// this server. The four surviving components are renormalised below by dividing
-// each original weight by the 0.70 they summed to, which keeps their weighting
-// relative to each other exactly as it was. Scores change for every wallet.
+// this server. The four surviving components keep their original weights and are
+// divided by the 70 they sum to. Rows stored before that still carry the old
+// part and a score that counts it; currentScore() below is what reads them.
+// Rule: docs/invariants/prediction-score-parts.md.
 export interface ScoreBreakdown {
   roi: number;
   volume: number;
@@ -17,8 +18,26 @@ export interface ScoreResult {
   breakdown: ScoreBreakdown;
 }
 
-/** Sum of the weights that remain after winRate was removed. */
-const SURVIVING = 0.25 + 0.15 + 0.20 + 0.10;
+/** Weight of each part, in percent of the original weighting. */
+const WEIGHTS: Record<keyof ScoreBreakdown, number> = { roi: 25, volume: 15, sampleSize: 20, recency: 10 };
+const PARTS = Object.keys(WEIGHTS) as (keyof ScoreBreakdown)[];
+const WEIGHT_SUM = PARTS.reduce((sum, part) => sum + WEIGHTS[part], 0);
+
+function scoreOf(breakdown: ScoreBreakdown): number {
+  return Math.round(PARTS.reduce((sum, part) => sum + breakdown[part] * WEIGHTS[part], 0) / WEIGHT_SUM);
+}
+
+/**
+ * The score of a stored row by the parts above; any other stored part is left
+ * out of it and of the breakdown. A row without these parts was never synced
+ * and is returned as stored.
+ */
+export function currentScore<W extends { prediction_score: number; score_breakdown?: any }>(row: W): W {
+  const stored = row.score_breakdown;
+  if (!stored || PARTS.some((part) => typeof stored[part] !== 'number')) return row;
+  const breakdown = Object.fromEntries(PARTS.map((part) => [part, stored[part]])) as unknown as ScoreBreakdown;
+  return { ...row, prediction_score: scoreOf(breakdown), score_breakdown: breakdown };
+}
 
 export function calculatePredictionScore(stats: {
   totalBets: number;
@@ -49,20 +68,6 @@ export function calculatePredictionScore(stats: {
     else recencyScore = 10;
   }
 
-  const score = Math.round(
-    roiScore * (0.25 / SURVIVING) +
-    volScore * (0.15 / SURVIVING) +
-    sampleScore * (0.20 / SURVIVING) +
-    recencyScore * (0.10 / SURVIVING)
-  );
-
-  return {
-    score: Math.max(0, Math.min(100, score)),
-    breakdown: {
-      roi: Math.round(roiScore),
-      volume: Math.round(volScore),
-      sampleSize: Math.round(sampleScore),
-      recency: Math.round(recencyScore),
-    },
-  };
+  const breakdown = { roi: roiScore, volume: volScore, sampleSize: sampleScore, recency: recencyScore };
+  return { score: scoreOf(breakdown), breakdown };
 }

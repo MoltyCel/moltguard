@@ -27,7 +27,7 @@ vi.mock('../services/challenge.js', async (original) => ({
 vi.mock('../services/prediction-db.js', () => ({
   getWallet: async (address: string) => ({
     address, platform: 'polymarket', prediction_score: 10, score_breakdown: {}, total_bets: 1,
-    total_volume: 1, net_pnl: 1, created_at: '2026-12-01T00:00:00Z',
+    total_volume: 1, net_pnl: 1, created_at: '2026-12-01T00:00:00Z', last_synced: new Date(),
   }),
 }));
 vi.mock('../services/credential.js', async (original) => ({

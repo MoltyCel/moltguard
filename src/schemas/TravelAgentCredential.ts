@@ -1,6 +1,7 @@
 // W3C Verifiable Credential schema for MT Travel Agent
 // Extends AuthorizedAgentCredential with travel-specific fields
 
+import type { AAE } from '@moltrust/aae';
 import type { TrustLevel, BaseAuthorization } from './AuthorizedAgentCredential.js';
 
 export const TravelAgentCredentialSchema = {
@@ -71,6 +72,7 @@ export interface TravelAgentCredentialSubject {
   authorization: TravelAuthorization;
   trustLevel: TrustLevel;
   issuedBy: string;
+  authorizationEnvelope: AAE;
 }
 
 export interface TravelAgentCredential {

@@ -4,7 +4,9 @@
 import { createHash } from 'node:crypto';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { signingKid } from '../crypto/credential-keys.js';
 import { logInternal } from '../lib/internal-error.js';
+import { INTERNAL_API } from '../lib/internal-api.js';
 import { query } from './db.js';
 import { CONFIG } from '../config.js';
 import { envOrSecretsFile } from '../secretsFile.js';
@@ -842,7 +844,7 @@ export async function getEcosystemTrustScore(authorDid?: string): Promise<{
   if (!authorDid) return null;
   if (!authorDid.startsWith('did:moltrust:')) return null;
   try {
-    const url = `http://localhost:8000/skill/trust-score/${pathSegment(authorDid)}`;
+    const url = `${INTERNAL_API}/skill/trust-score/${pathSegment(authorDid)}`;
     const resp = await fetch(url, { signal: AbortSignal.timeout(3000) });
     if (!resp.ok) return null;
     const data = await resp.json() as any;
@@ -979,7 +981,7 @@ export async function issueVerifiedSkillVC(params: {
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },
@@ -1115,28 +1117,6 @@ export async function getAnchorInfo(skillHash: string): Promise<{anchor_tx: stri
 // signed credential you hand to a third party is the paid half and keeps its
 // own route.
 
-let auditCacheReady: Promise<void> | null = null;
-
-function ensureAuditCacheTable(): Promise<void> {
-  if (!auditCacheReady) {
-    auditCacheReady = query(`
-      CREATE TABLE IF NOT EXISTS skill_audits (
-        skill_hash      TEXT PRIMARY KEY,
-        skill_name      TEXT,
-        skill_version   TEXT,
-        github_url      TEXT,
-        profile         TEXT NOT NULL,
-        score           INTEGER NOT NULL,
-        passed          BOOLEAN NOT NULL,
-        findings        JSONB NOT NULL DEFAULT '[]'::jsonb,
-        auditor_version TEXT NOT NULL,
-        audited_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `).then(() => undefined);
-  }
-  return auditCacheReady;
-}
-
 export async function recordAudit(row: {
   skillHash: string;
   skillName: string;
@@ -1148,7 +1128,6 @@ export async function recordAudit(row: {
   findings: unknown;
   auditorVersion: string;
 }): Promise<void> {
-  await ensureAuditCacheTable();
   // Same hash, same bytes, so a re-audit can only differ by auditor version —
   // in which case the newer verdict is the one worth keeping.
   await query(
@@ -1171,7 +1150,6 @@ export async function recordAudit(row: {
 }
 
 export async function getAuditByHash(skillHash: string): Promise<any | null> {
-  await ensureAuditCacheTable();
   const res = await query(
     `SELECT skill_hash, skill_name, skill_version, github_url, profile,
             score, passed, findings, auditor_version, audited_at

@@ -112,8 +112,10 @@ describe('the 402 headers fit through nginx', () => {
       // Every read route under budget carries the pointer; issuance never.
       const issuance = /\/issue$/.test(key);
       if (!OVER_BUDGET_BEFORE.has(key)) expect(ext, key).toBe(!issuance);
-      // The pointer itself stays small: with it, no route above 2600 bytes.
-      if (ext) expect(header, `${key} with the moltrust entry`).toBeLessThan(2600);
+      // The pointer itself stays small: with it, no route above 2700 bytes.
+      // 2600 until 2026-12-24, when the example of /prediction/integrity got
+      // the field names of the real answer, which are longer.
+      if (ext) expect(header, `${key} with the moltrust entry`).toBeLessThan(2700);
     });
   }
 });

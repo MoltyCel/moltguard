@@ -1,8 +1,8 @@
 {
-  "about": "Every key and credential MoltGuard reads: what it is for, the algorithm, where it is kept, who reads it, when it is replaced. Names only, never values. Rules: docs/key-management.md. Checked by src/invariants/key-register.test.ts. The counterpart for moltrust-api is config/key_purposes.json in that repository.",
+  "about": "Every key and credential MoltGuard reads: what it is for, the algorithm, where it is kept, who reads it, when it is replaced. rotation.set_on holds the date each key was last replaced; as of 2026-12-24 every date is that of the first commit that read the variable, because no replacement is on record. rotation.undated names the variables that have no date of their own, with the reason. moltrust-api reads both every day and reports a key from 30 days before it is due. Names only, never values. Rules: docs/key-management.md. Checked by src/invariants/key-register.test.ts. The counterpart for moltrust-api is config/key_purposes.json in that repository.",
   "purposes": {
     "credential-signature": {
-      "description": "Signs the credentials, governance attestations and radar feed MoltGuard issues (compact JWS), kid did:web:moltrust.ch#moltguard-key-1.",
+      "description": "Signs the credentials, governance attestations and radar feed MoltGuard issues (compact JWS). The names of the keys are in src/crypto/credential-keys.ts.",
       "algorithm": "Ed25519 (EdDSA); the private key is stored encrypted with an AWS KMS key",
       "storage": "Ciphertext in the MoltGuard .env on the server. The plaintext exists only in process memory, cached for 5 minutes. The public key is in the did:web:moltrust.ch document.",
       "variables": {
@@ -11,14 +11,25 @@
         "KMS_KEY_ID": { "src/crypto/kms-signer.ts": "identifier of the KMS key, not a secret" },
         "AWS_ACCESS_KEY_ID": {},
         "AWS_SECRET_ACCESS_KEY": {},
-        "MOLTGUARD_PUBLIC_KEY": { "src/config.ts": "public key, to verify our own signatures" },
-        "MOLTGUARD_PUBLIC_KEY_HEX": { "src/config.ts": "public key as shown by /api/info" }
+        "MOLTGUARD_PUBLIC_KEY": { "src/config.ts": "public key of moltguard-key-1, to verify our own signatures" },
+        "MOLTGUARD_PUBLIC_KEY_2": { "src/config.ts": "public key of moltguard-key-2, set when it is created" }
       },
       "signs_in": ["src/services/credential.ts"],
       "not_for": "Request authentication, internal tokens, blockchain transactions.",
       "rotation": {
         "months": 12,
-        "how": "Create a new pair, encrypt it with KMS, publish it as moltguard-key-2 beside key-1 in the DID document, then change the kid in the code and the variables, and restart. key-1 stays published until the last credential signed with it has expired. verifyJWS() reads one public key today and has to choose by kid first, or MoltGuard refuses its own older credentials."
+        "set_on": {
+          "MOLTGUARD_SIGNING_KEY_ENCRYPTED": "2026-03-10",
+          "AWS_ACCESS_KEY_ID": "2026-03-26",
+          "AWS_SECRET_ACCESS_KEY": "2026-03-26"
+        },
+        "undated": {
+          "MOLTGUARD_SIGNING_KEY": "development only",
+          "KMS_KEY_ID": "an identifier",
+          "MOLTGUARD_PUBLIC_KEY": "public half, replaced with the private key",
+          "MOLTGUARD_PUBLIC_KEY_2": "public half, replaced with the private key"
+        },
+        "how": "Create a new pair and encrypt the private key with KMS. Publish the public key as moltguard-key-2 beside key-1 in the DID document and the JWKS. Then change three variables together and restart: MOLTGUARD_PUBLIC_KEY_2 (new public key), MOLTGUARD_SIGNING_KEY_ENCRYPTED (new private key), MOLTGUARD_SIGNING_KID=moltguard-key-2. MOLTGUARD_PUBLIC_KEY stays set and key-1 stays published until the last credential signed with it has expired. MoltGuard refuses to sign when the private key does not belong to the kid. The key after that needs a line in src/crypto/credential-keys.ts and its variable in src/config.ts."
       }
     },
     "harness-token": {
@@ -32,6 +43,7 @@
       "not_for": "Anything handed to a customer or another service.",
       "rotation": {
         "months": 12,
+        "set_on": { "JWT_SECRET": "2026-03-10" },
         "how": "Replace the value (openssl rand -hex 32) and restart. Open sessions end, the operator logs in again."
       }
     },
@@ -44,7 +56,11 @@
       },
       "signs_in": [],
       "not_for": "Any other login.",
-      "rotation": { "months": 12, "how": "Hash a new password, replace the value and restart." }
+      "rotation": {
+        "months": 12,
+        "set_on": { "HARNESS_PASSWORD_HASH": "2026-03-10" },
+        "how": "Hash a new password, replace the value and restart."
+      }
     },
     "cdp-request": {
       "description": "Signs the short-lived token (120 seconds, one method and path) for each call to the Coinbase x402 facilitator.",
@@ -58,6 +74,8 @@
       "not_for": "Credentials or tokens of our own.",
       "rotation": {
         "months": 12,
+        "set_on": { "CDP_API_KEY_SECRET": "2026-09-15" },
+        "undated": { "CDP_API_KEY_ID": "an identifier, replaced with the secret" },
         "how": "Create a second API key in the CDP portal, replace both variables, restart, check one settlement, then delete the old key in the portal."
       }
     },
@@ -71,8 +89,8 @@
       "signs_in": [],
       "not_for": "Calls from outside, any route other than the forwarded check.",
       "rotation": {
-        "months": 12,
-        "how": "Replace the value and restart both services. In between, forwarded checks also count on MoltGuard's own quota."
+        "register": "MoltyCel/moltrust-api:config/key_purposes.json",
+        "how": "Set there under internal-quota-token, with the date. Replace the value and restart both services. In between, forwarded checks also count on MoltGuard's own quota."
       }
     },
     "skill-anchor": {
@@ -101,7 +119,11 @@
       },
       "signs_in": [],
       "not_for": "Any other route of MoltGuard.",
-      "rotation": { "months": 12, "how": "Replace the value and restart. moltrust-api reads a variable of the same name." }
+      "rotation": {
+        "months": 12,
+        "undated": { "ADMIN_KEY": "optional; add the date when the variable is set" },
+        "how": "Replace the value and restart. moltrust-api reads a variable of the same name."
+      }
     },
     "third-party-access": {
       "description": "Credentials other companies issued to us, sent with calls to their APIs.",
@@ -114,7 +136,15 @@
       },
       "signs_in": [],
       "not_for": "Any host other than the issuer's.",
-      "rotation": { "months": 12, "how": "Create a new one at the issuer, replace the value, restart, then revoke the old one at the issuer." }
+      "rotation": {
+        "months": 12,
+        "set_on": { "ANTHROPIC_API_KEY": "2026-03-10" },
+        "undated": {
+          "GITHUB_TOKEN": "optional; add the date when the variable is set",
+          "FACILITATOR_AUTH_HEADER": "optional; add the date when the variable is set"
+        },
+        "how": "Create a new one at the issuer, replace the value, restart, then revoke the old one at the issuer."
+      }
     }
   }
 }

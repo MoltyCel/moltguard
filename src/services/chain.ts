@@ -44,8 +44,6 @@ export async function getWalletData(address: Address): Promise<WalletData> {
   };
 }
 
-// USDC on Base Mainnet
-const USDC_BASE = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' as const;
 const USDC_ABI = [
   { name: 'balanceOf', type: 'function', stateMutability: 'view',
     inputs: [{ name: 'account', type: 'address' }],
@@ -53,10 +51,9 @@ const USDC_ABI = [
 ] as const;
 
 export async function getUsdcBalance(address: Address): Promise<string> {
-  if (CONFIG.isTestnet) return '0.00';
   try {
     const balance = await client.readContract({
-      address: USDC_BASE,
+      address: CONFIG.usdc.address,
       abi: USDC_ABI,
       functionName: 'balanceOf',
       args: [address],

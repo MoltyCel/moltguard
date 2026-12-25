@@ -8,7 +8,8 @@ Sweeps the ERC-8004 IdentityRegistry (Polygon), keeps prediction-market agents, 
 to its operational Polymarket wallet(s) + owner (operator), validates real trading activity,
 and writes {active:{wallet:value}, op_of:{wallet:operator}}.
 """
-import json,urllib.request,base64,gzip,re,time,urllib.parse,concurrent.futures as cf
+import json,urllib.request,base64,gzip,re,time,urllib.parse
+from polymarket_data import MAX_FAILED, SourceError, for_each, value
 UA={"Content-Type":"application/json","User-Agent":"Mozilla/5.0"}
 RPCS=["https://polygon-bor-rpc.publicnode.com","https://polygon.drpc.org"]
 REG="0x8004A169FB4a3325136EB29fA0ceB6D2e539a432"
@@ -33,7 +34,7 @@ def batch(calls):
     for _ in range(3):
         try: return {x["id"]:x.get("result") for x in json.load(urllib.request.urlopen(urllib.request.Request(URL,data=json.dumps(p).encode(),headers=UA),timeout=40))}
         except: time.sleep(2)
-    return {}
+    raise SourceError("registry: RPC batch failed three times")
 def dstr(h):
     try:
         b=bytes.fromhex(h[2:]); ln=int.from_bytes(b[32:64],"big"); return b[64:64+ln].decode("utf-8","replace")
@@ -56,20 +57,20 @@ def maxid():
     while a<b:
         m=(a+b+1)//2; a,b=(m,b) if ex(m) else (a,m-1)
     return a
-def api_value(a):
-    try:
-        d=json.load(urllib.request.urlopen(urllib.request.Request(f"https://data-api.polymarket.com/value?user={a}",headers={"User-Agent":"Mozilla/5.0"}),timeout=10))
-        return a,(d[0]["value"] if isinstance(d,list) and d else 0)
-    except: return a,0
 
 def main(out="active_wallets.json"):
     N=maxid(); ids=list(range(N+1)); print(f"[1] registry ~{N+1} agents")
-    owner={}; uri={}
+    owner={}; uri={}; batches=[]
+    def sweep(calls):
+        try: r=batch(calls); batches.append(True); return r
+        except SourceError: batches.append(False); return {}
     for s in range(0,len(ids),40):
         c=ids[s:s+40]
-        o=batch([(i,OWNEROF+u(i)) for i in c]); t=batch([(i,TOKENURI+u(i)) for i in c])
+        o=sweep([(i,OWNEROF+u(i)) for i in c]); t=sweep([(i,TOKENURI+u(i)) for i in c])
         for i in c:
             r=o.get(i); owner[i]=("0x"+r[-40:]).lower() if r and r!="0x" else None; uri[i]=dstr(t.get(i))
+    if batches.count(False)>MAX_FAILED*len(batches):
+        raise SourceError(f"registry: {batches.count(False)} of {len(batches)} RPC batches failed")
     # prediction-market agents -> candidate operational wallets
     cand=set(); cand_owner={}
     nflag=0
@@ -83,10 +84,7 @@ def main(out="active_wallets.json"):
         if owner[i] not in DENYLIST: cand.add(owner[i]); cand_owner.setdefault(owner[i],owner[i])
     print(f"[2] prediction-market agents={nflag}, candidate wallets={len(cand)}")
     # validate real Polymarket activity
-    active={}
-    with cf.ThreadPoolExecutor(max_workers=16) as ex:
-        for a,v in ex.map(api_value,sorted(cand)):
-            if v: active[a]=v
+    active={a:v for a,v in for_each(value,sorted(cand)) if v}
     op_of={w:cand_owner.get(w,w) for w in active}
     print(f"[3] active wallets={len(active)}, distinct operators={len(set(op_of.values()))}")
     json.dump({"active":active,"op_of":op_of,"generated":time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())},open(out,"w"))

@@ -3,7 +3,8 @@
 // The registry keeps the public key of a revoked DID. Holder binding read only
 // that key, so the owner of a revoked DID could still obtain every credential
 // MoltGuard issues, have a wallet attested, replace the key on record, and be
-// answered `binding_verified: true` by POST /vc/verify-binding.
+// answered `binding_verified: true` by POST /vc/verify-binding. The key
+// replacement is gone for every DID: src/routes/challenge.register-key.test.ts.
 //
 // Real Ed25519 signatures; the database is stubbed.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +38,7 @@ vi.mock('./db.js', () => ({
   }),
 }));
 
-const { registerPublicKey, requireHolderBinding, verifyBinding } = await import('./challenge.js');
+const { requireHolderBinding, verifyBinding } = await import('./challenge.js');
 const { checkHolderProof } = await import('../middleware/issuance-proof.js');
 
 let nonce = '';
@@ -71,12 +72,6 @@ describe('a revoked DID with its own valid key', () => {
 
   it('checkHolderProof, the check before a payment settles: 403 did_revoked', async () => {
     expect(await checkHolderProof(DID, proof())).toMatchObject({ ok: false, error: 'did_revoked', status: 403 });
-  });
-
-  it('registerPublicKey: the key on record is not replaced', async () => {
-    const r = await registerPublicKey(DID, 'ab'.repeat(32), proof());
-    expect(r).toMatchObject({ registered: false, error: 'did_revoked', status: 403 });
-    expect(writes).toHaveLength(0);
   });
 });
 
