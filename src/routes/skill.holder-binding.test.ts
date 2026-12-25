@@ -5,6 +5,7 @@
 // database, the GitHub fetch, the audit and the JWS signer are stubbed.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 type Challenge = { did: string | null; expires_at: string; used: boolean };
 const agents = new Map<string, string>();          // did -> public_key_hex
@@ -72,7 +73,7 @@ function challengeFor(did: string): string {
 
 function proofFor(did: string, key: ReturnType<typeof keypair>) {
   const nonce = challengeFor(did);
-  return { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), key.privateKey).toString('base64url') };
+  return { nonce, signatureB64url: edSign(null, Buffer.from(holderProofText({ purpose: '/vc/skill/issue', audience: MOLTRUST_AUDIENCE }, did, nonce)), key.privateKey).toString('base64url') };
 }
 
 const skillBy = (did: string) => `---\nname: demo\nversion: 1.0.0\nauthor: ${did}\n---\n# demo\n`;

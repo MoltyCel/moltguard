@@ -182,7 +182,7 @@ app.post('/vc/skill/issue', async (c) => {
   // ownership. A paid request without valid proof never gets here: the
   // issuance precheck (middleware/issuance-proof.ts) refuses it before x402
   // settles. This check stays for the unpaid path and as the nonce consumer.
-  const pop = await requireHolderBinding(authorDID, proof);
+  const pop = await requireHolderBinding(authorDID, proof, '/vc/skill/issue');
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }

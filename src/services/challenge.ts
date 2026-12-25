@@ -1,4 +1,7 @@
 // Challenge-Response Holder Binding — Service Layer
+import {
+  AUTHENTICATION, holderProofText, howToSign, MOLTRUST_AUDIENCE, NONCE_ONLY_UNTIL, type RoutePurpose, type ProofScope,
+} from '../lib/holder-proof.js';
 import { logInternal } from '../lib/internal-error.js';
 import { randomBytes, verify, createPublicKey } from 'node:crypto';
 import { query } from './db.js';
@@ -33,11 +36,26 @@ export type VerifyBindingResult =
   | { verified: true; did: string; verified_at: string }
   | { verified: false; error: string; status: number; detail?: string };
 
+/**
+ * Whether the key registered for `did` signed `nonce` for `scope`. With
+ * null it is a signature over the nonce alone that counts, which says nothing
+ * about its purpose; only POST /vc/verify-binding asks for that, and only until
+ * NONCE_ONLY_UNTIL.
+ */
 export async function verifyBinding(
   did: string,
   nonce: string,
-  signatureB64url: string
+  signatureB64url: string,
+  scope: ProofScope | null,
 ): Promise<VerifyBindingResult> {
+  if (!scope && Date.now() >= NONCE_ONLY_UNTIL.getTime()) {
+    return {
+      verified: false, error: 'audience_required', status: 422,
+      detail: 'Send `audience`, the name the agent knows you by, and have the agent '
+        + howToSign(AUTHENTICATION, '<audience>') + '.',
+    };
+  }
+
   // 1. Look up nonce
   const { rows } = await query(
     'SELECT id, did, expires_at, used FROM vc_challenges WHERE nonce = $1',
@@ -92,10 +110,17 @@ export async function verifyBinding(
       type: 'spki',
     });
 
-    const valid = verify(null, nonceBytes, publicKey, signatureBytes);
+    const message = scope ? Buffer.from(holderProofText(scope, did, nonce), 'utf8') : nonceBytes;
+    const valid = verify(null, message, publicKey, signatureBytes);
 
+    if (!valid && scope && verify(null, nonceBytes, publicKey, signatureBytes)) {
+      return { verified: false, ...nonceOnly(scope) };
+    }
     if (!valid) {
-      return { verified: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' };
+      const hint = scope
+        ? ` Expected: ${howToSign(scope.purpose, scope.audience)}.`
+        : ' If the agent signed for a purpose and an audience, send `audience` too.';
+      return { verified: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' + hint };
     }
   } catch (err) {
     const id = logInternal('holder binding: signature verification', err);
@@ -125,6 +150,16 @@ export async function verifyBinding(
   };
 }
 
+/** A signature over the nonce alone, where one with a purpose is required. */
+export function nonceOnly(scope: ProofScope) {
+  return {
+    error: 'nonce_only_signature',
+    status: 401,
+    detail: 'The signature covers the nonce alone and does not say what it is for. The nonce is still unused: '
+      + `${howToSign(scope.purpose, scope.audience)}.`,
+  };
+}
+
 // ── Holder-Binding Gate (credential issuance) ──
 
 export type HolderProof = { nonce: string; signatureB64url: string };
@@ -133,9 +168,14 @@ export type HolderGateResult =
   | { ok: true }
   | { ok: false; error: string; status: number; detail: string };
 
+export const holderProofHowTo = (purpose: RoutePurpose): string =>
+  `Holder binding required: GET /vc/challenge?did=<did>, ${howToSign(purpose, MOLTRUST_AUDIENCE)}, `
+  + 'and send proof: { nonce, signatureB64url }.';
+
 /**
  * Require the caller to prove it holds the key registered for `did` before a
- * credential is signed for that subject.
+ * credential is signed for that subject. `purpose` is the path of the route that
+ * asks; a signature given for another route or to another service is refused.
  *
  * Issuance routes take the subject DID from the request body, so without this
  * anyone can obtain a genuinely signed credential naming a foreign agent. The
@@ -144,6 +184,7 @@ export type HolderGateResult =
 export async function requireHolderBinding(
   did: string,
   proof: unknown,
+  purpose: RoutePurpose,
 ): Promise<HolderGateResult> {
   const p = proof as HolderProof | null | undefined;
   if (!p || typeof p.nonce !== 'string' || typeof p.signatureB64url !== 'string') {
@@ -151,13 +192,11 @@ export async function requireHolderBinding(
       ok: false,
       error: 'proof_required',
       status: 401,
-      detail:
-        'Issuance requires holder binding: GET /vc/challenge?did=<agentDID>, sign the ' +
-        'nonce with the key registered for that DID, and send proof: { nonce, signatureB64url }.',
+      detail: holderProofHowTo(purpose),
     };
   }
 
-  const result = await verifyBinding(did, p.nonce, p.signatureB64url);
+  const result = await verifyBinding(did, p.nonce, p.signatureB64url, { purpose, audience: MOLTRUST_AUDIENCE });
   if (!result.verified) {
     return {
       ok: false,

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 type Row = Record<string, any>;
 const DID = 'did:moltrust:owner00000000001';
@@ -82,7 +83,7 @@ async function issue(body: Row = {}) {
   nonces.set(nonce, { id: 1, did: DID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false });
   return post(vcPredictionRoute, '/issue', {
     address: WALLET, did: DID,
-    proof: { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), agent.privateKey).toString('base64url') },
+    proof: { nonce, signatureB64url: edSign(null, Buffer.from(holderProofText({ purpose: '/vc/prediction/issue', audience: MOLTRUST_AUDIENCE }, DID, nonce)), agent.privateKey).toString('base64url') },
     walletSignature: await account.signMessage({ message: predictionWalletMessage('issue', WALLET, DID, nonce) }),
     ...body,
   });

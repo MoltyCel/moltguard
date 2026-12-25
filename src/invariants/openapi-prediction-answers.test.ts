@@ -7,6 +7,7 @@
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -166,9 +167,11 @@ async function call(operation: string, path: string, body?: Row): Promise<Row> {
 async function proofs(action: 'link' | 'issue') {
   const nonce = randomBytes(32).toString('hex');
   nonces.set(nonce, { id: 1, did: DID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false });
+  const purpose = action === 'link' ? '/prediction/wallet-link' : '/vc/prediction/issue';
+  const text = holderProofText({ purpose, audience: MOLTRUST_AUDIENCE }, DID, nonce);
   return {
     did: DID,
-    proof: { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), agent.privateKey).toString('base64url') },
+    proof: { nonce, signatureB64url: edSign(null, Buffer.from(text), agent.privateKey).toString('base64url') },
     walletSignature: await account.signMessage({ message: predictionWalletMessage(action, WALLET, DID, nonce) }),
   };
 }

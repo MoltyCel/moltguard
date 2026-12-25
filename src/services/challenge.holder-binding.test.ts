@@ -7,6 +7,7 @@
 // sandbox of its own.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { generateKeyPairSync, sign as edSign, randomBytes } from 'node:crypto';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 const queryMock = vi.fn();
 vi.mock('./db.js', () => ({
@@ -26,8 +27,10 @@ function makeKeypair() {
   return { privateKey, publicKeyHex: hex };
 }
 
-function signNonce(privateKey: any, nonceHex: string): string {
-  return edSign(null, Buffer.from(nonceHex, 'hex'), privateKey).toString('base64url');
+const PURPOSE = '/vc/skill/issue';
+function signProof(privateKey: any, nonce: string): string {
+  const text = holderProofText({ purpose: PURPOSE, audience: MOLTRUST_AUDIENCE }, DID, nonce);
+  return edSign(null, Buffer.from(text), privateKey).toString('base64url');
 }
 
 const DID = 'did:moltrust:aaaabbbbccccdddd';
@@ -89,7 +92,7 @@ beforeEach(() => {
 
 describe('requireHolderBinding', () => {
   it('refuses issuance without a proof', async () => {
-    const result = await requireHolderBinding(DID, undefined);
+    const result = await requireHolderBinding(DID, undefined, PURPOSE);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error).toBe('proof_required');
@@ -105,8 +108,8 @@ describe('requireHolderBinding', () => {
 
     const result = await requireHolderBinding(DID, {
       nonce,
-      signatureB64url: signNonce(attacker.privateKey, nonce),
-    });
+      signatureB64url: signProof(attacker.privateKey, nonce),
+    }, PURPOSE);
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe('invalid_signature');
@@ -119,8 +122,8 @@ describe('requireHolderBinding', () => {
 
     const result = await requireHolderBinding(DID, {
       nonce,
-      signatureB64url: signNonce(owner.privateKey, nonce),
-    });
+      signatureB64url: signProof(owner.privateKey, nonce),
+    }, PURPOSE);
 
     expect(result.ok).toBe(true);
   });
@@ -132,8 +135,8 @@ describe('requireHolderBinding', () => {
 
     const result = await requireHolderBinding(DID, {
       nonce,
-      signatureB64url: signNonce(stranger.privateKey, nonce),
-    });
+      signatureB64url: signProof(stranger.privateKey, nonce),
+    }, PURPOSE);
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe('no_public_key');

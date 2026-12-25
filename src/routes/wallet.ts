@@ -60,7 +60,7 @@ app.post("/api/wallet/attest", async (c) => {
     if (!walletProof.ok) {
       return c.json({ error: walletProof.error, message: walletProof.detail }, walletProof.status as any);
     }
-    const pop = await requireHolderBinding(did, proof);
+    const pop = await requireHolderBinding(did, proof, "/api/wallet/attest");
     if (!pop.ok) {
       return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
     }
