@@ -8,7 +8,6 @@ import {
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import type { Address } from 'viem';
 import { calculateAgentScore } from './scoring.js';
-import { resolveAAE } from '../lib/aae.js';
 import { getDecryptedSigningKey } from '../crypto/kms-signer.js';
 import { publicKeyFor, signingKid } from '../crypto/credential-keys.js';
 
@@ -180,7 +179,7 @@ export interface VerifiableCredential {
   };
 }
 
-export async function issueCredential(address: Address, authorizationEnvelope?: any): Promise<VerifiableCredential> {
+export async function issueCredential(address: Address): Promise<VerifiableCredential> {
   const agentScore = await calculateAgentScore(address);
 
   const now = new Date();
@@ -194,7 +193,6 @@ export async function issueCredential(address: Address, authorizationEnvelope?: 
     moltrustVerified: agentScore.signals.moltrustVerified,
     assessedAt: now.toISOString(),
     chain: 'base',
-    authorizationEnvelope: resolveAAE('did:web:moltrust.ch', `did:pkh:eip155:8453:${address}`, authorizationEnvelope, 7 * 86400),
   };
 
   // Create JWS over the credential payload
