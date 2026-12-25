@@ -45,6 +45,7 @@ const { createX402Middleware } = await import('./x402.js');
 const { issuanceProofPrecheck } = await import('./issuance-proof.js');
 const { requireHolderBinding } = await import('../services/challenge.js');
 const { predictionWalletMessage } = await import('../services/wallet-proof.js');
+const { setSkillTransport } = await import('../services/skillFetch.js');
 
 function makeKeypair() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -126,7 +127,17 @@ async function payment(path: string): Promise<string> {
 
 const pad = (a: string) => '0x' + '0'.repeat(24) + a.slice(2).toLowerCase();
 
+// The SKILL.md the precheck reads, by the subject of these requests.
+setSkillTransport({
+  resolve: async () => [{ address: '140.82.121.3', family: 4 }],
+  send: async () => ({
+    status: 200, location: null,
+    body: `---\nname: s\ndescription: d\nlicense: MIT\nauthor: ${SUBJECT}\n---\n# S\n`,
+  }),
+});
+
 beforeEach(() => {
+  vi.stubGlobal('fetch', async () => { throw new Error('no network in this test'); });
   handlerRuns = 0;
   settledBeforeHandler = null;
   nonceUpdates = 0;

@@ -13,8 +13,11 @@
 // The check here does not consume the nonce. The handler still runs
 // requireHolderBinding, which verifies again and marks the nonce used; this
 // only decides whether the request is worth settling.
+//
+// A skill credential also depends on the SKILL.md. That part runs later, between
+// the check of the payment and its settlement: issueForSkillFile() below.
 import { createPublicKey, verify } from 'node:crypto';
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler, Next } from 'hono';
 import {
   assessmentAddress, assessmentEnvelopeProblem, INVALID_ADDRESS, PAYER_MISMATCH,
 } from '../lib/assessment-request.js';
@@ -25,8 +28,12 @@ import { holderProofHowTo, nonceOnly } from '../services/challenge.js';
 import { query } from '../services/db.js';
 import { checkTrackRecord } from '../services/prediction-freshness.js';
 import { DID_REVOKED, revocationOf } from '../services/revocation.js';
+import {
+  alreadyIssued, readSkillFile, reserveSkillHash, takeUnpaidRead, UNPAID_READS_PER_HOUR,
+} from '../services/skill-file.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { authorizationPayer } from '../services/x402-verify.js';
+import { clientKey, getClientIp } from './clientIp.js';
 import { normalizePath } from './x402-prices.js';
 import { answerRepeat } from './x402-repeat.js';
 import { hasRoute } from './x402-route.js';
@@ -183,6 +190,63 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
       if (!record.ok) return refuse(c, record.error, `${record.detail} Nothing was charged.`, record.status, 'prediction_data');
     }
 
+    if (purpose === '/vc/skill/issue') return issueForSkillFile(c, next, did, b);
     return next();
   };
+}
+
+/**
+ * The refusals of a skill credential that depend on the SKILL.md
+ * (docs/invariants/skill-file-before-charge.md). Reading the file means asking
+ * GitHub, so x402 runs this between the check of the payment and its settlement.
+ */
+async function issueForSkillFile(c: Context, next: Next, did: string, body: Record<string, any>) {
+  let giveBackRead: (() => void) | undefined;
+  let releaseHash: (() => void) | null = null;
+  const no = (error: string, message: string, status: number, more = {}) =>
+    refuse(c, error, `${message.replace(/\.$/, '')}. Nothing was charged; the same payment can be sent again.`,
+      status, error, more);
+
+  c.set('x402_before_settle', async () => {
+    const read = takeUnpaidRead([clientKey(getClientIp(c)), did]);
+    if (!read.ok) {
+      c.header('Retry-After', String(read.retryAfter));
+      return no('rate_limited',
+        `At most ${UNPAID_READS_PER_HOUR} requests per hour may end without a settled payment. Try again later`, 429);
+    }
+    giveBackRead = read.giveBack;
+    try {
+      const checked = await readSkillFile(did, body.repositoryUrl);
+      if (!checked.ok) {
+        const { error, message, ...more } = checked.body;
+        return no(error, message, checked.status, more);
+      }
+      const { skillHash } = checked.file;
+      releaseHash = reserveSkillHash(skillHash);
+      if (!releaseHash) {
+        return no('issuance_in_progress', 'Another request is being issued a credential for this skill hash', 409, { skillHash });
+      }
+      const issued = await alreadyIssued(skillHash);
+      if (issued) {
+        const { error, message, ...more } = issued.body;
+        return no(error, message, issued.status, more);
+      }
+      // The proof was valid before the read. The handler asks again after the
+      // settlement, so it has to be valid now.
+      const proof = await checkHolderProof(did, body.proof, '/vc/skill/issue');
+      if (!proof.ok) return no(proof.error, proof.detail, proof.status);
+      c.set('skill_file', checked.file);
+      return null;
+    } catch (err) {
+      const id = logInternal('issuance precheck: skill file', err);
+      return no('skill_check_unavailable', `The skill could not be checked right now. Reference: ${id}`, 503);
+    }
+  });
+
+  try {
+    await next();
+  } finally {
+    (releaseHash as (() => void) | null)?.();
+  }
+  if (c.get('x402_tx_hash')) giveBackRead?.();
 }

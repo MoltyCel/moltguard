@@ -56,6 +56,12 @@ declare module 'hono' {
     x402_payer: string | null;
     /** Set before this middleware where only one wallet may pay (issuance-proof.ts). */
     x402_expected_payer: string;
+    /**
+     * Set before this middleware where the last refusals need work a made-up
+     * payment must not cause (issuance-proof.ts). Runs once the payment has been
+     * checked and before it is settled; an answer refuses the request uncharged.
+     */
+    x402_before_settle: () => Promise<Response | null>;
   }
 }
 
@@ -737,8 +743,30 @@ export function createX402Middleware(): MiddlewareHandler {
       failure = prepared.ok ? await answerPaid(await prepared.commit()) : prepared;
       if (!failure) return;
     } else if (paymentHeader) {
-      const outcome = await verifyPayment(
-        paymentHeader, price, path, paymentAddress(), method, c.get('x402_expected_payer'), body);
+      const beforeSettle = c.get('x402_before_settle');
+      let outcome: VerifyOutcome;
+      if (beforeSettle) {
+        const prepared = await preparePayment(paymentHeader, price, path, paymentAddress(), method, body);
+        // A payment an earlier request has submitted is past refusing.
+        if (prepared.ok && !prepared.submitted) {
+          let refused: Response | null;
+          try {
+            refused = await beforeSettle();
+          } catch (err) {
+            await prepared.release();
+            throw err;
+          }
+          if (refused) {
+            await prepared.release();
+            logGate(false);
+            return refused;
+          }
+        }
+        outcome = prepared.ok ? await prepared.commit() : prepared;
+      } else {
+        outcome = await verifyPayment(
+          paymentHeader, price, path, paymentAddress(), method, c.get('x402_expected_payer'), body);
+      }
       failure = await answerPaid(outcome);
       if (!failure) return;
     }
