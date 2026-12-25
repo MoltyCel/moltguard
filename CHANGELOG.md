@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops DEFEKT-VC-KONTEXT-404-1225)
+
+- The JSON-LD contexts named in our credentials are published:
+  `https://moltrust.ch/schemas/salesguard/v1`, `/schemas/shopping/v1`,
+  `/schemas/travel/v1`, `/schemas/skill/v1`, `/schemas/trust-proof/v1` and
+  `https://moltrust.ch/credentials/v1`. They answered 404, and a verifier that
+  loads contexts refused these credentials. The credentials are unchanged, and
+  those already issued can be read as JSON-LD now.
+
 ## Unreleased — 2026-12-25 (ops VC-AGENTTRUST-1223)
 
 - `POST /api/credential/issue` no longer puts an `authorizationEnvelope` into
