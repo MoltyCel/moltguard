@@ -1,7 +1,8 @@
 import { createPublicClient, http, type Address } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 import { CONFIG } from '../config.js';
-import { pathSegment } from '../lib/outbound-url.js';
+import { reading } from '../lib/wallet-unavailable.js';
+import { readTokenIds } from './base-history.js';
 
 // ERC-721 standard ABI for balanceOf + ERC-8004 extensions
 const ERC8004_ABI = [
@@ -24,7 +25,6 @@ const REP_REGISTRY_ABI = [
 ] as const;
 
 const REP_REGISTRY = '0x8004BAa17C55a88189AE136b182e5fdA19dE9b63';
-const BLOCKSCOUT_V2 = 'https://base.blockscout.com/api/v2';
 
 // Cache
 const cache = new Map<string, { data: any; expiresAt: number }>();
@@ -55,12 +55,14 @@ const chain = CONFIG.isTestnet ? baseSepolia : base;
 const client = createPublicClient({ chain, transport: http(CONFIG.baseRpcUrl) });
 
 /**
- * Look up ERC-8004 agent data for a wallet address.
- * Uses Blockscout NFT API to find the agentId (since the contract
- * doesn't support ERC-721 Enumerable tokenOfOwnerByIndex).
+ * Look up ERC-8004 agent data for a wallet address. The contract has no index
+ * from a wallet to its token (no ERC-721 Enumerable), so the agentId comes from
+ * services/base-history.ts. Throws WalletUnavailable when a read fails: an agent
+ * must not be rated as unregistered because nobody answered.
  */
 export async function getERC8004Data(address: Address): Promise<ERC8004Data> {
-  if (!CONFIG.erc8004Registry) {
+  const registry = CONFIG.erc8004Registry as Address | null;
+  if (!registry) {
     return { registered: false, agentId: null, tokenURI: null, reputationScore: null, available: false };
   }
 
@@ -68,84 +70,57 @@ export async function getERC8004Data(address: Address): Promise<ERC8004Data> {
   const cached = getCached<ERC8004Data>(cacheKey);
   if (cached) return cached;
 
-  try {
-    // Step 1: Check balance on-chain (fast)
-    const balance = await client.readContract({
-      address: CONFIG.erc8004Registry as Address,
-      abi: ERC8004_ABI,
-      functionName: 'balanceOf',
-      args: [address],
-    });
+  // Step 1: Check balance on-chain (fast)
+  const balance = await reading('agent registration', () => client.readContract({
+    address: registry, abi: ERC8004_ABI, functionName: 'balanceOf', args: [address.toLowerCase() as Address],
+  }));
 
-    if (!balance || balance === 0n) {
-      const result: ERC8004Data = { registered: false, agentId: null, tokenURI: null, reputationScore: null, available: true };
-      setCache(cacheKey, result);
-      return result;
-    }
-
-    // Step 2: Get agentId via Blockscout NFT API (since tokenOfOwnerByIndex not available)
-    let agentId: string | null = null;
-    let tokenURI: string | null = null;
-
-    try {
-      const nftRes = await fetch(`${BLOCKSCOUT_V2}/addresses/${pathSegment(address)}/nft?type=ERC-721`);
-      if (nftRes.ok) {
-        const nftData = await nftRes.json();
-        const registryAddr = CONFIG.erc8004Registry.toLowerCase();
-
-        // Find the token from the IdentityRegistry contract
-        for (const item of nftData.items || []) {
-          if (item.token?.address_hash?.toLowerCase() === registryAddr) {
-            agentId = item.id;
-            break;
-          }
-        }
-      }
-    } catch {
-      // Blockscout API might fail — we still know they're registered via balanceOf
-    }
-
-    // Step 3: Get tokenURI on-chain if we have agentId
-    if (agentId) {
-      try {
-        tokenURI = await client.readContract({
-          address: CONFIG.erc8004Registry as Address,
-          abi: ERC8004_ABI,
-          functionName: 'tokenURI',
-          args: [BigInt(agentId)],
-        });
-      } catch {
-        // tokenURI might not be set
-      }
-    }
-
-    // Step 4: Get reputation from ReputationRegistry
-    let reputationScore: number | null = null;
-    if (agentId) {
-      try {
-        const rep = await client.readContract({
-          address: REP_REGISTRY as Address,
-          abi: REP_REGISTRY_ABI,
-          functionName: 'reputationOf',
-          args: [BigInt(agentId)],
-        });
-        reputationScore = Number(rep);
-      } catch {
-        // Reputation might not exist for this agent
-      }
-    }
-
-    const result: ERC8004Data = {
-      registered: true,
-      agentId: agentId || 'unknown',
-      tokenURI,
-      reputationScore,
-      available: true,
-    };
+  if (!balance) {
+    const result: ERC8004Data = { registered: false, agentId: null, tokenURI: null, reputationScore: null, available: true };
     setCache(cacheKey, result);
     return result;
-  } catch (err) {
-    console.error('[ERC-8004] Lookup error:', err);
-    return { registered: false, agentId: null, tokenURI: null, reputationScore: null, available: false };
   }
+
+  // Step 2: Get the agentId. The index can be behind the chain; then the wallet is
+  // registered under an id we do not know yet.
+  const agentId = (await readTokenIds(address, registry))[0] ?? null;
+
+  // Step 3: Get tokenURI on-chain if we have agentId
+  let tokenURI: string | null = null;
+  if (agentId) {
+    try {
+      tokenURI = await client.readContract({
+        address: registry, abi: ERC8004_ABI, functionName: 'tokenURI', args: [BigInt(agentId)],
+      });
+    } catch {
+      // tokenURI might not be set
+    }
+  }
+
+  // Step 4: Get reputation from ReputationRegistry
+  let reputationScore: number | null = null;
+  if (agentId) {
+    try {
+      const rep = await client.readContract({
+        address: REP_REGISTRY as Address,
+        abi: REP_REGISTRY_ABI,
+        functionName: 'reputationOf',
+        args: [BigInt(agentId)],
+      });
+      reputationScore = Number(rep);
+    } catch {
+      // Reputation might not exist for this agent
+    }
+  }
+
+  const result: ERC8004Data = {
+    registered: true,
+    agentId: agentId || 'unknown',
+    tokenURI,
+    reputationScore,
+    available: true,
+  };
+  // Without the id the answer is incomplete, and the index may know it in a minute.
+  if (agentId) setCache(cacheKey, result);
+  return result;
 }
