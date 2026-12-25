@@ -107,7 +107,7 @@ app.post('/vc/travel-agent/issue', async (c) => {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }
 
-  const credential = await issueTravelAgentVC(terms);
+  const credential = await issueTravelAgentVC({ ...terms, credentialStatus: c.var.credential_status });
 
   return c.json(credential, 201);
 });

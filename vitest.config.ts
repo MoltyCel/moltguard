@@ -17,5 +17,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     exclude: ['dist/**', 'node_modules/**'],
+    // Issuing asks moltrust-api for a position in the status lists.
+    setupFiles: ['test-setup/status-register.ts'],
   },
 });

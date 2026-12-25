@@ -8,6 +8,7 @@
 import { isActive, validate } from '@moltrust/aae';
 import type { AAE } from '@moltrust/aae';
 import { verifyJWS } from './credential.js';
+import { credentialRevocationOf } from './credential-status.js';
 import { query } from './db.js';
 
 export type EnvelopeRefusal =
@@ -78,7 +79,8 @@ async function findSkillCredential(column: 'skill_hash' | 'id', value: string): 
   const { valid, payload } = verifyJWS(typeof jws === 'string' ? jws : '');
   return {
     subject,
-    revoked: false, // no revocation column here; revoking the holder's DID covers it
+    // Read from the signed payload. Without a valid signature there is no envelope either.
+    revoked: valid && await credentialRevocationOf(payload?.credentialStatus) !== null,
     expiresAt: typeof payload?.exp === 'number' ? new Date(payload.exp * 1000) : null,
     envelope: payload?.vc?.authorizationEnvelope,
     signatureOk: valid && payload?.sub === subject && payload?.vc?.id === subject,

@@ -38,13 +38,13 @@ export async function getBrandByDid(did: string) {
 
 export async function createProduct(
   brandId: string, productId: string, name: string,
-  credentialHash: string, baseAnchor: string | null
+  credentialHash: string, baseAnchor: string | null, id: string
 ) {
   const result = await query(
-    `INSERT INTO products (brand_id, product_id, name, credential_hash, base_anchor)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO products (brand_id, product_id, name, credential_hash, base_anchor, id)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING *`,
-    [brandId, productId, name, credentialHash, baseAnchor]
+    [brandId, productId, name, credentialHash, baseAnchor, id]
   );
   return result.rows[0];
 }
@@ -74,13 +74,13 @@ export async function skusNotOwnedByBrand(brandId: string, skus: string[]): Prom
 
 export async function createReseller(
   brandId: string, resellerDid: string, resellerName: string,
-  authorizedSkus: string[], credentialHash: string, expiresAt: string
+  authorizedSkus: string[], credentialHash: string, expiresAt: string, id: string
 ) {
   const result = await query(
-    `INSERT INTO resellers (brand_id, reseller_did, reseller_name, authorized_skus, credential_hash, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO resellers (brand_id, reseller_did, reseller_name, authorized_skus, credential_hash, expires_at, id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING *`,
-    [brandId, resellerDid, resellerName, authorizedSkus, credentialHash, expiresAt]
+    [brandId, resellerDid, resellerName, authorizedSkus, credentialHash, expiresAt, id]
   );
   return result.rows[0];
 }

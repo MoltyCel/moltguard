@@ -11,6 +11,7 @@ import { internalError } from "../lib/internal-error.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 import { REVOCATION_UNAVAILABLE, revocationsAmong, type Revocation } from "../services/revocation.js";
+import { reserveStatus, STATUS_CONTEXT } from "../services/credential-status.js";
 
 const prediction = new Hono();
 
@@ -279,8 +280,8 @@ vcPredictionRoute.post("/issue", async (c) => {
   const firstTradeAt = await fetchFirstTradeAt(address);
 
   const now = new Date().toISOString();
-  const credential = {
-    "@context": ["https://www.w3.org/2018/credentials/v1"],
+  const unsigned = {
+    "@context": ["https://www.w3.org/2018/credentials/v1", STATUS_CONTEXT],
     type: [...PredictionTrackCredentialType],
     issuer: "did:web:moltrust.ch",
     issuanceDate: now,
@@ -305,6 +306,9 @@ vcPredictionRoute.post("/issue", async (c) => {
   };
 
   try {
+    const credentialStatus = c.var.credential_status
+      ?? await reserveStatus(did, "PredictionTrackCredential");
+    const credential = { ...unsigned, credentialStatus };
     const jws = await createJWS(credential);
     return c.json({ credential, jws });
   } catch (err) {

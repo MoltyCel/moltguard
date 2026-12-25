@@ -14,6 +14,8 @@ import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 import { INTERNAL_API } from '../lib/internal-api.js';
 import { readSources, units } from './verdict-revocation.js';
 
+vi.unmock('../services/credential-status.js');
+
 type Body = Record<string, any>;
 
 const stub = vi.hoisted(() => {
@@ -44,7 +46,8 @@ const { createX402Middleware } = await import('../middleware/x402.js');
 const { X402_PRICES } = await import('../middleware/x402-prices.js');
 const { issuanceProofPrecheck } = await import('../middleware/issuance-proof.js');
 const { walletBeforeSettle } = await import('../middleware/wallet-before-settle.js');
-const STATUS_CONTEXT = 'https://www.w3.org/ns/credentials/status/v1';
+const { statusBeforeSettle, RESERVED_BEFORE_SETTLE } = await import('../middleware/status-before-settle.js');
+const { STATUS_CONTEXT } = await import('../services/credential-status.js');
 const { predictionWalletMessage } = await import('../services/wallet-proof.js');
 const { setSkillTransport } = await import('../services/skillFetch.js');
 const { internalError } = await import('../lib/internal-error.js');
@@ -152,6 +155,7 @@ const proof = (purpose: string) => ({
 const paidApp = new Hono();
 paidApp.use('*', issuanceProofPrecheck());
 paidApp.use('*', walletBeforeSettle());
+paidApp.use('*', statusBeforeSettle());
 paidApp.use('*', createX402Middleware());
 const app = new Hono();
 for (const a of [paidApp, app]) {
@@ -288,6 +292,13 @@ describe('invariant: a credential names its place in the status lists', () => {
 });
 
 describe('a paid request', () => {
+  it('every priced issuance route reserves before it settles', () => {
+    expect(Object.keys(RESERVED_BEFORE_SETTLE).sort())
+      .toEqual(Object.keys(X402_PRICES).filter((k) => k.endsWith('/issue')).sort());
+    expect(PAID.map((k) => `POST ${k.path}`).sort()).toEqual(Object.keys(RESERVED_BEFORE_SETTLE).sort());
+    for (const k of PAID) expect(RESERVED_BEFORE_SETTLE[`POST ${k.path}`].type).toBe(k.type);
+  });
+
   it.each(PAID.map((k) => [k.path, k] as const))('%s: without a position it is not charged', async (_path, kind) => {
     register.up = false;
     const res = await issue(kind, paidApp);

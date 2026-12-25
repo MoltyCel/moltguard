@@ -1,4 +1,6 @@
 // W3C Verifiable Credential schema for MT Skill Verification
+import type { StatusEntry } from '../services/credential-status.js';
+
 export const VerifiedSkillCredentialSchema = {
   '@context': [
     'https://www.w3.org/2018/credentials/v1',
@@ -54,6 +56,7 @@ export interface VerifiedSkillCredential {
   issuanceDate: string;
   expirationDate: string;
   credentialSubject: VerifiedSkillCredentialSubject;
+  credentialStatus: StatusEntry[];
   proof: {
     type: string;
     created: string;
