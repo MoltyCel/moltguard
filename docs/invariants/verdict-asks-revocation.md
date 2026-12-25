@@ -136,7 +136,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 |---|---|---|---|---|---|
 | src/routes/credential.ts | POST /api/credential/verify | verifyJWS( | asks | revocationOf( | subject from the signed payload: `sub`, or `credentialSubject.id` |
 | src/routes/skill.ts | GET /skill/verify/:skillHash | getVCByHash( | asks | revocationOf( | subject is the author of the skill |
-| src/services/salesguard.ts | verifyReseller | getReseller( | asks | revocationOf( | subject is the reseller |
+| src/services/salesguard.ts | verifyReseller | getResellerAuthorizations( | asks | revocationOf( | subject is the reseller |
 | src/services/envelope-lookup.ts | findCredential | FROM credentials | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
 | src/services/envelope-lookup.ts | findSkillCredential | FROM skill_credentials | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
 | src/services/envelope-lookup.ts | findSkillCredential | verifyJWS( | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
@@ -144,7 +144,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/services/skill.ts | getVCsByAuthor | FROM skill_credentials | reader | - | returns the rows; every caller has its own row |
 | src/services/skill.ts | credentialExistsForHash | FROM skill_credentials | reader | - | returns yes or no; every caller has its own row |
 | src/services/salesguard-db.ts | getProduct | FROM products | reader | - | returns the row; every caller has its own row |
-| src/services/salesguard-db.ts | getReseller | FROM resellers | reader | - | returns the row; every caller has its own row |
+| src/services/salesguard-db.ts | getResellerAuthorizations | FROM resellers | reader | - | returns the rows; every caller has its own row |
 | src/services/salesguard-db.ts | getResellersByBrand | FROM resellers | reader | - | returns the rows; no caller today |
 | src/services/skill.ts | getAnchorInfo | FROM skill_credentials | exempt | - | reads the anchor transaction only |
 | src/routes/skill.ts | POST /vc/skill/issue | getVCByHash( | exempt | - | refuses a second credential for the same hash with 409; holder binding has run before |
