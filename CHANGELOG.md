@@ -7,9 +7,10 @@
   granted that wallet authority. The other fields are unchanged. A credential
   issued before this change keeps the envelope until it expires, at most 7 days
   after issuance. Do not read it as a mandate.
-- A request that sends an `authorizationEnvelope` gets 400
-  `envelope_not_supported` and is not charged. Until now a narrower envelope was
-  signed, and a wider one was charged and answered with 500.
+- A paid request that sends an `authorizationEnvelope` gets 400
+  `envelope_not_supported` and is not charged. An unpaid one gets 402, as before.
+  Until now a narrower envelope was signed, and a wider one was charged and
+  answered with 500.
 
 ## Unreleased — 2026-12-25 (ops KLASSEN-SWEEP-1219)
 
