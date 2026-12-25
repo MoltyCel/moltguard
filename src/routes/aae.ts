@@ -5,6 +5,10 @@ import type { AAE, EvaluationContext } from '@moltrust/aae';
 
 const app = new Hono();
 
+// evaluate() compares `amount > limit` and `score < minimum`. Both are false for
+// NaN, which reads as permitted, so any other text is refused.
+const DECIMAL = /^\d+(?:\.\d+)?$/;
+
 // GET /vc/aae/evaluate — evaluate the envelope of a stored credential against an action.
 // `did` is the agent that presents the credential. Without it the verdict could come
 // from the credential of another agent (docs/invariants/envelope-lookup-bound.md).
@@ -27,6 +31,12 @@ app.get('/evaluate', async (c) => {
   if (!action) {
     return c.json({ error: 'missing_param', message: 'action query parameter is required' }, 400);
   }
+  if (amount !== undefined && !DECIMAL.test(amount)) {
+    return c.json({ error: 'invalid_param', message: 'amount must be a decimal number, 0 or more' }, 400);
+  }
+  if (counterpartyScore !== undefined && !(DECIMAL.test(counterpartyScore) && Number(counterpartyScore) <= 100)) {
+    return c.json({ error: 'invalid_param', message: 'counterpartyScore must be a number from 0 to 100' }, 400);
+  }
 
   let found;
   try {
@@ -42,9 +52,9 @@ app.get('/evaluate', async (c) => {
   const ctx: EvaluationContext = {
     action,
     resource: resource || undefined,
-    amount: amount ? parseFloat(amount) : undefined,
+    amount: amount !== undefined ? Number(amount) : undefined,
     jurisdiction: jurisdiction || undefined,
-    counterpartyScore: counterpartyScore ? parseInt(counterpartyScore) : undefined,
+    counterpartyScore: counterpartyScore !== undefined ? Number(counterpartyScore) : undefined,
   };
 
   const result = evaluate(found.authorizationEnvelope, ctx);
