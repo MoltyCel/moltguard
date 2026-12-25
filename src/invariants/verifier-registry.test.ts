@@ -26,7 +26,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..', '..');
-const PENDING = 'leave:pending decision (ops KLASSEN-SWEEP-1219)';
+const OFF_ROUTE = 'leave:the route is switched off (disabled.ts); bind it to the signed payload before it is switched on';
 
 type Entry = {
   id: string;
@@ -55,7 +55,7 @@ export const REGISTRY: Entry[] = [
   {
     id: 'gate-proof', file: 'src/middleware/moltrust-gate.ts', fn: 'verifyProof', wrapper: true,
     signed: ['method', 'path', 'did', 'timestamp'],
-    trusted: { method: 'signed', path: 'signed', did: 'signed', timestamp: 'signed', proof: PENDING },
+    trusted: { method: 'signed', path: 'signed', did: 'signed', timestamp: 'signed', proof: 'leave:valid for 300 s on its method and path; a free call counts it once (services/free-tier.ts)' },
   },
   {
     id: 'gate-decide', file: 'src/middleware/moltrust-gate.ts', fn: 'decide',
@@ -92,8 +92,8 @@ export const REGISTRY: Entry[] = [
       recipient: 'compared:usdcPaidTo',
       age: 'compared:block timestamp within TRANSFER_MAX_AGE_SECONDS',
       payer: 'compared:Transfer from, when the receipt names a payer',
-      requester: PENDING,
-      purpose: PENDING,
+      requester: 'leave:the chain names the payer, not the HTTP caller; one transfer pays for one request',
+      purpose: 'leave:a transfer carries no purpose; x402_receipts makes it single use across deposit and x402',
     },
   },
   {
@@ -139,7 +139,7 @@ export const REGISTRY: Entry[] = [
   {
     id: 'credential-verify-route', file: 'src/routes/credential.ts', fn: 'POST /api/credential/verify',
     signed: ['payload', 'exp'],
-    trusted: { payload: 'signed', exp: 'signed', type: PENDING },
+    trusted: { payload: 'signed', exp: 'signed', type: 'leave:the answer says that MoltGuard signed it; the reader looks at the type' },
   },
   {
     // No primitive call of its own: the payment is verified by the x402 middleware.
@@ -147,7 +147,7 @@ export const REGISTRY: Entry[] = [
     signed: [],
     trusted: {
       address: 'compared:x402 payer (x402_payer, set by the x402 middleware)',
-      authorizationEnvelope: PENDING,
+      authorizationEnvelope: 'compared:resolveAAE (a caller may only narrow the base envelope)',
     },
   },
   {
@@ -162,12 +162,12 @@ export const REGISTRY: Entry[] = [
   {
     id: 'shopping-transaction', file: 'src/services/shopping.ts', fn: 'verifyShoppingTransaction',
     signed: ['jws'],
-    trusted: { credentialSubject: PENDING, agentDID: PENDING },
+    trusted: { credentialSubject: OFF_ROUTE, agentDID: OFF_ROUTE },
   },
   {
     id: 'travel-transaction', file: 'src/services/travel.ts', fn: 'verifyTravelTransaction',
     signed: ['jws'],
-    trusted: { credentialSubject: PENDING, agentDID: PENDING },
+    trusted: { credentialSubject: OFF_ROUTE, agentDID: OFF_ROUTE },
   },
 
   // --- holder binding -------------------------------------------------------------------
@@ -182,7 +182,7 @@ export const REGISTRY: Entry[] = [
   {
     id: 'challenge-holder-binding', file: 'src/services/challenge.ts', fn: 'requireHolderBinding',
     signed: ['nonce'],
-    trusted: { did: 'compared:verifyBinding', request: PENDING },
+    trusted: { did: 'compared:verifyBinding', request: 'leave:the nonce is issued to the DID; naming the request is ops FIX-NONCE-ZWECK-1224' },
   },
   {
     id: 'challenge-verify-route', file: 'src/routes/challenge.ts', fn: 'POST /verify-binding',
@@ -529,7 +529,7 @@ describe('verifier registry: negative cases', () => {
   it('bound fields pass', () => {
     expect(checkEntries([{
       id: 'x', file: 'src/new.ts', fn: 'verifyThing', signed: ['did'],
-      trusted: { did: 'signed', amount: 'compared:the asking price', note: PENDING },
+      trusted: { did: 'signed', amount: 'compared:the asking price', note: 'leave:a reason' },
     }])).toEqual([]);
   });
 });
