@@ -72,7 +72,7 @@ const SCORE_BODY = {
   },
   _meta: {
     service: 'moltguard', version: '1.1.0', chain: 'base-23456700',
-    timestamp: '2026-12-01T12:00:00.000Z', pricingTier: 'score', dataSource: 'blockscout+rpc+moltrust',
+    timestamp: '2026-12-01T12:00:00.000Z', pricingTier: 'score', dataSource: 'ankr+rpc+moltrust',
   },
 };
 const MOLCHECK_BODY = {

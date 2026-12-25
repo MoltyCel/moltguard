@@ -57,7 +57,7 @@ app.post('/api/credential/issue', async (c) => {
     }
   }
 
-  const credential = await issueCredential(addr);
+  const credential = await issueCredential(addr, c.get('wallet_reading')?.score);
   return c.json(credential);
 });
 

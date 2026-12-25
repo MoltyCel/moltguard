@@ -10,6 +10,12 @@ import type { OpenAPIV3_1 } from 'openapi-types';
 import { signingKid } from '../crypto/credential-keys.js';
 import { AUTHENTICATION, HOLDER_PROOF_FORMAT, howToSign, MOLTRUST_AUDIENCE, NONCE_ONLY_UNTIL } from '../lib/holder-proof.js';
 
+// Of every route that rates a wallet (docs/invariants/wallet-history-read.md).
+const WALLET_UNAVAILABLE = {
+  description: 'wallet_data_unavailable: the history or the balances of the wallet could not be read from Base, so there is '
+    + 'no score and no finding. Not charged; a payment presented with the request can be sent again',
+};
+
 export const spec: OpenAPIV3_1.Document = {
   openapi: '3.1.0',
   info: {
@@ -186,7 +192,7 @@ export const spec: OpenAPIV3_1.Document = {
           service: { type: 'string', enum: ['moltguard'] },
           version: { type: 'string' },
           chain: { type: 'string', example: 'base-<block-number>' },
-          dataSource: { type: 'string', example: 'blockscout+rpc+moltrust' },
+          dataSource: { type: 'string', example: 'ankr+rpc+moltrust' },
           timestamp: { type: 'string', format: 'date-time' },
           pricingTier: { type: 'string', enum: ['paid', 'free-limited', 'sample'] },
           note: { type: 'string' },
@@ -228,8 +234,8 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         properties: {
           balance: { type: 'string', description: 'ETH balance, decimal string' },
-          txCount: { type: 'integer' },
-          uniqueCounterparties: { type: 'integer' },
+          txCount: { type: 'integer', description: 'Exact up to 1000, a lower bound above' },
+          uniqueCounterparties: { type: 'integer', description: 'Among the oldest 100 and the newest 200 transactions' },
           ageSeconds: { type: 'integer' },
           firstTxTimestamp: { type: 'integer', description: 'Unix epoch seconds' },
           recentTxCount30d: { type: 'integer' },
@@ -845,6 +851,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'x402 payment required',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentRequired' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -892,6 +899,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'x402 payment required',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentRequired' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -919,6 +927,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'Rate limit exceeded',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/RateLimitError' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -1056,6 +1065,7 @@ export const spec: OpenAPIV3_1.Document = {
           '200': { description: 'Sybil scan result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SybilScanResponse' } } } },
           '400': { description: 'Invalid 0x address', content: { 'application/json': { schema: { '$ref': '#/components/schemas/InvalidAddressError' } } } },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -1261,6 +1271,7 @@ export const spec: OpenAPIV3_1.Document = {
           '400': { description: 'address is not a 0x wallet address, or the body carries an authorizationEnvelope (envelope_not_supported, not charged): the credential assesses a wallet and carries no mandate' },
           '403': { description: 'payer_mismatch: the payment did not come from the address the credential is issued to' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },

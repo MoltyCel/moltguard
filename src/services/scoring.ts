@@ -43,6 +43,7 @@ export interface AgentScore {
   };
 }
 
+/** Throws WalletUnavailable when the wallet cannot be read (docs/invariants/wallet-history-read.md). */
 export async function calculateAgentScore(address: Address): Promise<AgentScore> {
   const [walletData, usdcBalance, erc8004] = await Promise.all([
     getWalletData(address),
@@ -69,7 +70,7 @@ export async function calculateAgentScore(address: Address): Promise<AgentScore>
   // Transaction count: 0-10 points (max at 500+ txs)
   const txCountScore = Math.min(10, Math.round((walletData.txCount / 500) * 10));
 
-  // Real counterparty count from Blockscout
+  // Real counterparty count from the transaction history
   const counterpartiesScore = Math.min(15, Math.round((walletData.uniqueCounterparties / 200) * 15));
 
   // USDC balance: 0-10 points (max at $1000+)
@@ -143,7 +144,7 @@ export async function calculateAgentScore(address: Address): Promise<AgentScore>
       chain: `base-${walletData.latestBlock}`,
       timestamp: new Date().toISOString(),
       pricingTier: 'score',
-      dataSource: 'blockscout+rpc+moltrust',
+      dataSource: 'ankr+rpc+moltrust',
     },
   };
 }

@@ -993,6 +993,8 @@ export async function preparePayment(
   recipient: string,
   method: string = 'GET',
   body: string = '',
+  /** As in verifyPayment(). */
+  expectedPayer?: string,
 ): Promise<PreparedPayment> {
   const receipt = parseReceiptHeader(header);
   if (!receipt) {
@@ -1015,7 +1017,7 @@ export async function preparePayment(
     };
   }
 
-  const outcome = await verifyTransfer(receipt, expectedPrice, path, recipient);
+  const outcome = await verifyTransfer(receipt, expectedPrice, path, recipient, expectedPayer);
   if (!outcome.ok) return outcome;
   return {
     ok: true,
