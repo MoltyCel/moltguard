@@ -14,6 +14,36 @@
 - `GET /skill/schema` no longer shows `anchorTx` in the credential subject. No
   credential carries it.
 
+## Unreleased — 2026-12-25 (ops FIX-X402-UNKLAR-1225)
+
+For paid requests with a signed payment (x402 `exact`), on every priced route:
+
+- A payment belongs to the request it was made for: method, path and body. The
+  same request with the same payment header gets the same answer for one hour
+  after the settlement and is not charged again, also after the authorization
+  has expired. On the four `/vc/*/issue` routes the repeat also carries the
+  holder proof of the first request or its `payment-identifier`, otherwise it
+  gets 409 `payment_proof_mismatch`.
+- The same payment with other content gets 409 `payment_conflict`.
+- The 402 offers the `payment-identifier` extension. Under one identifier a
+  payer is charged once per route, also when the payment is signed anew. Other
+  content under the same identifier gets 409 `payment_identifier_conflict`, an
+  unusable identifier 400 `invalid_payment_identifier`.
+- While an earlier request with the payment is still being worked on, the answer
+  is 402 `settlement_in_progress` with `Retry-After`. After a restart of the
+  service this can last up to two minutes.
+- When it is not known whether the payment went through, the answer is 503
+  `settlement_unknown` with `Retry-After` and no payment offer. Do not sign
+  another payment; repeat the same request with the same payment header.
+- A 402 `settlement_pending` names in `collectUntil` how long the answer can be
+  collected.
+- If the request failed after the payment was settled, repeating it runs it
+  again without a second charge, at most six runs in all.
+- The text of a paid answer and the identifier are stored for that hour and
+  deleted within ten minutes after it.
+- When an earlier payment cannot be looked up, the answer is 503
+  `payment_lookup_unavailable` and nothing is charged for that request.
+
 ## Unreleased — 2026-12-25 (ops FIX-AUSSTELLUNG-BEZAHLT-400-1225)
 
 - The paid issuance routes check the fields of a request before the payment is
