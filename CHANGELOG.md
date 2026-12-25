@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops SALESGUARD-DOMAIN-NACHWEIS-1223)
+
+- A brand can prove its domain. `POST /salesguard/brand/domain/challenge` returns
+  a one-time value, the brand publishes it as a TXT record or as a file under
+  `/.well-known/`, and `POST /salesguard/brand/domain/verify` checks it. The proof
+  counts for 180 days and can be repeated at any time.
+- While it counts, new `ProductProvenanceCredential` and
+  `AuthorizedResellerCredential` say `brandVerified: true` in the signed subject,
+  and `brandVerification` names the domain, the method, the time and the end. The
+  brand name stays what the registrant wrote; compare the domain. Credentials
+  issued before the proof are unchanged.
+- `GET /salesguard/verify/{product_id}` takes `?domain=`. It answers
+  `verified: true` and `risk_level: "LOW"` when a brand that has proven this
+  domain has a record of the ID. Without `?domain=` it gives no verdict and lists
+  every brand with a record in `records`.
+- Product IDs belong to the brand that registered them. Until now the first
+  registration blocked an ID for every other brand. When several brands have a
+  record, `brand`, `credential_hash` and `registered_at` are null and `records`
+  has them. 409 `duplicate` now means that this brand has registered the ID.
+
 ## Unreleased — 2026-12-25 (ops VC-AGENTTRUST-1223)
 
 - `POST /api/credential/issue` no longer puts an `authorizationEnvelope` into

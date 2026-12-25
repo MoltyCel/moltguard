@@ -116,6 +116,8 @@ describe.skipIf(!ADMIN_URL)('a brand and its domain', () => {
     // that it can run again.
     await db.query(`INSERT INTO brands (did, name, domain, api_key) VALUES ('did:old', 'Old', 'old.example', 'sg_old')`);
     await db.query(`INSERT INTO products (brand_id, product_id, name) SELECT id, 'OLD-1', 'Watch' FROM brands`);
+    await db.query(read('migrations/2026-12-25_brand_domain_proof.sql'));
+    await db.query(read('migrations/2026-12-25_brand_domain_proof.sql'));
   }, 60_000);
   afterAll(async () => {
     await db?.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);

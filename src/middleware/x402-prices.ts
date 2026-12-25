@@ -198,6 +198,7 @@ export const X402_FREE_PATHS = [
   '/salesguard/verify',
   '/salesguard/reseller/verify',
   '/salesguard/brand/register',
+  '/salesguard/brand/domain',
   '/salesguard/product/register',
   '/salesguard/reseller/authorize',
   '/vc/aae',

@@ -5,19 +5,37 @@ import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
 import { revocationOf, type Revocation } from './revocation.js';
 import {
-  createBrand, getBrandByApiKey, createProduct, getProduct,
+  createBrand, createProduct, getProducts,
   createReseller, getResellerAuthorizations,
+  setDomainChallenge, claimDomainCheck, storeDomainProof,
 } from './salesguard-db.js';
 import {
-  UNPROVEN_BRAND,
-  type ProductProvenanceCredential, type AuthorizedResellerCredential,
+  brandMark, challengePlaces, newChallenge, whyNotPublished,
+  CHALLENGE_DAYS, CHECK_INTERVAL_SECONDS, PROOF_DAYS, type BrandProofRow,
+} from './brand-proof.js';
+import {
+  type ProductProvenanceCredential, type AuthorizedResellerCredential, type ProofMethod,
 } from '../schemas/SalesguardCredentials.js';
 
-// The mark as the public JSON answers carry it (snake_case, like their other fields).
-const BRAND_MARK = {
-  brand_verified: UNPROVEN_BRAND.brandVerified,
-  brand_verification_note: UNPROVEN_BRAND.brandVerificationNote,
-};
+/** The mark as the public JSON answers carry it (snake_case, like their other fields). */
+function publicMark(brand: BrandProofRow, now: Date) {
+  const { brandVerified, brandVerificationNote, brandVerification: proof } = brandMark(brand, now);
+  return {
+    brand_verified: brandVerified,
+    brand_verification_note: brandVerificationNote,
+    ...(proof && {
+      brand_verification: {
+        domain: proof.domain, method: proof.method, verified_at: proof.verifiedAt, expires_at: proof.expiresAt,
+      },
+    }),
+  };
+}
+
+/** The brand of a joined record, and its mark. */
+const recordBrand = (row: any, now: Date) => ({
+  brand: { name: row.brand_name, did: row.brand_did, domain: row.brand_domain },
+  ...publicMark({ ...row, domain: row.brand_domain }, now),
+});
 
 // ── Brand Registration ──
 
@@ -33,16 +51,69 @@ export async function registerBrand(name: string, domain: string, contactEmail?:
     api_key: brand.api_key,
     name: brand.name,
     domain: brand.domain,
-    ...BRAND_MARK,
+    ...publicMark(brand, new Date()),
     created_at: brand.created_at,
     _meta: { service: 'moltguard', module: 'mt-salesguard' },
+  };
+}
+
+// ── Proof of the domain ──
+
+/** A new one-time value for the brand and the two places it can be published at. */
+export async function challengeDomain(brand: { id: string; did: string }, host: string) {
+  const value = newChallenge();
+  const row = await setDomainChallenge(brand.id, value, CHALLENGE_DAYS);
+  return {
+    did: brand.did,
+    domain: host,
+    expires_at: row.domain_challenge_expires_at,
+    publish: challengePlaces(host, value),
+    _meta: { service: 'moltguard', module: 'mt-salesguard' },
+  };
+}
+
+type OpenChallenge = BrandProofRow & {
+  id: string; did: string; domain_challenge?: string | null; domain_challenge_expires_at?: string | Date | null;
+};
+export type DomainCheck =
+  | { ok: true; answer: Record<string, unknown> }
+  | { ok: false; status: 409 | 422 | 429; error: string; message: string };
+
+const NO_CHALLENGE: DomainCheck = {
+  ok: false, status: 409, error: 'no_challenge',
+  message: 'There is no open value for this brand. Ask for one with POST /salesguard/brand/domain/challenge.',
+};
+
+/** Looks for the brand's one-time value on `host` and stores the proof when it is there. */
+export async function verifyDomain(brand: OpenChallenge, host: string, method: ProofMethod): Promise<DomainCheck> {
+  const { domain_challenge: value, domain_challenge_expires_at: until } = brand;
+  if (!value || !until || new Date(until) <= new Date()) return NO_CHALLENGE;
+  if (!(await claimDomainCheck(brand.id, CHECK_INTERVAL_SECONDS))) {
+    return {
+      ok: false, status: 429, error: 'too_many_checks',
+      message: `One check every ${CHECK_INTERVAL_SECONDS} seconds per brand`,
+    };
+  }
+  const missing = await whyNotPublished(host, method, value);
+  if (missing) return { ok: false, status: 422, error: 'proof_not_found', message: missing };
+
+  const proven = await storeDomainProof(brand.id, value, host, method, PROOF_DAYS);
+  if (!proven) return NO_CHALLENGE; // used, replaced or expired while we looked
+  return {
+    ok: true,
+    answer: {
+      did: proven.did,
+      domain: host,
+      ...publicMark(proven, new Date()),
+      _meta: { service: 'moltguard', module: 'mt-salesguard' },
+    },
   };
 }
 
 // ── Product Registration (issues ProductProvenanceCredential) ──
 
 export async function registerProduct(
-  brand: { id: string; did: string; name: string; domain: string },
+  brand: BrandProofRow & { id: string; did: string; name: string },
   productId: string, productName: string,
   authorizationEnvelope?: any,
 ) {
@@ -56,7 +127,7 @@ export async function registerProduct(
     brand: brand.name,
     brandDid: brand.did,
     brandDomain: brand.domain || '',
-    ...UNPROVEN_BRAND,
+    ...brandMark(brand, now),
     issuedAt: now.toISOString(),
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', brand.did, authorizationEnvelope, 365 * 86400),
   };
@@ -101,7 +172,7 @@ export async function registerProduct(
 // ── Reseller Authorization (issues AuthorizedResellerCredential) ──
 
 export async function authorizeReseller(
-  brand: { id: string; did: string; name: string },
+  brand: BrandProofRow & { id: string; did: string; name: string },
   resellerDid: string, resellerName: string,
   authorizedSkus: string[], expiresAt: string,
   authorizationEnvelope?: any,
@@ -113,7 +184,7 @@ export async function authorizeReseller(
     id: resellerDid,
     authorizedBy: brand.did,
     brandName: brand.name,
-    ...UNPROVEN_BRAND,
+    ...brandMark(brand, now),
     authorizedSkus,
     expiresAt: expiry.toISOString(),
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', resellerDid, authorizationEnvelope, Math.floor((expiry.getTime() - now.getTime()) / 1000)),
@@ -156,43 +227,69 @@ export async function authorizeReseller(
 
 // ── Verify Product ──
 
-export async function verifyProduct(productId: string) {
-  const product = await getProduct(productId);
+/**
+ * `domain` is the host name of the brand the caller has in mind. Anyone can
+ * register any product ID, under any brand name, and prove a domain of their own.
+ * So `verified` is true only for a caller who names the domain
+ * (docs/invariants/salesguard-brand-mark.md); without it the answer lists who has
+ * a record.
+ */
+export async function verifyProduct(productId: string, domain?: string) {
+  const rows = await getProducts(productId, domain);
 
   // No row means that nobody registered this ID. That is no finding about the
   // product, so there is no risk level. The field stays, as null, for callers
   // that read it unconditionally (docs/invariants/salesguard-brand-mark.md).
-  if (!product) {
+  if (rows.length === 0) {
     return {
       product_id: productId,
       verified: false,
       status: 'unknown',
       risk_level: null,
-      message: 'No provenance record found for this product ID. This does not say whether the product is genuine.',
+      message: domain
+        ? `No brand that has proven the domain ${domain} has a record of this product ID. This does not say whether the product is genuine.`
+        : 'No provenance record found for this product ID. This does not say whether the product is genuine.',
+      records: [],
       _meta: { service: 'moltguard', module: 'mt-salesguard' },
     };
   }
 
-  // A row shows that someone registered this product under this brand name. No
-  // check establishes that the registrant is the brand, so the answer is not
-  // `verified` (docs/invariants/salesguard-brand-mark.md).
+  const now = new Date();
+  const records = rows.map((r) => ({
+    ...recordBrand(r, now),
+    credential_hash: r.credential_hash,
+    registered_at: r.created_at,
+  }));
+  const proven = records.filter((r) => r.brand_verified);
+  const verified = domain !== undefined && proven.length > 0;
+  // The single fields speak for a record only when it is the only one in question.
+  const inQuestion = verified ? proven : records;
+  const only = inQuestion.length === 1 ? inQuestion[0] : null;
+
   return {
-    product_id: product.product_id,
-    verified: false,
-    risk_level: 'MEDIUM',
-    message: 'A provenance record exists, but the registrant has not proven that it owns this '
-      + 'brand. The record does not confirm that the product is genuine.',
-    ...BRAND_MARK,
-    brand: {
-      name: product.brand_name,
-      did: product.brand_did,
-      domain: product.brand_domain,
-    },
-    credential_hash: product.credential_hash,
-    registered_at: product.created_at,
+    product_id: productId,
+    verified,
+    risk_level: verified ? 'LOW' : 'MEDIUM',
+    message: verified
+      ? `The registrant that proved control of ${domain} has a record of this product ID. `
+        + 'The record is about the ID; it does not examine the item.'
+      : domain !== undefined
+        ? `A record exists, but the proof of the domain ${domain} has expired.`
+        : proven.length > 0
+          ? 'Anyone can register a product ID. Add ?domain= with the domain of the brand to get a verdict for that brand.'
+          : 'A provenance record exists, but the registrant has not proven that it owns this '
+            + 'brand. The record does not confirm that the product is genuine.',
+    ...(only ?? { brand: null, ...severalBrands(verified), credential_hash: null, registered_at: null }),
+    records,
     _meta: { service: 'moltguard', module: 'mt-salesguard' },
   };
 }
+
+/** The mark beside a list that names more than one brand. */
+const severalBrands = (allProven: boolean) => ({
+  brand_verified: allProven,
+  brand_verification_note: 'more than one brand has an entry; see brand_verified of each',
+});
 
 // ── Verify Reseller ──
 
@@ -232,8 +329,7 @@ export async function verifyReseller(resellerDid: string, brandDid?: string) {
     const expired = !!r.expires_at && new Date(r.expires_at) < now;
     return {
       authorized: !expired && !revoked,
-      brand: { name: r.brand_name, did: r.brand_did },
-      brand_verified: BRAND_MARK.brand_verified,
+      ...recordBrand(r, now),
       reseller_name: r.reseller_name,
       authorized_skus: r.authorized_skus,
       expires_at: r.expires_at,
@@ -247,7 +343,7 @@ export async function verifyReseller(resellerDid: string, brandDid?: string) {
     authorized: authorizations.some((a) => a.authorized),
     reseller_revoked: revoked,
     brand: only?.brand ?? null,
-    ...BRAND_MARK,
+    ...(only ? publicMark({ ...rows[0], domain: rows[0].brand_domain }, now) : severalBrands(false)),
     reseller_name: only?.reseller_name ?? null,
     authorized_skus: only?.authorized_skus ?? null,
     expires_at: only?.expires_at ?? null,

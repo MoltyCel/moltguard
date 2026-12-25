@@ -24,7 +24,8 @@ sudo -u postgres psql -d moltstack -f migrations/<file>.sql
 
 MoltGuard creates no table itself (`docs/invariants/db-role.md`). Its own tables
 are in `2026-09-19_skill_audits.sql` and `2026-12-24_moltguard_tables.sql`; a new
-database needs both before the first start. A new table or column that a
+database needs both before the first start, and `2026-12-25_brand_domain_proof.sql`
+after the tables of moltrust-api. A new table or column that a
 statement uses also needs its line in `ops/account/moltguard_role.sql`.
 
 **Write code that survives an unapplied migration.** `recordPaymentEvent`

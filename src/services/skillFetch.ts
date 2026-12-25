@@ -19,7 +19,7 @@
 //     MAX_REDIRECTS times.
 import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
-import { lookup as dnsLookup } from 'node:dns/promises';
+import { Resolver } from 'node:dns/promises';
 
 export const SKILL_URL_HOSTS: readonly string[] = ['github.com', 'raw.githubusercontent.com'];
 export const SKILL_URL_RULE =
@@ -110,14 +110,25 @@ export interface SendResult {
   /** null when the body exceeded maxBytes; reading stopped there. */
   body: string | null;
 }
+export interface SendOptions { signal: AbortSignal; maxBytes: number; userAgent?: string }
 export interface SkillTransport {
   resolve(hostname: string): Promise<ResolvedAddress[]>;
-  send(url: URL, address: ResolvedAddress, opts: { signal: AbortSignal; maxBytes: number }): Promise<SendResult>;
+  send(url: URL, address: ResolvedAddress, opts: SendOptions): Promise<SendResult>;
 }
 
 async function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
-  const rows = await dnsLookup(hostname, { all: true, verbatim: true });
-  return rows.map((r) => ({ address: r.address, family: r.family === 6 ? 6 : 4 }));
+  // Asks the name server directly. dns.lookup() would hold one of the few threads
+  // that file reads and every other lookup share, for as long as the name server
+  // of a caller's domain takes to answer.
+  const dns = new Resolver({ timeout: 4_000, tries: 2 });
+  const [v4, v6] = await Promise.all([
+    dns.resolve4(hostname).catch(() => []),
+    dns.resolve6(hostname).catch(() => []),
+  ]);
+  return [
+    ...v4.map((address) => ({ address, family: 4 as const })),
+    ...v6.map((address) => ({ address, family: 6 as const })),
+  ];
 }
 
 /**
@@ -133,7 +144,7 @@ export function pinnedLookup(address: ResolvedAddress) {
   };
 }
 
-function defaultSend(url: URL, address: ResolvedAddress, opts: { signal: AbortSignal; maxBytes: number }): Promise<SendResult> {
+function defaultSend(url: URL, address: ResolvedAddress, opts: SendOptions): Promise<SendResult> {
   // The name stays in the request for SNI, the Host header and certificate
   // checks; the socket goes to the address that was checked.
   const lookup = pinnedLookup(address);
@@ -145,7 +156,7 @@ function defaultSend(url: URL, address: ResolvedAddress, opts: { signal: AbortSi
       port: 443,
       path: url.pathname + url.search,
       method: 'GET',
-      headers: { 'user-agent': 'MoltGuard-SkillAudit', accept: 'text/plain, text/markdown, */*' },
+      headers: { 'user-agent': opts.userAgent ?? 'MoltGuard-SkillAudit', accept: 'text/plain, text/markdown, */*' },
       lookup: lookup as any,
       agent: false,
       signal: opts.signal,
@@ -189,32 +200,40 @@ export function setSkillTransport(next: SkillTransport): SkillTransport {
 // ── Guarded GET ──
 
 /**
+ * One GET to the host of `url`, on a public address only, connected to the
+ * address that was checked. A redirect is returned and not followed. The caller
+ * has checked that `url` is an https URL on a host name it accepts.
+ */
+export async function guardedGetOnce(url: URL, opts: SendOptions): Promise<SendResult> {
+  let addresses: ResolvedAddress[];
+  try {
+    addresses = await transport.resolve(url.hostname);
+  } catch {
+    throw new SkillFetchError(`could not resolve ${url.hostname}`, 502, 'upstream_unreachable');
+  }
+  if (addresses.length === 0) {
+    throw new SkillFetchError(`could not resolve ${url.hostname}`, 502, 'upstream_unreachable');
+  }
+  if (!addresses.every((a) => isPublicAddress(a.address))) {
+    throw new SkillFetchError(`${url.hostname} resolves to a non-public address; not fetched`, 400, 'blocked_address');
+  }
+  try {
+    return await transport.send(url, addresses[0], opts);
+  } catch {
+    throw new SkillFetchError(`could not fetch from ${url.hostname}`, 502, 'upstream_unreachable');
+  }
+}
+
+/**
  * GET a URL that passes parseSkillUrl, following at most MAX_REDIRECTS
  * redirects, each one checked like the first URL. Returns the final non-redirect
  * response.
  */
-export async function guardedGet(start: string, opts: { signal: AbortSignal; maxBytes: number }): Promise<SendResult> {
+export async function guardedGet(start: string, opts: SendOptions): Promise<SendResult> {
   let current = start;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const url = parseSkillUrl(current);
-    let addresses: ResolvedAddress[];
-    try {
-      addresses = await transport.resolve(url.hostname);
-    } catch {
-      throw new SkillFetchError(`could not resolve ${url.hostname}`, 502, 'upstream_unreachable');
-    }
-    if (addresses.length === 0) {
-      throw new SkillFetchError(`could not resolve ${url.hostname}`, 502, 'upstream_unreachable');
-    }
-    if (!addresses.every((a) => isPublicAddress(a.address))) {
-      throw new SkillFetchError(`${url.hostname} resolves to a non-public address; not fetched`, 400, 'blocked_address');
-    }
-    let res: SendResult;
-    try {
-      res = await transport.send(url, addresses[0], opts);
-    } catch {
-      throw new SkillFetchError(`could not fetch from ${url.hostname}`, 502, 'upstream_unreachable');
-    }
+    const res = await guardedGetOnce(url, opts);
     if (res.status >= 300 && res.status < 400 && res.status !== 304) {
       if (!res.location) throw new SkillFetchError('redirect without a location', 502, 'upstream_unreachable');
       let next: URL;
