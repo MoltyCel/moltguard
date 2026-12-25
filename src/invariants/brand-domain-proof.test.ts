@@ -142,8 +142,15 @@ describe.skipIf(!ADMIN_URL)('a brand and its domain', () => {
       const { verifiedAt, expiresAt } = vc.brandVerification;
       expect((Date.parse(expiresAt) - Date.parse(verifiedAt)) / 86_400_000).toBeCloseTo(180, 0);
       expect(signed(await reseller(a))).toMatchObject({ brandVerified: true, brandVerification: vc.brandVerification });
-      expect(await get(`/salesguard/reseller/verify/${encodeURIComponent(RESELLER)}`))
-        .toMatchObject({ authorized: true, brand_verified: true, brand: { domain: 'Example-Watches.example' } });
+      expect(vc.brandDomain).toBe('example-watches.example');
+
+      const lookup = `/salesguard/reseller/verify/${encodeURIComponent(RESELLER)}`;
+      expect(await get(`${lookup}?brand=${encodeURIComponent(a.did)}`))
+        .toMatchObject({ authorized: true, brand_verified: true, brand: { domain: 'example-watches.example' } });
+      // A caller who names no brand reads the mark in the entry, next to the domain.
+      const open = await get(lookup);
+      expect(open).toMatchObject({ authorized: true, brand_verified: false });
+      expect(open.authorizations[0]).toMatchObject({ brand_verified: true, brand: { domain: 'example-watches.example' } });
     });
 
     it('with a TXT record that arrives in parts, next to others', async () => {
@@ -249,6 +256,24 @@ describe.skipIf(!ADMIN_URL)('a brand and its domain', () => {
       await unproven(b);
     });
 
+    it('any more once another brand proves the same domain', async () => {
+      const before = await brand('Seller', 'sold.example');
+      const other = await brand('Other', 'other.example');
+      await prove(before);
+      await prove(other);
+      await product(before);
+      const after = await brand('Buyer', 'sold.example');
+      await prove(after);
+      expect(await get('/salesguard/verify/SKU-1?domain=sold.example')).toMatchObject({ verified: false, status: 'unknown' });
+      await unproven(before);
+      expect(signed(await product(after)).brandVerified).toBe(true);
+      expect(signed(await product(other)).brandVerified).toBe(true);
+      // A failed attempt ends nobody's proof.
+      await challenge(before);
+      expect((await check(before)).status).toBe(422);
+      expect(await get('/salesguard/verify/SKU-1?domain=sold.example')).toMatchObject({ verified: true, brand: { did: after.did } });
+    });
+
     it('when it asks too often; then nobody is asked', async () => {
       const a = await brand('A', 'a.example');
       await challenge(a);
@@ -310,6 +335,21 @@ describe.skipIf(!ADMIN_URL)('a brand and its domain', () => {
         expect(named).toMatchObject({ verified: true, risk_level: 'LOW', brand_verified: true, brand: { did: a.did } });
         expect(named.records).toHaveLength(1);
       }
+    });
+
+    it('come in a list with a bound, which never decides about a named domain', async () => {
+      const a = await brand('A', 'a.example');
+      await prove(a);
+      await db.query(`WITH b AS (INSERT INTO brands (did, name, domain, api_key)
+          SELECT 'did:flood:' || i, 'Flood', 'flood.example', 'sg_flood_' || i FROM generate_series(1, 60) i RETURNING id)
+        INSERT INTO products (brand_id, product_id, name) SELECT id, 'SKU-1', 'Watch' FROM b`);
+      await product(a);
+      const open = await get('/salesguard/verify/SKU-1');
+      expect(open.records).toHaveLength(50);
+      expect(open).toMatchObject({ verified: false, more_records: true });
+      const named = await get('/salesguard/verify/SKU-1?domain=a.example');
+      expect(named).toMatchObject({ verified: true, brand: { did: a.did } });
+      expect(named).not.toHaveProperty('more_records');
     });
 
     it('give no verdict without a domain, not even for a single proven record', async () => {

@@ -12,15 +12,16 @@ What MoltGuard says about a brand:
    `brandVerificationNote` in the signed subject. While a proof counts,
    `brandVerification` names the domain, the method, the time of the proof and
    its end.
-2. Every JSON answer that names a brand carries `brand_verified` and
+2. Every JSON answer that names a brand by its name carries `brand_verified` and
    `brand_verification_note`, and `brand_verification` while a proof counts.
 3. `GET /salesguard/verify/{product_id}` answers `verified: true` and
    `risk_level: LOW` only when the caller names a domain with `?domain=` and a
-   brand that has proven this domain has a record. Every other record is
-   `verified: false`, `risk_level: MEDIUM`.
-4. A product ID without a record answers `verified: false`, `status: unknown`,
-   `risk_level: null` (since 2026-12-25). The missing record shows that nobody
-   registered the ID. The answer draws no conclusion about the product from it.
+   brand that has proven this domain has a record. Every other answer with a
+   record is `verified: false`, `risk_level: MEDIUM`.
+4. A product ID without a record, or without one by a brand that has proven the
+   domain asked about, answers `verified: false`, `status: unknown`,
+   `risk_level: null` (since 2026-12-25). The answer draws no conclusion about the
+   product from the missing record.
 
 How a brand is proven:
 
@@ -30,13 +31,16 @@ How a brand is proven:
    belongs to this brand, counts for 7 days and once. A new one replaces it.
 6. The proof counts for 180 days. The brand repeats it with a new value at any
    time; until that succeeds the earlier proof keeps its end. Without a proof
-   that counts, the brand is unproven again in points 1 to 3.
+   that counts, the brand is unproven again in points 1 to 3. A domain has one
+   proven brand: a new proof by another brand ends the earlier one, so whoever
+   controls the domain now can end the proof of whoever controlled it before.
 7. The file is read through the address check of `src/services/skillFetch.ts`: on
    a public address, port 443, without following a redirect. A brand gets one
    check in 30 seconds. The domain has to be a plain host name.
 8. Product IDs belong to the brand that registered them. Two brands can use the
-   same ID; `records` lists every brand that has it, and with `?domain=` only
-   the brands that have proven that domain.
+   same ID; `records` lists the brands that have it, the 50 oldest records at most
+   (`more_records` says that there are others), and with `?domain=` only the brand
+   that has proven that domain.
 
 `brandMark()` in `src/services/brand-proof.ts` turns the stored proof into the
 mark. It is the only code that says a brand is proven.
@@ -68,7 +72,9 @@ that carries it.
 `GET /salesguard/reseller/verify/{reseller_did}` still answers `authorized: true`
 for an unexpired authorization of a reseller whose DID is not revoked. That says
 the registrant of the named brand authorized the reseller, and has to be read
-together with `brand_verified` and the domain of the brand.
+together with `brand_verified` and the domain of the brand. Beside `authorized`,
+`brand_verified` is true only for a caller who names the brand with `?brand=`; in
+`authorizations` each entry has its own.
 
 Credentials signed before 2026-12-23 have no mark and stay valid under their
 signature until they expire, at most one year after issuance for product

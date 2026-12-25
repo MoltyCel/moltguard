@@ -120,7 +120,7 @@ async function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
   // Asks the name server directly. dns.lookup() would hold one of the few threads
   // that file reads and every other lookup share, for as long as the name server
   // of a caller's domain takes to answer.
-  const dns = new Resolver({ timeout: 4_000, tries: 2 });
+  const dns = new Resolver({ timeout: 1_500, tries: 2 });
   const [v4, v6] = await Promise.all([
     dns.resolve4(hostname).catch(() => []),
     dns.resolve6(hostname).catch(() => []),
@@ -165,7 +165,8 @@ function defaultSend(url: URL, address: ResolvedAddress, opts: SendOptions): Pro
       const loc = res.headers.location;
       const location = typeof loc === 'string' ? loc : null;
       if (status >= 300 && status < 400) {
-        res.resume();
+        res.on('error', () => {});
+        res.destroy(); // the body of a redirect is not read, however long it is
         resolve({ status, location, body: '' });
         return;
       }

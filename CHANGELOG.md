@@ -5,7 +5,8 @@
 - A brand can prove its domain. `POST /salesguard/brand/domain/challenge` returns
   a one-time value, the brand publishes it as a TXT record or as a file under
   `/.well-known/`, and `POST /salesguard/brand/domain/verify` checks it. The proof
-  counts for 180 days and can be repeated at any time.
+  counts for 180 days and can be repeated at any time. A domain has one proven
+  brand; a new proof by another brand ends the earlier one.
 - While it counts, new `ProductProvenanceCredential` and
   `AuthorizedResellerCredential` say `brandVerified: true` in the signed subject,
   and `brandVerification` names the domain, the method, the time and the end. The
@@ -14,7 +15,12 @@
 - `GET /salesguard/verify/{product_id}` takes `?domain=`. It answers
   `verified: true` and `risk_level: "LOW"` when a brand that has proven this
   domain has a record of the ID. Without `?domain=` it gives no verdict and lists
-  every brand with a record in `records`.
+  the brands with a record in `records`, at most 50.
+- `GET /salesguard/reseller/verify/{reseller_did}` gives the domain of each brand,
+  and `brand_verified` can be true: in each entry of `authorizations`, and beside
+  `authorized` for a caller who names the brand with `?brand=`.
+- `POST /salesguard/brand/register` takes a name and a domain of up to 256
+  characters each.
 - Product IDs belong to the brand that registered them. Until now the first
   registration blocked an ID for every other brand. When several brands have a
   record, `brand`, `credential_hash` and `registered_at` are null and `records`

@@ -83,7 +83,7 @@ export async function whyNotPublished(host: string, method: ProofMethod, value: 
     const name = txtName(host);
     let records: string[][];
     try {
-      records = await new Resolver({ timeout: TIMEOUT_MS / 2, tries: 2 }).resolveTxt(name);
+      records = await new Resolver({ timeout: TIMEOUT_MS / 4, tries: 2 }).resolveTxt(name);
     } catch {
       return `no TXT record could be read at ${name}`;
     }

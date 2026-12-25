@@ -64,8 +64,8 @@ const REGISTRY: Record<string, string> = {
                       + 'establishes humanDID, carried next to the claim',
   brandVerified: 'brandMark() in services/brand-proof.ts, from the stored proof of the domain; '
                + 'false without one that still counts',
-  brand_verified: 'brandMark(), in the snake_case answers of services/salesguard.ts; false beside a list '
-                + 'with more than one brand unless all of them are proven',
+  brand_verified: 'brandMark(), in the snake_case answers of services/salesguard.ts; beside a list it is '
+                + 'true only when every entry in question is proven',
   verifiedAt: 'domain_proven_at of the brand, set by the database when the one-time value was found',
   verified_at: 'domain_proven_at of the brand, in the snake_case answers',
   walletSignature: 'sent by the caller, never written by MoltGuard; services/wallet-proof.ts '

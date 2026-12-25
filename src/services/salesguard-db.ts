@@ -59,16 +59,27 @@ export async function claimDomainCheck(brandId: string, seconds: number): Promis
   return result.rows.length > 0;
 }
 
-/** Turns the one-time value into a proof and uses it up. Null when it is used, replaced or too old. */
+/**
+ * Turns the one-time value into a proof and uses it up. Null when it is used,
+ * replaced or too old. A domain has one proven brand: whoever controls it now
+ * ends the proof of whoever controlled it before.
+ */
 export async function storeDomainProof(
   brandId: string, challenge: string, domain: string, method: string, days: number
 ) {
   const result = await query(
-    `UPDATE brands SET proven_domain = $3, domain_proof_method = $4, domain_proven_at = now(),
-       domain_proof_expires_at = now() + make_interval(days => $5),
-       domain_challenge = NULL, domain_challenge_expires_at = NULL
-     WHERE id = $1 AND domain_challenge = $2 AND domain_challenge_expires_at > now()
-     RETURNING *`,
+    `WITH proof AS (
+       UPDATE brands SET proven_domain = $3, domain_proof_method = $4, domain_proven_at = now(),
+         domain_proof_expires_at = now() + make_interval(days => $5),
+         domain_challenge = NULL, domain_challenge_expires_at = NULL
+       WHERE id = $1 AND domain_challenge = $2 AND domain_challenge_expires_at > now()
+       RETURNING *
+     ), ended AS (
+       UPDATE brands SET proven_domain = NULL, domain_proof_method = NULL, domain_proven_at = NULL,
+         domain_proof_expires_at = NULL
+       WHERE proven_domain = $3 AND id <> $1 AND EXISTS (SELECT 1 FROM proof)
+     )
+     SELECT * FROM proof`,
     [brandId, challenge, domain, method, days]
   );
   return result.rows[0] || null;
@@ -90,18 +101,19 @@ export async function createProduct(
 }
 
 /**
- * The records of this product ID, one per brand, or only those of brands that
- * have proven `domain`. No LIMIT, as for the resellers: a cut would let one brand
- * hide another.
+ * The records of this product ID, one per brand, oldest first and at most `limit`,
+ * or only those of brands that have proven `domain`. Nobody else can add to the
+ * second list, so the limit never decides a verdict.
  */
-export async function getProducts(productId: string, domain?: string) {
+export async function getProducts(productId: string, limit: number, domain?: string) {
   const result = await query(
     `SELECT p.*, ${BRAND}
      FROM products p
      JOIN brands b ON p.brand_id = b.id
      WHERE p.product_id = $1 AND ($2::text IS NULL OR b.proven_domain = $2::text)
-     ORDER BY b.did`,
-    [productId, domain ?? null]
+     ORDER BY p.created_at, p.id
+     LIMIT $3`,
+    [productId, domain ?? null, limit]
   );
   return result.rows;
 }

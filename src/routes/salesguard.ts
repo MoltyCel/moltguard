@@ -34,6 +34,10 @@ app.post('/salesguard/brand/register', async (c) => {
     if (!domain || typeof domain !== 'string') {
       return c.json({ error: 'missing_field', message: 'domain is required' }, 400);
     }
+    // Both come back in the public answers.
+    if (name.length > 256 || domain.length > 256) {
+      return c.json({ error: 'invalid_field', message: 'name and domain may have 256 characters' }, 400);
+    }
 
     const result = await registerBrand(name, domain, contact_email);
     return c.json(result, 201);

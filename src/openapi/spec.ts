@@ -572,7 +572,7 @@ export const spec: OpenAPIV3_1.Document = {
         verified: { type: 'boolean', description: 'Product route: true only with ?domain=, when a brand that has proven this domain has a record of the product ID' },
         status: { type: 'string', enum: ['unknown'], description: 'Product route: set when there is no record of this product ID, or none by the domain asked for. That does not say whether the product is genuine' },
         risk_level: { type: ['string', 'null'], enum: ['LOW', 'MEDIUM', null], description: 'Product route. LOW: verified is true. MEDIUM: there is a record and no verdict, see message. Null: no record, see status' },
-        records: { type: 'array', description: 'Product route: one entry per brand that registered this product ID; with ?domain= only brands that have proven that domain. With more than one entry in question, brand, credential_hash and registered_at beside this field are null',
+        records: { type: 'array', description: 'Product route: one entry per brand that registered this product ID; with ?domain= only the brand that has proven that domain. The 50 oldest at most. With more than one entry in question, brand, credential_hash and registered_at beside this field are null',
           items: { type: 'object', properties: {
             brand: { '$ref': '#/components/schemas/SalesguardBrand' },
             brand_verified: { type: 'boolean', description: 'Whether the registrant has proven control of the domain' },
@@ -596,14 +596,15 @@ export const spec: OpenAPIV3_1.Document = {
           } } },
         reseller_revoked: { type: ['object', 'null'], description: 'Reseller route: set when the DID of the reseller has been revoked',
           properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } } },
+        more_records: { type: 'boolean', enum: [true], description: 'Product route: there are more records than the list holds' },
         brand: { oneOf: [{ '$ref': '#/components/schemas/SalesguardBrand' }, { type: 'null' }] },
-        brand_verified: { type: 'boolean', description: 'Whether the registrant has proven control of the domain in brand_verification. The brand name is asserted by the registrant' },
+        brand_verified: { type: 'boolean', description: 'Whether the registrant has proven control of the domain in brand_verification. The brand name is asserted by the registrant. Reseller route: true only with ?brand=; without it, read the entries of authorizations' },
         brand_verification_note: { type: 'string' },
         brand_verification: { '$ref': '#/components/schemas/SalesguardBrandVerification' },
       } },
       SalesguardBrand: { type: 'object', properties: {
         name: { type: 'string', description: 'As the registrant wrote it' }, did: { type: 'string' },
-        domain: { type: 'string', description: 'As the registrant wrote it; proven only when brand_verified is true' },
+        domain: { type: 'string', description: 'The proven host name when brand_verified is true, otherwise as the registrant wrote it' },
       } },
       SalesguardBrandVerification: { type: 'object', description: 'Present while a proof of the domain counts',
         required: ['domain', 'method', 'verified_at', 'expires_at'], properties: {
@@ -1444,7 +1445,7 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/salesguard/brand/domain/verify': {
       post: { tags: ['salesguard'], summary: 'Check the published value and store the proof', operationId: 'verifyBrandDomain',
-        description: 'Send the API key of the brand as Bearer token. After success, credentials and answers about this brand say that it is verified, for 180 days.',
+        description: 'Send the API key of the brand as Bearer token. After success, credentials and answers about this brand say that it is verified, for 180 days. A domain has one proven brand: the proof of another brand for the same domain ends.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['method'],
           properties: { method: { type: 'string', enum: ['dns-txt', 'well-known'] } } } } } },
         responses: {

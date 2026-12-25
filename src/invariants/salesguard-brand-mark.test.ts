@@ -210,8 +210,7 @@ describe('sources that handle a brand', () => {
     expect(claims.map((f) => f.name)).toEqual([PROOF]);
     expect(count(stripComments(claims[0].text), /\bbrand_?verified:\s*true\b/gi)).toBe(1);
     // Only the statement that uses up the one-time value writes the proof.
-    const writes = files.flatMap((f) => [...stripComments(f.text).matchAll(/UPDATE\s+brands[^`]*/g)].map((m) => m[0]))
-      .filter((q) => /SET[^`]*\bproven_domain\s*=/.test(q));
+    const writes = files.flatMap((f) => [...stripComments(f.text).matchAll(/UPDATE\s+brands\s+SET\s+proven_domain = \$[^`]*/g)].map((m) => m[0]));
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatch(/WHERE id = \$1 AND domain_challenge = \$2 AND domain_challenge_expires_at > now\(\)/);
   });

@@ -31,11 +31,21 @@ function publicMark(brand: BrandProofRow, now: Date) {
   };
 }
 
-/** The brand of a joined record, and its mark. */
-const recordBrand = (row: any, now: Date) => ({
-  brand: { name: row.brand_name, did: row.brand_did, domain: row.brand_domain },
-  ...publicMark({ ...row, domain: row.brand_domain }, now),
+/** The brand of a joined record, and its mark. A proven domain is given in the spelling that was proven. */
+function recordBrand(row: any, now: Date) {
+  const mark = publicMark({ ...row, domain: row.brand_domain }, now);
+  const domain = mark.brand_verification?.domain ?? row.brand_domain;
+  return { brand: { name: row.brand_name, did: row.brand_did, domain }, ...mark };
+}
+
+/** The mark beside a list, when no single brand of it is meant. */
+const listMark = (allProven: boolean) => ({
+  brand_verified: allProven,
+  brand_verification_note: 'see brand_verified and the domain of each entry',
 });
+
+/** Entries in `records` for a caller who names no domain. */
+const MAX_RECORDS = 50;
 
 // ── Brand Registration ──
 
@@ -119,6 +129,7 @@ export async function registerProduct(
 ) {
   const now = new Date();
   const expiry = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000); // 1 year
+  const provenDomain = brandMark(brand, now).brandVerification?.domain;
 
   const credentialSubject = {
     id: brand.did,
@@ -126,7 +137,7 @@ export async function registerProduct(
     productName,
     brand: brand.name,
     brandDid: brand.did,
-    brandDomain: brand.domain || '',
+    brandDomain: provenDomain ?? (brand.domain || ''),
     ...brandMark(brand, now),
     issuedAt: now.toISOString(),
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', brand.did, authorizationEnvelope, 365 * 86400),
@@ -235,7 +246,8 @@ export async function authorizeReseller(
  * a record.
  */
 export async function verifyProduct(productId: string, domain?: string) {
-  const rows = await getProducts(productId, domain);
+  const found = await getProducts(productId, MAX_RECORDS + 1, domain);
+  const rows = found.slice(0, MAX_RECORDS);
 
   // No row means that nobody registered this ID. That is no finding about the
   // product, so there is no risk level. The field stays, as null, for callers
@@ -279,17 +291,12 @@ export async function verifyProduct(productId: string, domain?: string) {
           ? 'Anyone can register a product ID. Add ?domain= with the domain of the brand to get a verdict for that brand.'
           : 'A provenance record exists, but the registrant has not proven that it owns this '
             + 'brand. The record does not confirm that the product is genuine.',
-    ...(only ?? { brand: null, ...severalBrands(verified), credential_hash: null, registered_at: null }),
+    ...(only ?? { brand: null, ...listMark(verified), credential_hash: null, registered_at: null }),
     records,
+    ...(found.length > rows.length && { more_records: true }),
     _meta: { service: 'moltguard', module: 'mt-salesguard' },
   };
 }
-
-/** The mark beside a list that names more than one brand. */
-const severalBrands = (allProven: boolean) => ({
-  brand_verified: allProven,
-  brand_verification_note: 'more than one brand has an entry; see brand_verified of each',
-});
 
 // ── Verify Reseller ──
 
@@ -343,7 +350,9 @@ export async function verifyReseller(resellerDid: string, brandDid?: string) {
     authorized: authorizations.some((a) => a.authorized),
     reseller_revoked: revoked,
     brand: only?.brand ?? null,
-    ...(only ? publicMark({ ...rows[0], domain: rows[0].brand_domain }, now) : severalBrands(false)),
+    // Anyone can prove a domain of their own under a known name, so the mark beside
+    // `authorized` speaks for a brand only when the caller named it.
+    ...(only && brandDid ? publicMark({ ...rows[0], domain: rows[0].brand_domain }, now) : listMark(false)),
     reseller_name: only?.reseller_name ?? null,
     authorized_skus: only?.authorized_skus ?? null,
     expires_at: only?.expires_at ?? null,
