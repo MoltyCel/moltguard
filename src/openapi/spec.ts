@@ -53,9 +53,14 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         properties: {
           status: { type: 'string', enum: ['ok'] },
+          database: {
+            type: 'string',
+            enum: ['connected', 'unavailable'],
+            description: 'Whether the database answered a query within two seconds.',
+          },
           timestamp: { type: 'string', format: 'date-time' },
         },
-        required: ['status', 'timestamp'],
+        required: ['status', 'database', 'timestamp'],
       },
       ApiInfo: {
         type: 'object',
@@ -873,7 +878,9 @@ export const spec: OpenAPIV3_1.Document = {
       get: {
         tags: ['transparency'],
         summary: 'Service liveness check',
-        description: 'Returns 200 OK if the MoltGuard service is up. No auth, no rate limit.',
+        description:
+          'Returns 200 OK if the MoltGuard service is up, also when its database does not answer; ' +
+          '`database` says which. No auth, no rate limit.',
         operationId: 'getHealth',
         responses: {
           '200': {
