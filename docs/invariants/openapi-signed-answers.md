@@ -22,12 +22,6 @@ credentials, whose proof is part of the credential.
 ranking (signed)" with the "same EdDSA-JWS signing as /radar/clusters". The
 answer held `entries`, `total` and `_meta`. The handler never signed.
 
-## Open
-
-`GET /api/wallet/attest/{did}`: the schema `WalletAttestResult` names a
-`signature`, the answer has none. The test skips this route and fails when the
-description is corrected and the entry in `OPEN` is still there.
-
 ## Adding a route
 
 A new GET route that signs its answer says so in the OpenAPI document. The test
