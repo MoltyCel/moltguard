@@ -568,7 +568,8 @@ export const spec: OpenAPIV3_1.Document = {
       SalesguardRegResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, id: { type: 'string' } } },
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
         verified: { type: 'boolean', description: 'Product route: true only when the brand behind the record is proven. No brand proof exists yet, so a found record answers false with risk_level MEDIUM' },
-        risk_level: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'], description: 'Product route. HIGH: no record. MEDIUM: a record of an unproven brand' },
+        status: { type: 'string', enum: ['unknown'], description: 'Product route: set when there is no record of this product ID. That does not say whether the product is genuine' },
+        risk_level: { type: ['string', 'null'], enum: ['LOW', 'MEDIUM', null], description: 'Product route. MEDIUM: a record of an unproven brand. Null: no record, see status' },
         authorized: { type: ['boolean', 'null'], description: 'Reseller route: at least one brand, or the brand asked for, has an unexpired authorization and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
         authorizations: { type: 'array', description: 'Reseller route: one entry per brand, its newest authorization. With more than one entry, brand, reseller_name, authorized_skus and expires_at beside this field are null',
           items: { type: 'object', properties: {
