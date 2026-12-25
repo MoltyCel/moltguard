@@ -93,7 +93,7 @@ const cases = Object.keys(OUTAGES).flatMap((outage) =>
 describe('invariant: a wallet score needs a balance from every chain', () => {
   it.each(cases)('$outage on $chains: 503 without a score, the stored row stays', async ({ outage, down }) => {
     for (const chain of down) endpoints[chain] = OUTAGES[outage];
-    const refused = { status: 503, body: { error: 'balance_unavailable', message: expect.any(String) } }; // no balance, no score
+    const refused = { status: 503, body: { error: 'balance_unavailable', message: expect.stringMatching(/ Reference: err_[0-9a-f]{16}$/) } }; // no balance, no score
     const [view, attestation] = [await attest(), await attest(DID)];
     expect({ view, attestation, writes, stored }).toEqual({ view: refused, attestation: refused, writes: 0, stored: BEFORE });
   }, 20_000);
