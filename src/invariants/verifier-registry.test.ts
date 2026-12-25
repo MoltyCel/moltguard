@@ -102,7 +102,7 @@ export const REGISTRY: Entry[] = [
     trusted: { from: 'signed', to: 'signed', value: 'signed', validAfter: 'signed', validBefore: 'signed', nonce: 'signed' },
   },
   {
-    id: 'x402-authorization-precheck', file: 'src/services/x402-verify.ts', fn: 'precheckAuthorization',
+    id: 'x402-authorization-open', file: 'src/services/x402-verify.ts', fn: 'openPayment',
     signed: EIP3009,
     trusted: {
       from: 'signed',
@@ -110,6 +110,17 @@ export const REGISTRY: Entry[] = [
       value: 'compared:asking price (checkAuthorization)',
       validBefore: 'compared:now (checkAuthorization)',
       nonce: 'compared:x402_authorizations, single use',
+    },
+  },
+  {
+    id: 'x402-repeat', file: 'src/services/x402-verify.ts', fn: 'findRepeat',
+    signed: EIP3009,
+    trusted: {
+      from: 'signed',
+      to: 'compared:recipient (checkAuthorization)',
+      nonce: 'compared:x402_authorizations, same payer and same request',
+      // Not signed, and not on the chain either.
+      paymentId: 'compared:x402_authorizations, scoped to payer and route',
     },
   },
 

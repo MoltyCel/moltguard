@@ -28,6 +28,7 @@ import { DID_REVOKED, revocationOf } from '../services/revocation.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { authorizationPayer } from '../services/x402-verify.js';
 import { normalizePath } from './x402-prices.js';
+import { answerRepeat } from './x402-repeat.js';
 import { hasRoute } from './x402-route.js';
 
 /** Issuance route → body field that names the credential subject. */
@@ -119,6 +120,11 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
       return next();
     }
     if (!hasRoute(c, 'POST')) return next(); // x402 answers 404
+    // A repeat comes first: the request before it may have used the proof up.
+    if (path === '/api/credential/issue' || path in ISSUANCE_REQUESTS) {
+      const repeat = await answerRepeat(c, 'POST', path, `POST ${path}`);
+      if (repeat) return repeat;
+    }
     // No holder to prove here, but refusals that have to come before settlement
     // (docs/invariants/credential-refused-before-charge.md).
     if (path === '/api/credential/issue') {

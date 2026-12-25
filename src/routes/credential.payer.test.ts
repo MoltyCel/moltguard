@@ -151,6 +151,7 @@ describe('the x402 middleware hands the payer to the route', () => {
     queryMock.mockImplementation(async (text: string) => {
       if (text.includes('INSERT INTO x402_authorizations')) return { rows: [], rowCount: 1 };
       if (text.includes('INSERT INTO x402_receipts')) return { rows: [], rowCount: 1 };
+      if (text.includes('UPDATE x402_authorizations')) return { rows: [], rowCount: 1 };
       return { rows: [], rowCount: 0 };
     });
     settleMock.mockResolvedValue({ ok: true, txHash: SETTLED_TX, payer: PAYER.toLowerCase() });

@@ -1,52 +1,57 @@
-# Invariant: a paid answer is delivered once
+# Invariant: a paid answer is kept, and its payment belongs to one request
 
-Since 2026-12-23. This holds for every priced route paid with a signed USDC
-authorization (EIP-3009):
+Since 2026-12-23, with a stored answer since 2026-12-25. This holds for every
+priced route paid with a signed USDC authorization (EIP-3009):
 
-- If the connection closes before the header of the answer is written, the
-  payment stays open. The payer sends the same request with the same payment
-  header again and gets the answer. Nothing is settled a second time.
-- If the header has been written, the payment is spent. The same payment
-  presented again is answered 402 `authorization_replayed`.
+- The answer is stored before it is sent. The same payment with the same request
+  gets it again, unchanged: same body, same receipt, same transaction. Nothing is
+  charged and no handler runs.
+- The same payment with another request gets 409 `payment_conflict`. No handler
+  runs and nothing is charged.
+- While the first request is still being worked on, a repeat gets 402
+  `settlement_in_progress` with `Retry-After: 5`.
 
-## How a lost answer is recognised
+It does not matter how the answer got lost: the connection closed before or after
+the first byte, or the process died.
 
-`src/middleware/x402-delivery.ts` watches the response of the Node server. A
-connection that closes while no header has been written has carried no byte of
-the answer. In production nginx stands in front of MoltGuard; when a caller
-hangs up, nginx closes its own connection to MoltGuard, and that is what
-MoltGuard sees.
+## The same request
 
-An answer that is lost after its header was written cannot be told apart from
-one that arrived. It counts as delivered and stays lost.
+Method, path and body, as a SHA-256 digest. A JSON body is compared by its
+content, so spacing and the order of fields do not count. On the four
+`/vc/*/issue` routes the holder proof (`proof`, `walletSignature`) is left out,
+because a proof can be used once and a repeat may need a new one.
 
-## Who can collect it, and for how long
+## For how long
 
-- the same payer, on the same path, with a signature that verifies
-- within 600 s of the settlement, and only while the authorization is valid
-  (`validBefore`); many clients sign for 300 s
-- at most 5 repeats, counted before the handler runs, so that nobody gets the
-  work of a handler over and over for one payment
+An answer is kept for 3600 s after the settlement and deleted at most ten minutes
+later. The nonce stays, so the payment stays spent.
 
-A repeat that arrives while the first request is still being settled is
-answered 402 `settlement_in_progress` with `Retry-After: 5`.
+`validBefore` does not matter for a payment that has been settled: the
+authorization has done its work. The 402 `settlement_pending` names the end of the
+hour in `collectUntil`.
 
-The state is the prefix of `x402_receipts.path`: `pending:` is settled and not
-served, `undelivered:<repeats>:` is served and lost, a bare path is delivered.
-No answer is stored. A repeat runs the handler again, so its answer is as of
-the repeat. If the connection closed while an issuance handler was working, the
-credential it signed was never sent, and the repeat signs a new one with a new
-holder proof.
+## If there is no answer yet
 
-Not covered: a payment by transaction hash. The hash is public and carries no
-signature, so a repeat could not be tied to the payer.
+A settled payment without a stored answer stays open for the same hour: the
+handler failed, or the process died before it was done. A repeat runs the handler
+again, at most six runs in all. Only a 2xx is stored.
+
+## Who gets it
+
+The payer, with a signature that verifies and the same request. On the four
+`/vc/*/issue` routes the answer is a credential. There the caller also sends the
+holder proof of the request that was answered, or its `payment-identifier`.
+Otherwise the answer is 409 `payment_proof_mismatch`.
+
+Not covered: a payment by transaction hash. It carries no signature at all.
+
+The state is in `x402_authorizations`. `x402_receipts.path` has the prefix
+`pending:` until the answer is stored.
 
 The test `src/invariants/paid-answer-lost.test.ts` runs every entry of
-`X402_PRICES` behind a real HTTP server, once with a lost and once with a
-delivered answer.
+`X402_PRICES` behind a real HTTP server and against a real database.
 
 ## Origin
 
-x402-conformance 1.7.0, check R20b: the buyer hung up while the facilitator was
-settling, sent the same payment again and got 402 `authorization_replayed`.
-Fixed in ops DEFEKT-X402-ANTWORT-VERLOREN-1223.
+x402-conformance 1.7.0, check R20b (ops DEFEKT-X402-ANTWORT-VERLOREN-1223), extended in
+ops FIX-X402-UNKLAR-1225.

@@ -15,7 +15,9 @@ import { logInternal } from '../lib/internal-error.js';
 
 export type SettleOutcome =
   | { ok: true; txHash: string; payer?: string }
-  | { ok: false; reason: string; detail: string; unreachable: boolean };
+  // `unknown`: the answer does not rule out that the money moved. Then only the
+  // chain can say (docs/invariants/settlement-outcome-unknown.md).
+  | { ok: false; reason: string; detail: string; unreachable: boolean; unknown: boolean };
 
 interface SettleResponse {
   success?: boolean;
@@ -56,8 +58,6 @@ export async function settle(
   paymentRequirements: unknown,
 ): Promise<SettleOutcome> {
   const url = `${CONFIG.facilitatorUrl.replace(/\/$/, '')}/settle`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), CONFIG.facilitatorTimeoutMs);
 
   let response: Response;
   try {
@@ -73,10 +73,11 @@ export async function settle(
         paymentPayload,
         paymentRequirements,
       }),
-      signal: controller.signal,
+      // Covers the body too, not only the status line.
+      signal: AbortSignal.timeout(CONFIG.facilitatorTimeoutMs),
     });
   } catch (err: any) {
-    const timedOut = err?.name === 'AbortError';
+    const timedOut = err?.name === 'TimeoutError';
     return {
       ok: false,
       reason: 'facilitator_unavailable',
@@ -84,9 +85,8 @@ export async function settle(
         ? `Facilitator did not answer within ${CONFIG.facilitatorTimeoutMs}ms.`
         : `Could not reach the facilitator. Reference: ${logInternal('x402 facilitator', err)}`,
       unreachable: true,
+      unknown: true,
     };
-  } finally {
-    clearTimeout(timer);
   }
 
   // Credentials are our problem, not the payer's and not an outage. Saying
@@ -98,6 +98,7 @@ export async function settle(
       reason: 'facilitator_auth_failed',
       detail: `Facilitator rejected our credentials (HTTP ${response.status}).`,
       unreachable: true,
+      unknown: false,
     };
   }
 
@@ -111,6 +112,7 @@ export async function settle(
       reason: 'facilitator_unavailable',
       detail: `Facilitator answered ${response.status} with a body that is not JSON.`,
       unreachable: true,
+      unknown: true,
     };
   }
 
@@ -134,6 +136,7 @@ export async function settle(
       reason: 'facilitator_unavailable',
       detail: `Facilitator answered ${response.status} without a reason.`,
       unreachable: true,
+      unknown: true,
     };
   }
 
@@ -144,6 +147,9 @@ export async function settle(
       reason: 'settlement_rejected',
       detail: stated ?? `Facilitator declined to settle (HTTP ${response.status}).`,
       unreachable: false,
+      // A failure that names a transaction was submitted. A 5xx says that
+      // something broke, not when.
+      unknown: Boolean(txHash) || response.status >= 500 || (body.success !== false && !stated),
     };
   }
 

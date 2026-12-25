@@ -116,6 +116,8 @@ describe('the 402 headers fit through nginx', () => {
       // 2600 until 2026-12-24, when the example of /prediction/integrity got
       // the field names of the real answer, which are longer.
       if (ext) expect(header, `${key} with the moltrust entry`).toBeLessThan(2700);
+      // Offered everywhere, also on the route that is over budget.
+      expect(decoded.extensions['payment-identifier'], key).toBeTruthy();
     });
   }
 });
