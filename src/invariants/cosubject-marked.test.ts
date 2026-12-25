@@ -13,8 +13,10 @@ vi.mock('../services/db.js', () => ({ default: { connect: vi.fn() }, query: vi.f
 const { issueTravelAgentVC } = await import('../services/travel.js');
 const { issueBuyerAgentVC } = await import('../services/shopping.js');
 
-const { privateKey } = generateKeyPairSync('ed25519');
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 keys.priv = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' }) as string).toString('base64');
+(await import('../config.js')).CONFIG.publicKey =
+  Buffer.from(publicKey.export({ type: 'spki', format: 'pem' }) as string).toString('base64');
 
 const DID = 'did:moltrust:c05b9ec700000001';
 const OTHER = 'did:web:somebody.example';
