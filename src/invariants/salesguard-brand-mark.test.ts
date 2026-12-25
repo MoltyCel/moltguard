@@ -1,7 +1,7 @@
 // Enforces docs/invariants/salesguard-brand-mark.md: whatever MoltGuard signs or
 // answers about a brand says whether the brand is proven, and an unproven brand
 // never gets a `verified: true` answer. A product without a record is unknown,
-// not risky.
+// not risky. Points 5 to 8, the proof itself, are in brand-domain-proof.test.ts.
 //
 // The first half drives the mounted routes the way an outside caller does:
 // register a brand without any proof, then use the key. The second half reads
@@ -34,7 +34,7 @@ vi.mock('../services/salesguard-db.js', () => ({
   getBrandByDid: async (did: string) => tables.brands.find((b) => b.did === did) ?? null,
   createProduct: async (brand_id: string, product_id: string, name: string, credential_hash: string) =>
     put(tables.products, { brand_id, product_id, name, credential_hash }),
-  getProduct: async (id: string) => withBrand(tables.products.find((p) => p.product_id === id)),
+  getProducts: async (id: string) => tables.products.filter((p) => p.product_id === id).map(withBrand),
   createReseller: async (brand_id: string, reseller_did: string, reseller_name: string,
     authorized_skus: string[], credential_hash: string, expires_at: string) =>
     put(tables.resellers, { brand_id, reseller_did, reseller_name, authorized_skus, credential_hash, expires_at }),
@@ -165,6 +165,7 @@ describe('a product ID without a record', () => {
 
 const ROOT = join(__dirname, '..', '..');
 const SERVICE = 'src/services/salesguard.ts';
+const PROOF = 'src/services/brand-proof.ts';
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -180,7 +181,7 @@ function unmarked(text: string): string[] {
   const c = stripComments(text);
   const out: string[] = [];
   const signers = count(c, /\bcreateJWS\(/g);
-  if (count(c, /\.\.\.UNPROVEN_BRAND\b/g) < signers) out.push('signs a subject without ...UNPROVEN_BRAND');
+  if (count(c, /\.\.\.brandMark\(/g) < signers) out.push('signs a subject without ...brandMark(');
   if (/\bverified:\s*true\b/.test(c)) out.push('answers a literal verified: true');
   if (/\bbrand_?verified:\s*true\b/i.test(c)) out.push('claims a proven brand without a proof');
   return out;
@@ -204,11 +205,21 @@ describe('sources that handle a brand', () => {
     }
   });
 
+  it('only the function that reads the stored proof says that a brand is proven', () => {
+    const claims = files.filter((f) => /\bbrand_?verified:\s*true\b/i.test(stripComments(f.text)));
+    expect(claims.map((f) => f.name)).toEqual([PROOF]);
+    expect(count(stripComments(claims[0].text), /\bbrand_?verified:\s*true\b/gi)).toBe(1);
+    // Only the statement that uses up the one-time value writes the proof.
+    const writes = files.flatMap((f) => [...stripComments(f.text).matchAll(/UPDATE\s+brands\s+SET\s+proven_domain = \$[^`]*/g)].map((m) => m[0]));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatch(/WHERE id = \$1 AND domain_challenge = \$2 AND domain_challenge_expires_at > now\(\)/);
+  });
+
   it('the check itself turns red and stays quiet for the right reasons', () => {
-    expect(unmarked('const s = { ...UNPROVEN_BRAND }; createJWS(s)')).toEqual([]);
+    expect(unmarked('const s = { ...brandMark(brand, now) }; createJWS(s)')).toEqual([]);
     expect(unmarked('// verified: true\nreturn { verified: false }')).toEqual([]);
     expect(unmarked('createJWS({ brand })')).toHaveLength(1);
-    expect(unmarked('// ...UNPROVEN_BRAND\ncreateJWS({ brand })')).toHaveLength(1);
+    expect(unmarked('// ...brandMark(\ncreateJWS({ brand })')).toHaveLength(1);
     expect(unmarked('return { verified: true }')).toHaveLength(1);
     expect(unmarked('return { brand_verified: true }')).toHaveLength(1);
   });

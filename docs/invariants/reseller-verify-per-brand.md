@@ -22,8 +22,9 @@ there. `src/routes/salesguard.reseller-verify.test.ts` holds the reported cases.
 
 The check repeats what registrants of a brand have entered. `authorized: true`
 without `?brand=` can rest on a brand that somebody registered for the purpose;
-`brand_verified` is false for every brand today (salesguard-brand-mark.md). A
-caller that checks a seller for one brand names that brand.
+`brand_verified` of the entry says whether that brand has proven its domain
+(salesguard-brand-mark.md). Beside `authorized` it is false for a caller who names
+no brand. A caller that checks a seller for one brand names that brand.
 
 The list has no upper bound, because a bound would let new brands push others
 out. With `?brand=` there is at most one entry.

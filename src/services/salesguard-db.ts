@@ -1,6 +1,10 @@
 // MT Salesguard — Database operations
 import { query } from './db.js';
 
+/** The brand next to a record, with the columns brandMark() reads, for a statement that joins `brands b`. */
+const BRAND = 'b.name AS brand_name, b.did AS brand_did, b.domain AS brand_domain, '
+  + 'b.proven_domain, b.domain_proof_method, b.domain_proven_at, b.domain_proof_expires_at';
+
 // ── Brands ──
 
 export async function createBrand(
@@ -31,6 +35,56 @@ export async function getBrandByDid(did: string) {
   return result.rows[0] || null;
 }
 
+// ── Proof of the domain (services/brand-proof.ts) ──
+
+/** Stores a new one-time value. It replaces an open one; a proof that still counts stays. */
+export async function setDomainChallenge(brandId: string, challenge: string, days: number) {
+  const result = await query(
+    `UPDATE brands SET domain_challenge = $2, domain_challenge_expires_at = now() + make_interval(days => $3)
+     WHERE id = $1
+     RETURNING domain_challenge_expires_at`,
+    [brandId, challenge, days]
+  );
+  return result.rows[0];
+}
+
+/** Takes the brand's one check per interval; false when it is used up. */
+export async function claimDomainCheck(brandId: string, seconds: number): Promise<boolean> {
+  const result = await query(
+    `UPDATE brands SET domain_checked_at = now()
+     WHERE id = $1 AND (domain_checked_at IS NULL OR domain_checked_at <= now() - make_interval(secs => $2))
+     RETURNING id`,
+    [brandId, seconds]
+  );
+  return result.rows.length > 0;
+}
+
+/**
+ * Turns the one-time value into a proof and uses it up. Null when it is used,
+ * replaced or too old. A domain has one proven brand: whoever controls it now
+ * ends the proof of whoever controlled it before.
+ */
+export async function storeDomainProof(
+  brandId: string, challenge: string, domain: string, method: string, days: number
+) {
+  const result = await query(
+    `WITH proof AS (
+       UPDATE brands SET proven_domain = $3, domain_proof_method = $4, domain_proven_at = now(),
+         domain_proof_expires_at = now() + make_interval(days => $5),
+         domain_challenge = NULL, domain_challenge_expires_at = NULL
+       WHERE id = $1 AND domain_challenge = $2 AND domain_challenge_expires_at > now()
+       RETURNING *
+     ), ended AS (
+       UPDATE brands SET proven_domain = NULL, domain_proof_method = NULL, domain_proven_at = NULL,
+         domain_proof_expires_at = NULL
+       WHERE proven_domain = $3 AND id <> $1 AND EXISTS (SELECT 1 FROM proof)
+     )
+     SELECT * FROM proof`,
+    [brandId, challenge, domain, method, days]
+  );
+  return result.rows[0] || null;
+}
+
 // ── Products ──
 
 export async function createProduct(
@@ -46,15 +100,22 @@ export async function createProduct(
   return result.rows[0];
 }
 
-export async function getProduct(productId: string) {
+/**
+ * The records of this product ID, one per brand, oldest first and at most `limit`,
+ * or only those of brands that have proven `domain`. Nobody else can add to the
+ * second list, so the limit never decides a verdict.
+ */
+export async function getProducts(productId: string, limit: number, domain?: string) {
   const result = await query(
-    `SELECT p.*, b.name AS brand_name, b.did AS brand_did, b.domain AS brand_domain
+    `SELECT p.*, ${BRAND}
      FROM products p
      JOIN brands b ON p.brand_id = b.id
-     WHERE p.product_id = $1`,
-    [productId]
+     WHERE p.product_id = $1 AND ($2::text IS NULL OR b.proven_domain = $2::text)
+     ORDER BY p.created_at, p.id
+     LIMIT $3`,
+    [productId, domain ?? null, limit]
   );
-  return result.rows[0] || null;
+  return result.rows;
 }
 
 /** The SKUs in `skus` that are not products of this brand. */
@@ -89,7 +150,7 @@ export async function createReseller(
  */
 export async function getResellerAuthorizations(resellerDid: string, brandDid?: string) {
   const result = await query(
-    `SELECT DISTINCT ON (b.did) r.*, b.name AS brand_name, b.did AS brand_did, b.domain AS brand_domain
+    `SELECT DISTINCT ON (b.did) r.*, ${BRAND}
      FROM resellers r
      JOIN brands b ON r.brand_id = b.id
      WHERE r.reseller_did = $1 AND ($2::text IS NULL OR b.did = $2::text)

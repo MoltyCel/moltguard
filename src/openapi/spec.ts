@@ -569,15 +569,26 @@ export const spec: OpenAPIV3_1.Document = {
       TravelAgentCredential: { type: 'object', additionalProperties: true, description: 'Issued TravelAgentCredential (W3C VC).' },
       SalesguardRegResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, id: { type: 'string' } } },
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
-        verified: { type: 'boolean', description: 'Product route: true only when the brand behind the record is proven. No brand proof exists yet, so a found record answers false with risk_level MEDIUM' },
-        status: { type: 'string', enum: ['unknown'], description: 'Product route: set when there is no record of this product ID. That does not say whether the product is genuine' },
-        risk_level: { type: ['string', 'null'], enum: ['LOW', 'MEDIUM', null], description: 'Product route. MEDIUM: a record of an unproven brand. Null: no record, see status' },
+        verified: { type: 'boolean', description: 'Product route: true only with ?domain=, when a brand that has proven this domain has a record of the product ID' },
+        status: { type: 'string', enum: ['unknown'], description: 'Product route: set when there is no record of this product ID, or none by the domain asked for. That does not say whether the product is genuine' },
+        risk_level: { type: ['string', 'null'], enum: ['LOW', 'MEDIUM', null], description: 'Product route. LOW: verified is true. MEDIUM: there is a record and no verdict, see message. Null: no record, see status' },
+        records: { type: 'array', description: 'Product route: one entry per brand that registered this product ID; with ?domain= only the brand that has proven that domain. The 50 oldest at most. With more than one entry in question, brand, credential_hash and registered_at beside this field are null',
+          items: { type: 'object', properties: {
+            brand: { '$ref': '#/components/schemas/SalesguardBrand' },
+            brand_verified: { type: 'boolean', description: 'Whether the registrant has proven control of the domain' },
+            brand_verification_note: { type: 'string' },
+            brand_verification: { '$ref': '#/components/schemas/SalesguardBrandVerification' },
+            credential_hash: { type: 'string' },
+            registered_at: { type: 'string', format: 'date-time' },
+          } } },
         authorized: { type: ['boolean', 'null'], description: 'Reseller route: at least one brand, or the brand asked for, has an unexpired authorization and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
         authorizations: { type: 'array', description: 'Reseller route: one entry per brand, its newest authorization. With more than one entry, brand, reseller_name, authorized_skus and expires_at beside this field are null',
           items: { type: 'object', properties: {
             authorized: { type: 'boolean' },
-            brand: { type: 'object', properties: { name: { type: 'string' }, did: { type: 'string' } } },
-            brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
+            brand: { '$ref': '#/components/schemas/SalesguardBrand' },
+            brand_verified: { type: 'boolean', description: 'Whether the registrant has proven control of the domain' },
+            brand_verification_note: { type: 'string' },
+            brand_verification: { '$ref': '#/components/schemas/SalesguardBrandVerification' },
             reseller_name: { type: 'string' },
             authorized_skus: { type: 'array', items: { type: 'string' } },
             expires_at: { type: ['string', 'null'], format: 'date-time' },
@@ -585,8 +596,31 @@ export const spec: OpenAPIV3_1.Document = {
           } } },
         reseller_revoked: { type: ['object', 'null'], description: 'Reseller route: set when the DID of the reseller has been revoked',
           properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } } },
-        brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
+        more_records: { type: 'boolean', enum: [true], description: 'Product route: there are more records than the list holds' },
+        brand: { oneOf: [{ '$ref': '#/components/schemas/SalesguardBrand' }, { type: 'null' }] },
+        brand_verified: { type: 'boolean', description: 'Whether the registrant has proven control of the domain in brand_verification. The brand name is asserted by the registrant. Reseller route: true only with ?brand=; without it, read the entries of authorizations' },
         brand_verification_note: { type: 'string' },
+        brand_verification: { '$ref': '#/components/schemas/SalesguardBrandVerification' },
+      } },
+      SalesguardBrand: { type: 'object', properties: {
+        name: { type: 'string', description: 'As the registrant wrote it' }, did: { type: 'string' },
+        domain: { type: 'string', description: 'The proven host name when brand_verified is true, otherwise as the registrant wrote it' },
+      } },
+      SalesguardBrandVerification: { type: 'object', description: 'Present while a proof of the domain counts',
+        required: ['domain', 'method', 'verified_at', 'expires_at'], properties: {
+          domain: { type: 'string', description: 'Compare with the domain of the brand you expect' },
+          method: { type: 'string', enum: ['dns-txt', 'well-known'] },
+          verified_at: { type: 'string', format: 'date-time' },
+          expires_at: { type: 'string', format: 'date-time', description: '180 days after verified_at; the brand can repeat the proof at any time' },
+        } },
+      SalesguardDomainChallenge: { type: 'object', required: ['did', 'domain', 'expires_at', 'publish'], properties: {
+        did: { type: 'string' },
+        domain: { type: 'string' },
+        expires_at: { type: 'string', format: 'date-time', description: 'Last moment the value can be used' },
+        publish: { type: 'object', description: 'Two places for the value; one of them is enough', properties: {
+          'dns-txt': { type: 'object', properties: { type: { type: 'string', enum: ['TXT'] }, name: { type: 'string' }, value: { type: 'string' } } },
+          'well-known': { type: 'object', properties: { url: { type: 'string' }, content: { type: 'string' } } },
+        } },
       } },
       PredictionScoreBreakdown: { type: 'object', additionalProperties: true, description: 'Parts of predictionScore, each 0 to 100. Empty until the first sync that stored a record',
         properties: {
@@ -1399,6 +1433,34 @@ export const spec: OpenAPIV3_1.Document = {
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: { '200': { description: 'Registered', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardRegResult' } } } } } },
     },
+    '/salesguard/brand/domain/challenge': {
+      post: { tags: ['salesguard'], summary: 'Get a one-time value to prove the domain of the brand', operationId: 'challengeBrandDomain',
+        description: 'Send the API key of the brand as Bearer token. Publish the value in one of the two places, then call /salesguard/brand/domain/verify. '
+          + 'The value counts for 7 days and once; a new one replaces it. A proof that still counts stays as it is.',
+        responses: {
+          '201': { description: 'The value and where to publish it', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardDomainChallenge' } } } },
+          '400': { description: 'invalid_domain: the brand is registered with something else than a host name' },
+          '401': { description: 'unauthorized: no valid brand key' },
+        } },
+    },
+    '/salesguard/brand/domain/verify': {
+      post: { tags: ['salesguard'], summary: 'Check the published value and store the proof', operationId: 'verifyBrandDomain',
+        description: 'Send the API key of the brand as Bearer token. After success, credentials and answers about this brand say that it is verified, for 180 days. A domain has one proven brand: the proof of another brand for the same domain ends.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['method'],
+          properties: { method: { type: 'string', enum: ['dns-txt', 'well-known'] } } } } } },
+        responses: {
+          '200': { description: 'Proven', content: { 'application/json': { schema: { type: 'object', properties: {
+            did: { type: 'string' }, domain: { type: 'string' }, brand_verified: { type: 'boolean', enum: [true] },
+            brand_verification_note: { type: 'string' },
+            brand_verification: { '$ref': '#/components/schemas/SalesguardBrandVerification' },
+          } } } } },
+          '400': { description: 'invalid_field or invalid_domain' },
+          '401': { description: 'unauthorized: no valid brand key' },
+          '409': { description: 'no_challenge: no open value, or it has been used, replaced or is older than 7 days' },
+          '422': { description: 'proof_not_found: the value is not published there; message says what was found' },
+          '429': { description: 'too_many_checks: one check every 30 seconds per brand' },
+        } },
+    },
     '/salesguard/product/register': {
       post: { tags: ['salesguard'], summary: 'Register a product (ProductProvenanceCredential)', operationId: 'registerProduct',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
@@ -1429,8 +1491,16 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/salesguard/verify/{product_id}': {
       get: { tags: ['salesguard'], summary: 'Verify a product provenance', operationId: 'verifyProduct',
-        parameters: [{ name: 'product_id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } } } },
+        description: 'Two brands can use the same product ID, and anyone can register one. Name the domain of the brand you expect to get a verdict; '
+          + 'without it the answer lists who has a record. A record is about the ID and does not examine an item.',
+        parameters: [
+          { name: 'product_id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'domain', in: 'query', required: false, schema: { type: 'string', maxLength: 253 }, description: 'Host name of the brand, like example.com; answer for brands that have proven it' },
+        ],
+        responses: {
+          '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } },
+          '400': { description: 'invalid_field: domain is not a host name' },
+        } },
     },
     '/prediction/integrity/{market_id}': {
       get: { tags: ['prediction-markets'], summary: 'Prediction-market integrity check (paid)',

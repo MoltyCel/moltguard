@@ -62,9 +62,12 @@ const REGISTRY: Record<string, string> = {
           + 'check exists (see UNVERIFIED_HUMAN)',
   humanDIDVerification: 'UNVERIFIED_HUMAN — a constant stating that nothing '
                       + 'establishes humanDID, carried next to the claim',
-  brandVerified: 'UNPROVEN_BRAND — a constant stating that nothing establishes who '
-               + 'owns the brand, carried next to the brand name',
-  brand_verified: 'UNPROVEN_BRAND, in the snake_case answers of services/salesguard.ts',
+  brandVerified: 'brandMark() in services/brand-proof.ts, from the stored proof of the domain; '
+               + 'false without one that still counts',
+  brand_verified: 'brandMark(), in the snake_case answers of services/salesguard.ts; beside a list it is '
+                + 'true only when every entry in question is proven',
+  verifiedAt: 'domain_proven_at of the brand, set by the database when the one-time value was found',
+  verified_at: 'domain_proven_at of the brand, in the snake_case answers',
   walletSignature: 'sent by the caller, never written by MoltGuard; services/wallet-proof.ts '
                  + 'recovers it and compares the address (prediction routes, 2026-12-16)',
   verifyingContract: 'the USDC contract constant, as an input to the local EIP-712 '
