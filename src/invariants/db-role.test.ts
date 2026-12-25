@@ -149,6 +149,7 @@ describe.skipIf(!ADMIN_URL)('the role moltguard', () => {
           PATH: process.env.PATH, HOME: cwd, PORT: String(port),
           BASE_RPC_URL: 'http://127.0.0.1:9', MOLTGUARD_DB_URL: url('moltguard'),
           HARNESS_PASSWORD_HASH: '$2a$10$abcdefghijklmnopqrstuv', JWT_SECRET: 'x'.repeat(32),
+          HACKATHON_REGISTRATION_ENABLED: '1',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });

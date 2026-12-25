@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import pool from '../services/db.js';
 import { checkAction, type ActionPayload, type SASResult } from '../services/sas.js';
+import { requireHolderBinding } from '../services/challenge.js';
 
 const app = new Hono();
 
@@ -21,8 +22,15 @@ app.post('/api/action/check', async (c) => {
 
   const result: SASResult = checkAction(action, session_id);
 
-  // IPR integration: auto-submit on WARN or BLOCK
+  // IPR integration: auto-submit on WARN or BLOCK. The event is filed under
+  // `did` and served by GET /api/action/events/:did, so it is written only when
+  // the caller proves it holds that DID (proof: { nonce, signatureB64url } from
+  // GET /vc/challenge). The verdict itself needs no proof.
   if (result.verdict !== 'SAFE' && did) {
+    const pop = await requireHolderBinding(String(did), body.proof);
+    if (!pop.ok) {
+      return c.json({ ...result, event_recorded: false, event_reason: pop.error });
+    }
     try {
       const client = await pool.connect();
       try {

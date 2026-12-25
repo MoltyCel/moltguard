@@ -23,6 +23,7 @@ vi.mock('../services/salesguard-db.js', () => ({
   getBrandByApiKey: vi.fn(async (k: string) => (k === 'sg_test' ? brand : null)),
   getBrandByDid: vi.fn(), getProduct: vi.fn(), getReseller: vi.fn(), getResellersByBrand: vi.fn(),
   createProduct, createReseller,
+  skusNotOwnedByBrand: vi.fn(async () => []),
 }));
 
 let routes: { request: (path: string, init: RequestInit) => Response | Promise<Response> };

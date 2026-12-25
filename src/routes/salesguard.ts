@@ -1,7 +1,7 @@
 // MT Salesguard — Routes
 import { internalError } from '../lib/internal-error.js';
 import { Hono } from 'hono';
-import { getBrandByApiKey } from '../services/salesguard-db.js';
+import { getBrandByApiKey, skusNotOwnedByBrand } from '../services/salesguard-db.js';
 import {
   registerBrand, registerProduct, authorizeReseller,
   verifyProduct, verifyReseller,
@@ -97,6 +97,18 @@ app.post('/salesguard/reseller/authorize', async (c) => {
     }
     if (!expires_at || typeof expires_at !== 'string') {
       return c.json({ error: 'missing_field', message: 'expires_at is required (ISO 8601)' }, 400);
+    }
+    if (!authorized_skus.every((s: unknown) => typeof s === 'string' && s.length > 0)) {
+      return c.json({ error: 'invalid_field', message: 'authorized_skus must be product IDs (strings)' }, 400);
+    }
+    // The credential names the SKUs; a brand authorizes only its own products.
+    const notOwned = await skusNotOwnedByBrand(brand.id, authorized_skus);
+    if (notOwned.length > 0) {
+      return c.json({
+        error: 'sku_not_owned',
+        message: 'authorized_skus must be products registered by this brand',
+        skus: notOwned,
+      }, 403);
     }
 
     const result = await authorizeReseller(brand, reseller_did, reseller_name, authorized_skus, expires_at, authorizationEnvelope);

@@ -1,6 +1,7 @@
 import { internalError } from '../lib/internal-error.js';
 import { Hono } from 'hono';
 import pool from '../services/db.js';
+import { authMiddleware } from '../middleware/auth.js';
 
 const app = new Hono();
 
@@ -103,8 +104,11 @@ app.get('/api/flags/:flagId', async (c) => {
   }
 });
 
-// POST /api/flags/record — Herald writes FlagRecord after anomaly tweet
-app.post('/api/flags/record', async (c) => {
+// POST /api/flags/record — internal writer of FlagRecord after an anomaly tweet.
+// The rows are served by the public GET /api/flags and settled by the outcome
+// tracker, so only an internal caller writes them: the same JWT middleware as
+// /internal/* (middleware/auth.ts), applied to this route.
+app.post('/api/flags/record', authMiddleware, async (c) => {
   const body = await c.req.json();
   const { market_id, market_question, anomaly_type, anomaly_score,
           price_at_flag, volume_24h_usd, signals, created_tweet_id, polymarket_slug } = body;
