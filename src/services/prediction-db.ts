@@ -145,9 +145,17 @@ export async function saveMarketEvents(address: string, events: MarketEvent[]): 
   );
 }
 
+/**
+ * True for a wallet without a DID, and for one whose binding was proven. Before
+ * 2026-12-16 wallet-link stored any DID for any wallet; setLinkedDid() writes
+ * linked_at with every binding (docs/invariants/leaderboard-proven-binding.md).
+ */
+const PROVEN_OR_UNBOUND_SQL = `(linked_did IS NULL OR linked_at >= '2026-12-17T00:00:00Z')`;
+
 export async function getLeaderboard(limit: number = 20, offset: number = 0): Promise<PredictionWallet[]> {
   const result = await query(
-    `SELECT * FROM prediction_wallets WHERE total_bets > 0 ORDER BY ${CURRENT_SCORE_SQL} DESC LIMIT $1 OFFSET $2`,
+    `SELECT * FROM prediction_wallets WHERE total_bets > 0 AND ${PROVEN_OR_UNBOUND_SQL}
+     ORDER BY ${CURRENT_SCORE_SQL} DESC LIMIT $1 OFFSET $2`,
     [Math.min(limit, 100), offset]
   );
   return result.rows.map(currentScore);
