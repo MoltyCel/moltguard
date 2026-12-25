@@ -7,8 +7,8 @@
  * was not converted yet, the key itself. Same rule as app/api_key_store.py
  * there; both test suites carry the same vector.
  *
- * The keys this service issues, `brands.api_key` and `hackathon_keys.api_key`,
- * are stored in the same form (docs/invariants/stored-keys-digest.md).
+ * The keys this service issues itself, for a brand and for a hackathon, are
+ * stored in the same form (docs/invariants/stored-keys-digest.md).
  */
 import { createHash } from 'node:crypto';
 
