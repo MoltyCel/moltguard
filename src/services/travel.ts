@@ -1,3 +1,4 @@
+import { UNVERIFIED_PRINCIPAL } from '../schemas/AuthorizedAgentCredential.js';
 import { randomUUID } from 'node:crypto';
 import { verifyJWS, createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
@@ -258,6 +259,7 @@ export async function issueTravelAgentVC(params: {
   const credentialSubject: TravelAgentCredentialSubject = {
     id: params.agentDID,
     principalDID: params.principalDID,
+    principalDIDVerification: UNVERIFIED_PRINCIPAL,
     delegationChain: params.delegationChain || [],
     authorization: {
       vertical: 'travel',
