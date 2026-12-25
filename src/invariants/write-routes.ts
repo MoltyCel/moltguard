@@ -18,8 +18,6 @@ import { stripComments } from './verdict-revocation.js';
 export type WriteClass = 'A' | 'C-public' | 'D' | 'R';
 export type WriteEntry = { class: WriteClass; auth?: string[]; reason?: string; evidence?: string[] };
 
-export const PENDING = 'pending decision (ops KLASSEN-SWEEP-1219)';
-
 /** Helpers that authenticate the caller as the owner of what it writes. */
 export const OWNER_HELPERS = [
   'requireHolderBinding',            // services/challenge.ts: Ed25519 proof over a fresh nonce
@@ -46,8 +44,14 @@ export const WRITE_ROUTES: Record<string, WriteEntry> = {
   'POST /salesguard/reseller/authorize': { class: 'A', auth: ['authenticateBrand', 'skusNotOwnedByBrand'] },
 
   // C-public
-  'POST /salesguard/brand/register': { class: 'C-public', reason: PENDING },
-  'POST /salesguard/product/register': { class: 'C-public', reason: PENDING },
+  'POST /salesguard/brand/register': {
+    class: 'C-public',
+    reason: 'self-registration of a brand name; every credential and answer says brandVerified false (docs/invariants/salesguard-brand-mark.md)',
+  },
+  'POST /salesguard/product/register': {
+    class: 'C-public', evidence: ['authenticateBrand'],
+    reason: 'behind the brand key; an ID belongs to the brand that registered it first, and the credential says brandVerified false',
+  },
   'POST /hackathon/register': {
     class: 'C-public', evidence: ['hackathonRegistrationEnabled'],
     reason: 'self-service event keys; off unless HACKATHON_REGISTRATION_ENABLED is set',

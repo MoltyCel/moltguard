@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  WRITE_ROUTES, PENDING, checkWriteRoutes, scanWriteRoutes, type WriteEntry,
+  WRITE_ROUTES, checkWriteRoutes, scanWriteRoutes, type WriteEntry,
 } from './write-routes.js';
 import { stripComments } from './verdict-revocation.js';
 
@@ -28,10 +28,8 @@ describe('invariant: write routes are inventoried', () => {
     expect(checkWriteRoutes(real(), WRITE_ROUTES)).toEqual([]);
   });
 
-  it('pending entries carry only the neutral reason', () => {
-    for (const [k, e] of Object.entries(WRITE_ROUTES)) {
-      if (e.reason?.startsWith('pending')) expect(e.reason, k).toBe(PENDING);
-    }
+  it('no entry is left undecided', () => {
+    for (const [k, e] of Object.entries(WRITE_ROUTES)) expect(e.reason ?? '', k).not.toMatch(/pending/i);
   });
 });
 
