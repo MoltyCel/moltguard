@@ -1,4 +1,5 @@
 // MT Salesguard — Routes
+import { internalError } from '../lib/internal-error.js';
 import { Hono } from 'hono';
 import { getBrandByApiKey } from '../services/salesguard-db.js';
 import {
@@ -35,8 +36,7 @@ app.post('/salesguard/brand/register', async (c) => {
     const result = await registerBrand(name, domain, contact_email);
     return c.json(result, 201);
   } catch (e: any) {
-    console.error('[Salesguard] brand/register error:', e);
-    return c.json({ error: 'internal_error', message: e.message || 'Registration failed' }, 500);
+    return internalError(c, 'salesguard/brand/register', e);
   }
 });
 
@@ -70,8 +70,7 @@ app.post('/salesguard/product/register', async (c) => {
       // a value of the wrong type. That is the caller's request, not our fault.
       return c.json({ error: 'envelope_refused', field: e.field, message: e.message }, 400);
     }
-    console.error('[Salesguard] product/register error:', e);
-    return c.json({ error: 'internal_error', message: e.message || 'Product registration failed' }, 500);
+    return internalError(c, 'salesguard/product/register', e);
   }
 });
 
@@ -108,8 +107,7 @@ app.post('/salesguard/reseller/authorize', async (c) => {
       // a value of the wrong type. That is the caller's request, not our fault.
       return c.json({ error: 'envelope_refused', field: e.field, message: e.message }, 400);
     }
-    console.error('[Salesguard] reseller/authorize error:', e);
-    return c.json({ error: 'internal_error', message: e.message || 'Reseller authorization failed' }, 500);
+    return internalError(c, 'salesguard/reseller/authorize', e);
   }
 });
 
@@ -137,8 +135,12 @@ app.get('/salesguard/reseller/verify/:reseller_did', async (c) => {
     if (!resellerDid) {
       return c.json({ error: 'missing_field', message: 'reseller_did is required' }, 400);
     }
-    const result = await verifyReseller(resellerDid);
-    return c.json(result);
+    const brandDid = c.req.query('brand');
+    if (brandDid !== undefined && (brandDid.length === 0 || brandDid.length > 256)) {
+      return c.json({ error: 'invalid_field', message: 'brand must be the DID of a brand' }, 400);
+    }
+    const result = await verifyReseller(resellerDid, brandDid);
+    return c.json(result, result.authorized === null ? 503 : 200);
   } catch (e: any) {
     console.error('[Salesguard] reseller/verify error:', e);
     return c.json({ error: 'internal_error', message: 'Verification failed' }, 500);

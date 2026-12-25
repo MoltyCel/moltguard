@@ -75,7 +75,10 @@ describe('POST /vc/skill/issue reports the anchor', () => {
     const { status, body } = await issue();
     console.log('ANCHOR FAILED ->', status, JSON.stringify(body.anchor));
     expect(status).toBe(201);
-    expect(body.anchor).toEqual({ status: 'failed', tx: null, reason: 'anchor transaction failed: forced: rpc unreachable' });
+    expect(body.anchor).toEqual({
+      status: 'failed', tx: null, reason: expect.stringMatching(/^anchor transaction failed\. Reference: err_[0-9a-f]{16}$/),
+    });
+    expect(JSON.stringify(body)).not.toContain('rpc unreachable');
     expect(JSON.stringify(body)).not.toMatch(hex64);
     expect(JSON.stringify(body)).not.toContain(KEY.slice(2));
   });

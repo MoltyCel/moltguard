@@ -11,6 +11,7 @@
 
 import { CONFIG } from '../config.js';
 import { isCdpEndpoint, mintCdpBearer } from './cdp-auth.js';
+import { logInternal } from '../lib/internal-error.js';
 
 export type SettleOutcome =
   | { ok: true; txHash: string; payer?: string }
@@ -81,7 +82,7 @@ export async function settle(
       reason: 'facilitator_unavailable',
       detail: timedOut
         ? `Facilitator did not answer within ${CONFIG.facilitatorTimeoutMs}ms.`
-        : `Could not reach the facilitator: ${err?.message ?? 'unknown error'}.`,
+        : `Could not reach the facilitator. Reference: ${logInternal('x402 facilitator', err)}`,
       unreachable: true,
     };
   } finally {

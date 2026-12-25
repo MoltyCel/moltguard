@@ -3,6 +3,9 @@
  * Queries the MolTrust API for agent DID, reputation, and credential data.
  */
 
+import { pathSegment } from '../lib/outbound-url.js';
+import type { Revocation } from './revocation.js';
+
 const MOLTRUST_API = 'https://api.moltrust.ch';
 
 // Cache with 5min TTL
@@ -33,6 +36,8 @@ export interface MolTrustProfile {
   did: string | null;
   displayName: string | null;
   verified: boolean;
+  /** As /identity/verify gives it. Absent when that route was not asked or did not answer. */
+  revoked?: Revocation | null;
   reputationScore: number;
   totalRatings: number;
   hasCredentials: boolean;
@@ -60,7 +65,7 @@ export async function resolveByAgentId(agentId: string | number): Promise<MolTru
 
   try {
     // Step 1: Resolve agentId → MolTrust DID via the resolver
-    const resolverRes = await fetch(`${MOLTRUST_API}/resolve/erc8004/${agentId}`);
+    const resolverRes = await fetch(`${MOLTRUST_API}/resolve/erc8004/${pathSegment(agentId)}`);
     if (!resolverRes.ok) {
       setCache(cacheKey, result);
       return result;
@@ -80,13 +85,14 @@ export async function resolveByAgentId(agentId: string | number): Promise<MolTru
     if (result.did) {
       try {
         const [verifyRes, repRes] = await Promise.all([
-          fetch(`${MOLTRUST_API}/identity/verify/${result.did}`),
-          fetch(`${MOLTRUST_API}/reputation/query/${result.did}`),
+          fetch(`${MOLTRUST_API}/identity/verify/${pathSegment(result.did)}`),
+          fetch(`${MOLTRUST_API}/reputation/query/${pathSegment(result.did)}`),
         ]);
 
         if (verifyRes.ok) {
           const verifyData = await verifyRes.json();
           result.verified = verifyData.verified === true;
+          result.revoked = verifyData.revoked ?? null;
           result.reputationScore = verifyData.reputation || 0;
         }
 

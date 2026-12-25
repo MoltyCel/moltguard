@@ -1,12 +1,14 @@
 // Public events feed — exposes anomaly + multi_outcome events from the
 // MoltGuard Polymarket events scanner (Python agent at ~/moltstack/agents/moltguard.py).
-// File is refreshed every 6h by cron (30 */6 * * *).
+// The agent writes the file into MoltGuard's data/ every 6h by cron (30 */6 * * *).
+// Outside its own directory the service sees nothing (docs/invariants/own-files.md).
 
 import { Hono } from 'hono';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { internalError } from '../lib/internal-error.js';
 
-const EVENTS_FILE = join(process.cwd(), '..', 'moltstack', 'data', 'moltguard_events.json');
+const EVENTS_FILE = join(process.cwd(), 'data', 'moltguard_events.json');
 
 const app = new Hono();
 
@@ -23,8 +25,8 @@ app.get('/events/feed', (c) => {
       multi_outcome_count: data.multi_outcome_count,
       events: data.events || [],
     });
-  } catch (e: any) {
-    return c.json({ error: 'parse_error', message: String(e?.message ?? e) }, 500);
+  } catch (e) {
+    return internalError(c, 'events/feed', e);
   }
 });
 

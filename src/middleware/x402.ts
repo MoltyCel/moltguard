@@ -1,11 +1,14 @@
 import type { Context, Next, MiddlewareHandler } from 'hono';
-import { query } from '../services/db.js';
 import {
   X402_PRICES, X402_FREE_PATHS, matchPriceKey, normalizePath, isUnderPricedPrefix, addressParamProblem,
   idParamProblem, ID_PARAM_ROUTES,
 } from './x402-prices.js';
 import { radarMarketExists, polymarketMarketExists } from './x402-id-exists.js';
-import { verifyPayment, preparePayment, type VerifyOutcome } from '../services/x402-verify.js';
+import { staleRadarStore } from '../lib/radar-fresh.js';
+import {
+  verifyPayment, preparePayment, SETTLEMENT_IN_PROGRESS, type VerifyOutcome,
+} from '../services/x402-verify.js';
+import { reopenIfLost } from './x402-delivery.js';
 import {
   SETTLE_AFTER_ANSWER, EMPTY_HIT_VAR, buildReceiptCore, finalizeReceipt, encodeReceiptHeader,
 } from '../services/x402-receipt.js';
@@ -16,6 +19,7 @@ import { gateFor, type Decision } from './moltrust-gate.js';
 import { gateBlock, parseOperatorDid } from './gate-invite.js';
 import { recordGateDecision } from '../services/gateLog.js';
 import { paymentAddress } from '../paymentAddress.js';
+import { CONFIG } from '../config.js';
 import { planCovers, FAIR_USE_PER_AGENT_MONTH } from '../services/plan-coverage.js';
 import { molcheckBodyProblem } from '../services/molcheck.js';
 import { chargeFromQuota, QUOTA_COVERED_PRICE_KEYS } from '../services/evidence-quota.js';
@@ -24,12 +28,13 @@ import {
   networkOf, monthReset, type FreeOutcome, type Identity,
 } from '../services/free-tier.js';
 import { getClientIp } from './clientIp.js';
+import { logInternal } from '../lib/internal-error.js';
 import { HEADER_PROOF } from './moltrust-gate.js';
 
 /** Why a payment did not unlock the request; `txHash` when it was settled anyway. */
 type PaymentFailure = { reason: string; detail: string; txHash?: string };
 
-/** Routes that mint a signed credential — never waived by a hackathon key. */
+/** Routes that mint a signed credential — never covered by a plan or a free call. */
 const CREDENTIAL_ISSUANCE = [
   '/vc/skill/issue',
   '/vc/prediction/issue',
@@ -49,8 +54,6 @@ declare module 'hono' {
   }
 }
 
-const BASE_CHAIN_ID = 8453;
-const USDC_CONTRACT = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const X402_ENABLED = process.env.X402_ENABLED === 'true';
 
 // --- MolTrust discount ----------------------------------------------------
@@ -143,22 +146,6 @@ function isFree(path: string): boolean {
   return false;
 }
 
-async function isValidHackathonKey(key: string): Promise<boolean> {
-  if (!key || !key.startsWith('mt_hack_')) return false;
-  try {
-    const result = await query(
-      `UPDATE hackathon_keys
-       SET call_count = call_count + 1, last_used_at = NOW()
-       WHERE api_key = $1 AND active = TRUE AND expires_at > NOW()
-       RETURNING id`,
-      [key]
-    );
-    return result.rows.length > 0;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * x402 v2 payment middleware.
  *
@@ -186,7 +173,12 @@ export function createX402Middleware(): MiddlewareHandler {
   }
 
   return async (c: Context, next: Next) => {
-    const method = c.req.method;
+    // HEAD on a priced route makes the offer GET makes and stops there
+    // (docs/invariants/priced-head.md). The answer has no body, so a payment, a
+    // plan key or a free call on it is not read: nothing may be charged or
+    // counted for an answer that is not delivered.
+    const isHead = c.req.method === 'HEAD';
+    const method = isHead ? 'GET' : c.req.method;
 
     // The router matches a decoded path; the price table was consulted with the
     // raw one. The two agree until a caller writes a character as %XX, and then
@@ -234,7 +226,8 @@ export function createX402Middleware(): MiddlewareHandler {
     // bare route template keeps its 402 for the crawlers that read prices from
     // it, but a payment sent against it is refused here, before settlement.
     const addressCheck = addressParamProblem(matchPriceKey(method, path), path);
-    const paymentPresented = Boolean(c.req.header('PAYMENT-SIGNATURE') || c.req.header('X-PAYMENT'));
+    const paymentPresented = !isHead
+      && Boolean(c.req.header('PAYMENT-SIGNATURE') || c.req.header('X-PAYMENT'));
     if (addressCheck === 'invalid' || (addressCheck === 'template' && paymentPresented)) {
       const segment = path.slice(path.lastIndexOf('/') + 1);
       return c.json({
@@ -266,7 +259,11 @@ export function createX402Middleware(): MiddlewareHandler {
     if (idCheck === 'ok') {
       const id = path.slice(path.lastIndexOf('/') + 1);
       let known: boolean | null = true;
-      if (idKey === 'GET /radar/market') known = await radarMarketExists(id);
+      if (idKey === 'GET /radar/market') {
+        const stale = await staleRadarStore();
+        if (stale) return c.json(stale, 503);
+        known = await radarMarketExists(id);
+      }
       if (idKey === 'GET /api/market/check') known = await polymarketMarketExists(id);
       if (known === false) {
         return c.json({
@@ -301,7 +298,8 @@ export function createX402Middleware(): MiddlewareHandler {
     let gate: Decision | null = null;
     if (discountGate) {
       gateStats.priced += 1;
-      gate = discountGate(method, path, c.req.header());
+      // The method as sent: a gate proof is signed over it.
+      gate = discountGate(c.req.method, path, c.req.header());
       if (gate.allowed) {
         price = Number((listPrice * (1 - GATE_DISCOUNT)).toFixed(6));
         gateStats.discounted += 1;
@@ -340,15 +338,10 @@ export function createX402Middleware(): MiddlewareHandler {
       });
     };
 
-    // Hackathon keys waive the price on the read endpoints they were meant for.
-    // They never waive credential issuance: /hackathon/register hands a 72-hour
-    // key to any unverified e-mail address, so an issuance bypass here would be
-    // a self-service route to signed credentials.
-    const apiKey = c.req.header('X-API-Key') ?? c.req.header('x-api-key') ?? '';
-    if (apiKey && !isCredentialIssuance(path) && await isValidHackathonKey(apiKey)) {
-      logGate(false);
-      return next();
-    }
+    // The ways past the price without a payment are listed, each with its limit,
+    // in docs/invariants/priced-routes-unpaid-exits.md. A key that anyone can
+    // issue to themselves (POST /hackathon/register) is none of them.
+    const apiKey = isHead ? '' : c.req.header('X-API-Key') ?? c.req.header('x-api-key') ?? '';
 
     // A paid MolTrust plan (Base, Scale) covers the read checks up to a
     // fair-use cap per agent and month; see services/plan-coverage.ts. Never
@@ -403,7 +396,7 @@ export function createX402Middleware(): MiddlewareHandler {
     // anonymous request reaches no lookup and no write here and is priced
     // exactly as before. Any counter failure is `unavailable` and priced.
     let free: FreeOutcome;
-    if (paymentPresented) {
+    if (paymentPresented || isHead) {
       free = { status: 'not_checked', remaining: null, resetAt: monthReset() };
     } else if (isCredentialIssuance(path)) {
       free = { status: 'not_covered', remaining: 0, resetAt: monthReset() };
@@ -465,7 +458,7 @@ export function createX402Middleware(): MiddlewareHandler {
     // Check payment header — v2 first, then v1 backward compat
     const v2Header = c.req.header('PAYMENT-SIGNATURE') ?? c.req.header('payment-signature') ?? '';
     const v1Header = c.req.header('X-PAYMENT') ?? c.req.header('x-payment') ?? '';
-    const paymentHeader = v2Header || v1Header;
+    const paymentHeader = isHead ? '' : v2Header || v1Header;
     const protocolVersion = v2Header ? 'v2' : v1Header ? 'v1' : null;
 
     // The 402, as a value: the normal path sends it with c.json, the
@@ -490,7 +483,7 @@ export function createX402Middleware(): MiddlewareHandler {
         // Same function the settle call uses. Written out separately, the
         // challenge and the settlement terms drift, and the facilitator then
         // rejects a payment for an obligation we never advertised.
-        accepts: [buildPaymentRequirements(path, price, `eip155:${BASE_CHAIN_ID}`, paymentAddress())],
+        accepts: [buildPaymentRequirements(path, price, CONFIG.network, paymentAddress())],
         // Discovery. The catalogue entry is written at settlement, not here,
         // but a facilitator only catalogues what the challenge advertised —
         // omit this and the endpoint stays unfindable however often it is
@@ -513,8 +506,9 @@ export function createX402Middleware(): MiddlewareHandler {
         headers: {
           'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64'),
           ...(help ? { Link: help } : {}),
-          // Settled but not yet readable: the same request again collects it.
-          ...(failure?.txHash ? { 'Retry-After': '5' } : {}),
+          // Settled but not yet readable, or still being settled by an
+          // earlier request: the same request again collects it.
+          ...(failure?.txHash || failure?.reason === SETTLEMENT_IN_PROGRESS ? { 'Retry-After': '5' } : {}),
         },
         body: {
           error: 'Payment Required',
@@ -546,7 +540,7 @@ export function createX402Middleware(): MiddlewareHandler {
       Buffer.from(JSON.stringify({
         success: true,
         transaction: outcome.txHash,
-        network: `eip155:${BASE_CHAIN_ID}`,
+        network: CONFIG.network,
         ...(outcome.payer ? { payer: outcome.payer } : {}),
       })).toString('base64'),
     ];
@@ -608,9 +602,10 @@ export function createX402Middleware(): MiddlewareHandler {
         let outcome: VerifyOutcome;
         try {
           outcome = await prepared.commit();
-        } catch (err: any) {
+        } catch (err) {
           await prepared.release();
-          outcome = { ok: false, reason: 'settlement_failed', detail: err?.message ?? 'unknown error' };
+          const id = logInternal('x402 settlement', err);
+          outcome = { ok: false, reason: 'settlement_failed', detail: `The payment could not be settled. Reference: ${id}` };
         }
         if (outcome.ok) {
           c.set('x402_protocol_version', protocolVersion);
@@ -619,7 +614,7 @@ export function createX402Middleware(): MiddlewareHandler {
           const receipt = finalizeReceipt(core, {
             tx: outcome.txHash,
             block: outcome.block,
-            network: `eip155:${BASE_CHAIN_ID}`,
+            network: CONFIG.network,
           });
           // The answer is rewritten once, with the receipt added at the top
           // level of the body and in a header.
@@ -633,6 +628,7 @@ export function createX402Middleware(): MiddlewareHandler {
             status: answer.status,
             headers,
           });
+          await reopenIfLost(c, outcome.reopen);
           logGate(false);
           return;
         }
@@ -660,6 +656,9 @@ export function createX402Middleware(): MiddlewareHandler {
         c.set('x402_payer', outcome.payer);
         c.header(...settlementHeader(outcome));
         logGate(false);
+        // Nobody is there to read the answer: leave the work, and with it a
+        // single-use holder proof, to the request that collects it.
+        if (await reopenIfLost(c, outcome.reopen)) return new Response(null, { status: 499 });
         return next();
       }
       failure = { reason: outcome.reason, detail: outcome.detail, txHash: outcome.txHash };

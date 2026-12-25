@@ -185,11 +185,6 @@ export const REGISTRY: Entry[] = [
     trusted: { did: 'compared:verifyBinding', request: PENDING },
   },
   {
-    id: 'challenge-register-key', file: 'src/services/challenge.ts', fn: 'registerPublicKey',
-    signed: ['nonce'],
-    trusted: { did: 'compared:verifyBinding with the key on record', publicKeyHex: PENDING },
-  },
-  {
     id: 'challenge-verify-route', file: 'src/routes/challenge.ts', fn: 'POST /verify-binding',
     signed: ['nonce'],
     trusted: { did: 'compared:verifyBinding' },

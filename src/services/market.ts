@@ -1,3 +1,4 @@
+import { pathSegment } from '../lib/outbound-url.js';
 import { scoreToTier, tierToAssessment } from '../lib/risk-tiers.js';
 // Market data cache: 1 minute TTL (fresher than score data)
 const marketCache = new Map<string, { data: any; expiresAt: number }>();
@@ -104,7 +105,7 @@ function scoreFromMarketData(marketData: any): {
 
 async function fetchPolymarketData(marketId: string): Promise<any | null> {
   try {
-    const res = await fetch(`https://gamma-api.polymarket.com/markets/${marketId}`);
+    const res = await fetch(`https://gamma-api.polymarket.com/markets/${pathSegment(marketId)}`);
     if (!res.ok) return null;
     return await res.json();
   } catch {

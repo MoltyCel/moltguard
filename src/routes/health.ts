@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../config.js';
+import { publicKeyHexFor, signingKid } from '../crypto/credential-keys.js';
 import { paymentAddress } from '../paymentAddress.js';
+import { databaseReachable } from '../services/database-reachable.js';
 import { gateLogStats } from '../services/gateLog.js';
 import { gateStats } from '../middleware/x402.js';
 import { freeTierStats, FREE_CALLS_PER_MONTH, NET_DAILY_CAP, HOW_TEXT } from '../services/free-tier.js';
@@ -23,8 +25,15 @@ try {
 
 app.get('/', (c) => c.html(landingHtml));
 
-app.get('/health', (c) =>
-  c.json({ status: 'ok', timestamp: new Date().toISOString() }),
+// 200 as long as the process answers: the public status page reads the code.
+// `database` is for the deploy, which rolls back when it is not "connected"
+// (docs/invariants/health-names-database.md).
+app.get('/health', async (c) =>
+  c.json({
+    status: 'ok',
+    database: (await databaseReachable()) ? 'connected' : 'unavailable',
+    timestamp: new Date().toISOString(),
+  }),
 );
 
 /**
@@ -71,17 +80,17 @@ app.get('/api/info', (c) => {
       ? {
           payment: {
             wallet: paymentAddress(),
-            network: 'base',
-            chain_id: 8453,
+            network: CONFIG.networkV1Name,
+            chain_id: CONFIG.chainId,
             token: 'USDC',
-            token_contract: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+            token_contract: CONFIG.usdc.address,
           },
         }
       : {}),
     endpoints: API_INFO_ENDPOINTS,
     pricing: {
       currency: 'USDC',
-      chain: CONFIG.isTestnet ? 'Base Sepolia' : 'Base',
+      chain: CONFIG.networkLabel,
       protocol: 'x402',
       pricing_url: 'https://moltrust.ch/pricing',
     },
@@ -119,8 +128,8 @@ app.get('/api/info', (c) => {
     },
     signing: {
       algorithm: 'EdDSA (Ed25519)',
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
-      publicKeyHex: CONFIG.publicKeyHex || 'not configured',
+      verificationMethod: signingKid(),
+      publicKeyHex: publicKeyHexFor(signingKid()) || 'not configured',
     },
   };
   return c.json(info);

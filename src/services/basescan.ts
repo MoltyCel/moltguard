@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { pathSegment } from '../lib/outbound-url.js';
 
 // Blockscout API for Base (free, no key needed)
 const BASE_URL = 'https://base.blockscout.com/api';
@@ -40,8 +41,8 @@ async function blockscoutFetch(params: Record<string, string>): Promise<any> {
   return await res.json();
 }
 
-async function blockscoutV2Fetch(path: string): Promise<any> {
-  const res = await fetch(`${V2_URL}${path}`);
+async function blockscoutV2Fetch(url: string): Promise<any> {
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`Blockscout V2 API error: ${res.status}`);
   return await res.json();
 }
@@ -131,10 +132,10 @@ export async function getWalletHistory(address: string): Promise<WalletHistory> 
 
     // Also get nonce for accurate outgoing tx count
     try {
-      const addressInfo = await blockscoutV2Fetch(`/addresses/${address}`);
+      const addressInfo = await blockscoutV2Fetch(`${V2_URL}/addresses/${pathSegment(address)}`);
       // V2 gives us the nonce via block_number_balance_updated_at context
       // Use counters endpoint for accurate tx count
-      const counters = await blockscoutV2Fetch(`/addresses/${address}/counters`);
+      const counters = await blockscoutV2Fetch(`${V2_URL}/addresses/${pathSegment(address)}/counters`);
       if (counters.transactions_count) {
         result.totalTxCount = parseInt(counters.transactions_count);
       }

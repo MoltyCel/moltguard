@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import pool from '../services/db.js';
 import { didFormErrorBody, isDidForm } from '../services/did.js';
+import { REVOCATION_UNAVAILABLE, revocationsAmong } from '../services/revocation.js';
 
 const app = new Hono();
 
@@ -25,6 +26,15 @@ app.get('/api/graph/score/:fromDid/:toDid', async (c) => {
   // did:web, did:key and did:base reach this route on purpose.
   if (!isDidForm(fromDid)) return c.json(didFormErrorBody('fromDid', fromDid), 400);
   if (!isDidForm(toDid)) return c.json(didFormErrorBody('toDid', toDid), 400);
+
+  // The edges outlast a revocation. Asked before a connection is taken for them:
+  // the lookup uses one of its own.
+  let revoked;
+  try {
+    revoked = await revocationsAmong([fromDid, toDid]);
+  } catch {
+    return c.json(REVOCATION_UNAVAILABLE, 503);
+  }
 
   const client = await pool.connect();
   try {
@@ -110,6 +120,8 @@ app.get('/api/graph/score/:fromDid/:toDid', async (c) => {
     return c.json({
       from_did: fromDid,
       to_did: toDid,
+      from_did_revoked: revoked.get(fromDid) ?? null,
+      to_did_revoked: revoked.get(toDid) ?? null,
       score,
       confidence: Math.round(confidence * 100) / 100,
       direct_score: directScore !== null ? Math.round(directScore * 1000) / 1000 : null,
@@ -128,9 +140,10 @@ app.get('/api/graph/neighbours/:did', async (c) => {
   const did = c.req.param('did');
   const minScore = parseFloat(c.req.query('min_score') || '0');
 
+  let rows;
   const client = await pool.connect();
   try {
-    const { rows } = await client.query(`
+    ({ rows } = await client.query(`
       SELECT to_did, context,
              COUNT(*)::int as interaction_count,
              AVG(outcome_score)::float as avg_score,
@@ -140,11 +153,16 @@ app.get('/api/graph/neighbours/:did', async (c) => {
       GROUP BY to_did, context
       HAVING AVG(outcome_score) >= $2
       ORDER BY AVG(outcome_score) DESC
-    `, [did, minScore]);
-
-    return c.json({ did, neighbours: rows });
+    `, [did, minScore]));
   } finally {
     client.release();
+  }
+
+  try {
+    const revoked = await revocationsAmong(rows.map((r) => r.to_did));
+    return c.json({ did, neighbours: rows.map((r) => ({ ...r, to_did_revoked: revoked.get(r.to_did) ?? null })) });
+  } catch {
+    return c.json(REVOCATION_UNAVAILABLE, 503);
   }
 });
 

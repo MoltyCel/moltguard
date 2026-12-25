@@ -22,9 +22,10 @@ migrations are applied by hand:
 sudo -u postgres psql -d moltstack -f migrations/<file>.sql
 ```
 
-Tables MoltGuard creates itself — `x402_receipts`, `x402_authorizations` — are
-created on demand by `src/services/x402-verify.ts` with `CREATE TABLE IF NOT
-EXISTS` and need nothing here.
+MoltGuard creates no table itself (`docs/invariants/db-role.md`). Its own tables
+are in `2026-09-19_skill_audits.sql` and `2026-12-24_moltguard_tables.sql`; a new
+database needs both before the first start. A new table or column that a
+statement uses also needs its line in `ops/account/moltguard_role.sql`.
 
 **Write code that survives an unapplied migration.** `recordPaymentEvent`
 attempts the insert with `path` and falls back to the older shape on a `42703`

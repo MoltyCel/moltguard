@@ -23,6 +23,13 @@ import type { AAE, EvaluationContext, EvaluationResult, ValidationResult } from 
 const REVOCATION_BASE = 'https://api.moltrust.ch/revocation';
 const DEFAULT_TTL = 86400; // 24h
 
+/**
+ * The largest `constraints.duration.ttl` validate() in @moltrust/aae accepts.
+ * The library does not export it; docs/invariants/issued-envelope-valid.md has
+ * the test that compares the two.
+ */
+export const MAX_TTL = 604800; // 7 days
+
 /** Refused because the caller asked for more authority than the base grants. */
 export class WideningError extends Error {
   constructor(public readonly field: string, detail: string) {
@@ -331,6 +338,16 @@ export function narrowAAE(base: AAE, override?: Partial<AAE>): AAE {
   return { mandate, constraints, validity: base.validity };
 }
 
+/**
+ * The envelope an issuer signs.
+ *
+ * `ttl` is the lifetime of the credential and sets `validity.expiresAt`. The
+ * field `constraints.duration.ttl` cannot hold more than MAX_TTL, so it is cut
+ * there. Until 2026-12-23 it was signed uncut, and every verifier that runs
+ * validate() refused credentials longer than 7 days. The cut comes after the
+ * caller's envelope is folded in: a caller who states 30 days of a 90-day
+ * credential widens nothing and is not refused for it.
+ */
 export function resolveAAE(
   issuerDid: string,
   holderDid: string,
@@ -338,7 +355,10 @@ export function resolveAAE(
   ttl?: number,
   allowedActions?: string[],
 ): AAE {
-  return narrowAAE(buildDefaultAAE(issuerDid, holderDid, ttl, allowedActions), provided);
+  const aae = narrowAAE(buildDefaultAAE(issuerDid, holderDid, ttl, allowedActions), provided);
+  const { duration } = aae.constraints;
+  duration.ttl = Math.min(duration.ttl, MAX_TTL);
+  return aae;
 }
 
 export function validateAAE(aae: unknown): ValidationResult {

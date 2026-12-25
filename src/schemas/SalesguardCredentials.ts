@@ -1,5 +1,29 @@
 // MT Salesguard — W3C Verifiable Credential Schemas
 
+/**
+ * What is known about the brand, carried next to every brand name we sign or
+ * return.
+ *
+ * `POST /salesguard/brand/register` hands a key to anyone who sends a name and a
+ * domain. The key shows that a later request comes from the same registrant. It
+ * does not show that the registrant owns the name or the domain, and nothing
+ * else in this service checks that. Same idea as UNVERIFIED_HUMAN in
+ * BuyerAgentCredential.ts.
+ *
+ * When a proof of the domain exists, its result goes here and `brandVerified`
+ * becomes true for that brand; readers keep the same field.
+ */
+export interface BrandMark {
+  brandVerified: boolean;
+  brandVerificationNote: string;
+}
+
+export const UNPROVEN_BRAND: BrandMark = {
+  brandVerified: false,
+  brandVerificationNote: 'brand name and domain are asserted by the registrant; no proof of '
+    + 'ownership was presented or required',
+};
+
 // ── ProductProvenanceCredential ──
 
 export const ProductProvenanceCredentialSchema = {
@@ -15,11 +39,13 @@ export const ProductProvenanceCredentialSchema = {
     brand: '<brand_name>',
     brandDid: 'did:web:api.moltrust.ch:brands:<brand_id>',
     brandDomain: '<brand_domain>',
+    brandVerified: false,
+    brandVerificationNote: '<why>',
     issuedAt: '<ISO8601>',
   },
 } as const;
 
-export interface ProductProvenanceSubject {
+export interface ProductProvenanceSubject extends BrandMark {
   id: string;
   productId: string;
   productName: string;
@@ -57,12 +83,14 @@ export const AuthorizedResellerCredentialSchema = {
     id: '<reseller_did>',
     authorizedBy: 'did:web:api.moltrust.ch:brands:<brand_id>',
     brandName: '<brand_name>',
+    brandVerified: false,
+    brandVerificationNote: '<why>',
     authorizedSkus: ['<sku1>', '<sku2>'],
     expiresAt: '<ISO8601>',
   },
 } as const;
 
-export interface AuthorizedResellerSubject {
+export interface AuthorizedResellerSubject extends BrandMark {
   id: string;
   authorizedBy: string;
   brandName: string;

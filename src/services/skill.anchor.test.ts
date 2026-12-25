@@ -79,7 +79,8 @@ describe('skill anchor (ops S4: signed in process, no cast)', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const r = await anchorSkillVC(HASH);
     expect(r).toMatchObject({ status: 'failed', tx: null });
-    expect(r.status === 'failed' && r.reason).toContain('rpc down');
+    expect(r.status === 'failed' && r.reason).toMatch(/^anchor transaction failed\. Reference: err_[0-9a-f]{16}$/);
+    expect(err.mock.calls.flat().join(' ')).toContain('rpc down');
     expect(JSON.stringify(r)).not.toContain(KEY.slice(2));
     expect(err.mock.calls.flat().join(' ')).not.toContain(KEY.slice(2));
     err.mockRestore();

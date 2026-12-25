@@ -32,6 +32,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { recoverMessageAddress } from 'viem';
 import pool, { query } from './db.js';
+import { lookupForms } from '../lib/api-key-store.js';
 import type { Decision } from '../middleware/moltrust-gate.js';
 
 export const FREE_CALLS_PER_MONTH = 10;
@@ -270,8 +271,8 @@ export async function apiKeyIdentity(apiKey: string): Promise<Identity | null> {
   if (!apiKey || apiKey.startsWith('mt_hack_') || apiKey.length > 200) return null;
   const r = await query(
     `SELECT k.owner_did FROM api_keys k JOIN agents a ON a.did = k.owner_did
-      WHERE k.key = $1 AND a.revoked_at IS NULL LIMIT 1`,
-    [apiKey],
+      WHERE k.key = ANY($1::text[]) AND a.revoked_at IS NULL LIMIT 1`,
+    [lookupForms(apiKey)],
   );
   const did = r.rows[0]?.owner_did;
   if (typeof did !== 'string' || !MOLTRUST_OR_ANY_DID.test(did)) return null;
@@ -279,35 +280,6 @@ export async function apiKeyIdentity(apiKey: string): Promise<Identity | null> {
 }
 
 // --- the counter -----------------------------------------------------------
-
-let tableReady: Promise<void> | null = null;
-
-function ensureTable(): Promise<void> {
-  if (!tableReady) {
-    tableReady = query(`
-      CREATE TABLE IF NOT EXISTS x402_free_calls (
-        id            BIGSERIAL PRIMARY KEY,
-        ts            TIMESTAMPTZ NOT NULL DEFAULT now(),
-        identity_kind TEXT NOT NULL CHECK (identity_kind IN ('wallet', 'did')),
-        identity      TEXT NOT NULL,
-        via           TEXT NOT NULL,
-        net           TEXT NOT NULL,
-        path          TEXT NOT NULL,
-        price_key     TEXT NOT NULL,
-        list_amount   BIGINT NOT NULL,
-        proof_sha256  TEXT UNIQUE
-      );
-      CREATE INDEX IF NOT EXISTS x402_free_calls_identity_ts ON x402_free_calls (identity, ts);
-      CREATE INDEX IF NOT EXISTS x402_free_calls_net_ts ON x402_free_calls (net, ts);
-      COMMENT ON TABLE x402_free_calls IS
-        'One row per free x402 call (ops ADOPT-2-FREETIER). Written by moltguard src/services/free-tier.ts.';
-    `).then(() => undefined, (err) => {
-      tableReady = null;
-      throw err;
-    });
-  }
-  return tableReady;
-}
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -346,7 +318,6 @@ export async function consumeFreeCall(input: ConsumeInput): Promise<FreeOutcome>
 }
 
 async function consumeLocked(input: ConsumeInput, now: Date): Promise<FreeOutcome> {
-  await ensureTable();
   const { identity } = input;
   const client = await pool.connect();
   try {

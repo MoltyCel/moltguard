@@ -1,7 +1,8 @@
 // Challenge-Response Holder Binding — Routes
 import { Hono } from 'hono';
 
-import { createChallenge, verifyBinding, registerPublicKey } from '../services/challenge.js';
+import { createChallenge, verifyBinding, keyRegistrationRefusal } from '../services/challenge.js';
+import { internalError } from '../lib/internal-error.js';
 
 const app = new Hono();
 
@@ -17,9 +18,8 @@ app.get('/challenge', async (c) => {
       expires_at: challenge.expires_at,
       message: 'Sign this nonce with the private key corresponding to your DID to prove holder binding.',
     });
-  } catch (err: any) {
-    console.error('[Challenge] Error generating challenge:', err);
-    return c.json({ error: 'challenge_generation_failed', message: err.message }, 500);
+  } catch (err) {
+    return internalError(c, 'vc/challenge', err);
   }
 });
 
@@ -56,21 +56,18 @@ app.post('/verify-binding', async (c) => {
       error: result.error,
       detail: result.detail,
     }, result.status as any);
-  } catch (err: any) {
-    console.error('[Challenge] Error verifying binding:', err);
-    return c.json({ error: 'verification_failed', message: err.message }, 500);
+  } catch (err) {
+    return internalError(c, 'vc/verify-binding', err);
   }
 });
 
-// POST /vc/register-key — Replace the public key of an agent DID.
+// POST /vc/register-key — Closed. Sets no key and replaces none.
 //
-// Replacing requires proof of possession of the key currently on record:
-//   proof: { nonce, signatureB64url }
-// where nonce comes from GET /vc/challenge?did=<did> and the signature is made
-// with the CURRENT key. First-time registration is closed here (E1).
+// A DID with a key on record: 410, use POST /identity/rotate-key in
+// moltrust-api. A DID without one: 403, first-time registration is locked (E1).
 app.post('/register-key', async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
-  const { did, publicKeyHex, proof } = body;
+  const { did, publicKeyHex } = body;
 
   if (!did || typeof did !== 'string') {
     return c.json({ error: 'validation_error', message: 'did is required' }, 422);
@@ -79,17 +76,8 @@ app.post('/register-key', async (c) => {
     return c.json({ error: 'validation_error', message: 'publicKeyHex is required (64 hex chars, Ed25519)' }, 422);
   }
 
-  const result = await registerPublicKey(did, publicKeyHex, proof ?? null);
-  if (!result.registered) {
-    return c.json({ error: result.error, message: result.detail }, result.status as any);
-  }
-
-  return c.json({
-    registered: true,
-    did,
-    algorithm: 'Ed25519',
-    message: 'Public key replaced. You can now use /vc/verify-binding to prove holder binding.',
-  });
+  const { error, status, detail, use } = await keyRegistrationRefusal(did, publicKeyHex);
+  return c.json({ error, message: detail, ...(use ? { use } : {}) }, status);
 });
 
 export default app;

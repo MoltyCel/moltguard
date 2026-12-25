@@ -1,5 +1,105 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
+
+- `GET /salesguard/verify/{product_id}` answers `status: "unknown"` and
+  `risk_level: null` for a product ID it has no record of. Until now it answered
+  `risk_level: "HIGH"` and called the product a possible counterfeit, although a
+  missing record only shows that nobody registered the ID. `verified` is false
+  as before. A caller that tests for `"HIGH"` should read `status` or `verified`.
+
+## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
+
+- `GET /salesguard/reseller/verify/{reseller_did}` answers per brand. Until now
+  it took the newest authorization for the DID, whichever brand had entered it,
+  so an entry by one brand replaced the authorization of another in the answer.
+- New field `authorizations` with one entry per brand, its newest authorization.
+  `authorized` is true when at least one of them is in force. With more than one
+  brand, `brand`, `reseller_name`, `authorized_skus` and `expires_at` beside it
+  are null. With one brand they are filled as before.
+- New query parameter `brand` with the DID of a brand: the answer is about that
+  brand only. A caller that checks a seller for one brand should set it. Empty
+  or longer than 256 characters is refused with 400.
+
+## Unreleased — 2026-12-24 (ops FIX-PREDICTION-VC-ANGABEN-1223)
+
+- `period.from` in a `PredictionTrackCredential` is the wallet's first trade on
+  Polymarket. Until now it was the day the wallet was registered with MolTrust,
+  while `trackRecord` covered its whole history. The field is missing when
+  Polymarket does not name the first trade at issuance.
+- `POST /prediction/wallet-link` and `POST /vc/prediction/issue` answer 400
+  `unsupported_platform` when `platform` is anything but `polymarket`. Nothing
+  is stored or charged. Until now any text was accepted and signed, although
+  the figures always came from Polymarket.
+- `platform` is `polymarket` in every prediction answer, also for wallets
+  registered under another name before.
+
+## Unreleased — 2026-12-24 (ops FIX-WIDERRUF-ANZEIGE-MG-1223)
+
+- Answers that show a rating next to a DID say whether that DID is revoked:
+  `{ at, reason }` when it is, null otherwise. The field is `didRevoked` in
+  `GET /prediction/wallet/{address}`, `POST /prediction/wallet-link`, the
+  entries of `GET /prediction/leaderboard` and the participants of
+  `GET /prediction/integrity/{market_id}`; `from_did_revoked` and
+  `to_did_revoked` in `GET /api/graph/score/{fromDid}/{toDid}`;
+  `to_did_revoked` per entry in `GET /api/graph/neighbours/{did}`;
+  `did_revoked` in `GET /api/wallet/attest/{did}`; `authorRevoked` in
+  `GET /skill/verify/did/{did}`; `moltrust.revoked` in
+  `GET /api/agent/detail/{address}`. The rating itself is unchanged.
+- `verifiedWallets` in `GET /prediction/integrity/{market_id}` leaves out
+  wallets bound to a revoked DID.
+- These routes, except `/api/agent/detail`, answer 503
+  `revocation_status_unavailable` when the registry cannot be read.
+
+## Unreleased — 2026-12-24 (ops FIX-PREDICTION-ALTSCORE-1223)
+
+- `predictionScore` and `scoreBreakdown` no longer count a win rate for wallets
+  last synced before 2026-11-11. The score is computed from `roi`, `volume`,
+  `sampleSize` and `recency` when it is read, and `winRate` is gone from the
+  breakdown. Affects `GET /prediction/leaderboard`,
+  `GET /prediction/wallet/:address` and `GET /prediction/integrity/:market_id`.
+  The leaderboard is sorted by the score it shows.
+
+## Unreleased — 2026-12-24 (ops FIX-REGISTERKEY-1223)
+
+- `POST /vc/register-key` no longer replaces a key. For a DID that has a key on
+  record it answers 410 `key_replacement_moved`, and `use` names
+  `POST https://api.moltrust.ch/identity/rotate-key`, which takes the API key of
+  the agent and a signature by the current key and keeps the retired key in the
+  DID document. `proof` is no longer read. A revoked DID that has a key gets
+  the same 410 where it got 403 `did_revoked` before. A DID without a key still
+  gets 403 `first_registration_locked`, an unknown DID 404 `did_not_found`.
+
+## Unreleased — 2026-12-23 (ops FIX-MARKE-NACHWEIS-1223)
+
+- `GET /salesguard/verify/{product_id}` answers `verified: false`,
+  `risk_level: "MEDIUM"` for a product it has a record of. Until now it
+  answered `verified: true`, `"LOW"`. The answer also carries `message`,
+  `brand_verified: false` and `brand_verification_note`. SalesGuard has no
+  check yet that a registrant owns the brand it names, so this applies to
+  every brand, including those registered before. A product without a record
+  still answers `verified: false`, `"HIGH"`.
+- `ProductProvenanceCredential` and `AuthorizedResellerCredential` carry
+  `brandVerified: false` and `brandVerificationNote` in the signed subject.
+  Credentials signed before this change do not have the fields and stay valid
+  until they expire. Treat a missing `brandVerified` as false.
+- `GET /salesguard/reseller/verify/{reseller_did}` (when it has a record) and
+  `POST /salesguard/brand/register` add `brand_verified: false` and
+  `brand_verification_note`. The meaning of `authorized` is unchanged: the
+  registrant of the named brand has authorized the reseller. Read it together
+  with `brand_verified`.
+
+## Unreleased — 2026-12-23 (ops DEFEKT-MOLTGUARD-1223)
+
+- `POST /api/credential/verify` answers `valid: false` with
+  `reason: "subject_revoked"` and `subject_revoked: { did, at, reason }` when
+  the DID the credential was issued to has been revoked. Until now it checked
+  the signature and the expiry only. 503 `revocation_status_unavailable` with
+  `valid: null` when the registry cannot be read. The answer for a live
+  subject is unchanged except for `subject_revoked: null`.
+- The OpenAPI schema `CredentialVerifyResult` lists the fields the route
+  returns: `valid`, `reason`, `subject_revoked`, `payload`.
+
 ## Unreleased — 2026-12-19 (ops FIX-SALESGUARD-MOLTGUARD-1219)
 
 - `narrowAAE()` checks the type of every value in a caller's
