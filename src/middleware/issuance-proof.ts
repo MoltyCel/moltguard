@@ -15,6 +15,7 @@
 // only decides whether the request is worth settling.
 import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
+import { assessmentEnvelopeProblem } from '../lib/assessment-request.js';
 import { logInternal } from '../lib/internal-error.js';
 import { query } from '../services/db.js';
 import { checkTrackRecord } from '../services/prediction-freshness.js';
@@ -110,6 +111,13 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
     } catch {
       return next();
     }
+    // No holder to prove here, but a refusal that has to come before settlement.
+    if (path === '/api/credential/issue') {
+      const problem = assessmentEnvelopeProblem(await c.req.json().catch(() => null));
+      if (problem) return refuse(c, problem.error, `${problem.message} Nothing was charged.`, 400, problem.error);
+      return next();
+    }
+
     const field = ISSUANCE_SUBJECT_FIELD[path];
     if (!field) return next();
 

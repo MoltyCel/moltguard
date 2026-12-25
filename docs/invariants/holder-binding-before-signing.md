@@ -80,7 +80,7 @@ party with authority over it; the reason says which.
 | src/services/shopping.ts | src/routes/shopping.ts | issueBuyerAgentVC( | binding | subject is `agentDID` from the body (FIX 11) |
 | src/services/travel.ts | src/routes/travel.ts | issueTravelAgentVC( | binding | subject is `agentDID` from the body (FIX 11) |
 | src/routes/governance.ts | src/routes/governance.ts | createJWS( | disabled | `agent_did` from the body with no proof; switched off on 2026-10-05; needs `requireHolderBinding` before it is switched on again |
-| src/services/credential.ts | src/routes/credential.ts | issueCredential( | exempt | AgentTrustCredential: MoltGuard's assessment of public on-chain data for an address (`did:pkh`); the caller narrows the envelope only |
+| src/services/credential.ts | src/routes/credential.ts | issueCredential( | exempt | AgentTrustCredential: MoltGuard's assessment of public on-chain data for an address (`did:pkh`); it carries no authorization envelope (assessment-no-mandate.md) |
 | src/services/salesguard.ts | src/routes/salesguard.ts | registerProduct( | exempt | issued to the holder of a brand API key; the key proves no ownership of the brand, so the signed subject says `brandVerified: false` (salesguard-brand-mark.md); reseller authorisation is that holder's statement about a reseller it names |
 | src/routes/radar.ts | src/routes/radar.ts | createJWS( | exempt | signs a market view; no subject DID |
 | src/routes/harness.ts | src/routes/harness.ts | createJWS( | exempt | internal route; subject is MoltGuard itself (`did:web:moltrust.ch#moltguard`) |

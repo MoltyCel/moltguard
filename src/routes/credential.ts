@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
-import { resolveAAE } from '../lib/aae.js';
 import type { Address } from 'viem';
+import { assessmentEnvelopeProblem } from '../lib/assessment-request.js';
 import { issueCredential, verifyJWS } from '../services/credential.js';
 import { revocationOf, type Revocation } from '../services/revocation.js';
 import { isValidAddress } from '../types/index.js';
@@ -37,11 +37,15 @@ function subjectOf(payload: any): string | null {
 app.post('/api/credential/issue', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const addr = body.address || '';
-  const authorizationEnvelope = body.authorizationEnvelope;
 
   if (!isValidAddress(addr)) {
     return c.json({ error: 'invalid_address', message: 'Provide a valid 0x Ethereum address in the request body.' }, 400);
   }
+
+  // On a paid request the precheck (middleware/issuance-proof.ts) refuses this
+  // before x402 settles. Here it catches calls that carry no payment.
+  const problem = assessmentEnvelopeProblem(body);
+  if (problem) return c.json(problem, 400);
 
   // The credential names `address` as its subject, so the payment must come
   // from that address. The x402 middleware sets the payer on a paid request;
@@ -56,7 +60,7 @@ app.post('/api/credential/issue', async (c) => {
     }
   }
 
-  const credential = await issueCredential(addr as Address, authorizationEnvelope);
+  const credential = await issueCredential(addr as Address);
   return c.json(credential);
 });
 

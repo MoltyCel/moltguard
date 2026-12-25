@@ -1216,6 +1216,7 @@ export const spec: OpenAPIV3_1.Document = {
         requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCIssueRequestBase' } } } },
         responses: {
           '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/CredentialIssueResult' } } } },
+          '400': { description: 'address is not a 0x wallet address, or the body carries an authorizationEnvelope (envelope_not_supported, not charged): the credential assesses a wallet and carries no mandate' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         },
       },
