@@ -37,7 +37,8 @@ vi.mock('../services/salesguard-db.js', () => ({
   createReseller: async (brand_id: string, reseller_did: string, reseller_name: string,
     authorized_skus: string[], credential_hash: string, expires_at: string) =>
     put(tables.resellers, { brand_id, reseller_did, reseller_name, authorized_skus, credential_hash, expires_at }),
-  getReseller: async (did: string) => withBrand(tables.resellers.find((r) => r.reseller_did === did)),
+  getResellerAuthorizations: async (did: string) =>
+    tables.resellers.filter((r) => r.reseller_did === did).map(withBrand),
   getResellersByBrand: async () => [],
   // Read by the reseller route once it checks who registered a SKU.
   skusNotOwnedByBrand: async (brand_id: string, skus: string[]) =>

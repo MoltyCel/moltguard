@@ -564,7 +564,17 @@ export const spec: OpenAPIV3_1.Document = {
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
         verified: { type: 'boolean', description: 'Product route: true only when the brand behind the record is proven. No brand proof exists yet, so a found record answers false with risk_level MEDIUM' },
         risk_level: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'], description: 'Product route. HIGH: no record. MEDIUM: a record of an unproven brand' },
-        authorized: { type: ['boolean', 'null'], description: 'Reseller route: an unexpired authorization by the named brand registrant exists and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
+        authorized: { type: ['boolean', 'null'], description: 'Reseller route: at least one brand, or the brand asked for, has an unexpired authorization and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
+        authorizations: { type: 'array', description: 'Reseller route: one entry per brand, its newest authorization. With more than one entry, brand, reseller_name, authorized_skus and expires_at beside this field are null',
+          items: { type: 'object', properties: {
+            authorized: { type: 'boolean' },
+            brand: { type: 'object', properties: { name: { type: 'string' }, did: { type: 'string' } } },
+            brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
+            reseller_name: { type: 'string' },
+            authorized_skus: { type: 'array', items: { type: 'string' } },
+            expires_at: { type: ['string', 'null'], format: 'date-time' },
+            expired: { type: 'boolean' },
+          } } },
         reseller_revoked: { type: ['object', 'null'], description: 'Reseller route: set when the DID of the reseller has been revoked',
           properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } } },
         brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
@@ -1362,10 +1372,16 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Authorized', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardRegResult' } } } } } },
     },
     '/salesguard/reseller/verify/{reseller_did}': {
-      get: { tags: ['salesguard'], summary: 'Verify a reseller is authorized for a brand/product', operationId: 'verifyReseller',
-        parameters: [{ name: 'reseller_did', in: 'path', required: true, schema: { type: 'string' } }],
+      get: { tags: ['salesguard'], summary: 'Verify which brands authorize a reseller', operationId: 'verifyReseller',
+        description: 'The newest authorization of a brand is what counts for that brand. authorizations has one entry per brand; '
+          + 'with brand set, the answer is about that brand only. Anyone can register a brand, so a caller that checks a seller for one brand should set it.',
+        parameters: [
+          { name: 'reseller_did', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'brand', in: 'query', required: false, schema: { type: 'string', minLength: 1, maxLength: 256 }, description: 'DID of a brand; answer for this brand only' },
+        ],
         responses: {
           '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } },
+          '400': { description: 'invalid_field: brand is empty or longer than 256 characters' },
           '503': { description: 'revocation_status_unavailable: the registry could not be read, so there is no verdict' },
         } },
     },

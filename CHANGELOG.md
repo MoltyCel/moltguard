@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
+
+- `GET /salesguard/reseller/verify/{reseller_did}` answers per brand. Until now
+  it took the newest authorization for the DID, whichever brand had entered it,
+  so an entry by one brand replaced the authorization of another in the answer.
+- New field `authorizations` with one entry per brand, its newest authorization.
+  `authorized` is true when at least one of them is in force. With more than one
+  brand, `brand`, `reseller_name`, `authorized_skus` and `expires_at` beside it
+  are null. With one brand they are filled as before.
+- New query parameter `brand` with the DID of a brand: the answer is about that
+  brand only. A caller that checks a seller for one brand should set it. Empty
+  or longer than 256 characters is refused with 400.
+
 ## Unreleased — 2026-12-24 (ops FIX-PREDICTION-VC-ANGABEN-1223)
 
 - `period.from` in a `PredictionTrackCredential` is the wallet's first trade on
