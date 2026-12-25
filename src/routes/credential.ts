@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { resolveAAE } from '../lib/aae.js';
 import type { Address } from 'viem';
 import { issueCredential, verifyJWS } from '../services/credential.js';
+import { revocationOf, type Revocation } from '../services/revocation.js';
 import { isValidAddress } from '../types/index.js';
 
 const app = new Hono();
@@ -17,6 +18,16 @@ function isExpired(payload: any, body: any, nowMs: number = Date.now()): boolean
     }
   }
   return false;
+}
+
+// The DID a signed payload was issued to: `sub`, or `credentialSubject.id` where
+// the credential itself is the payload (prediction). Null for a statement about
+// no agent, such as the MoltRadar feed.
+function subjectOf(payload: any): string | null {
+  for (const s of [payload?.sub, payload?.credentialSubject?.id]) {
+    if (typeof s === 'string' && s.startsWith('did:')) return s;
+  }
+  return null;
 }
 
 // Paid (x402 enforced globally): issue credential
@@ -44,14 +55,32 @@ app.post('/api/credential/verify', async (c) => {
 
   const result = verifyJWS(jws);
   const expired = result.valid && isExpired(result.payload, body);
+
+  // Signature and expiry outlast a revocation of the subject's DID. Same answer
+  // as POST /credentials/verify in moltrust-api: not valid, and no verdict when
+  // the registry cannot be read. Undefined, and so not in the answer, when the
+  // registry was not asked.
+  let subjectRevoked: ({ did: string } & Revocation) | null | undefined;
+  const did = result.valid && !expired ? subjectOf(result.payload) : null;
+  if (did) {
+    try {
+      const revocation = await revocationOf(did);
+      subjectRevoked = revocation && { did, ...revocation };
+    } catch {
+      return c.json({ valid: null, error: 'revocation_status_unavailable' }, 503);
+    }
+  }
+
+  const reason = expired ? 'expired' : subjectRevoked ? 'subject_revoked' : null;
   return c.json({
-    valid: result.valid && !expired,
-    ...(expired ? { reason: 'expired' } : {}),
+    valid: result.valid && !expired && !subjectRevoked,
+    ...(reason ? { reason } : {}),
+    subject_revoked: subjectRevoked,
     payload: result.payload,
     _meta: {
       service: 'moltguard',
       version: '1.1.0',
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: result.kid,
       algorithm: 'EdDSA',
     },
   });

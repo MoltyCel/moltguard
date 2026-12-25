@@ -8,6 +8,8 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 
 import { randomUUID, createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createJWS } from '../services/credential.js';
+import { signingKid } from '../crypto/credential-keys.js';
+import { internalError } from '../lib/internal-error.js';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const PROOFS_DIR = join(process.cwd(), 'data', 'trust-proofs');
@@ -75,8 +77,8 @@ app.post('/internal/harness/run', async (c) => {
       `Evaluate the following:\n\n${userMsg}`,
     );
     return c.json({ output });
-  } catch (e: any) {
-    return c.json({ error: e.message }, 500);
+  } catch (e) {
+    return internalError(c, 'harness/run', e);
   }
 });
 
@@ -115,8 +117,8 @@ app.post('/internal/harness/generate-case', async (c) => {
     const parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
     parsed.id = randomUUID().slice(0, 8);
     return c.json(parsed);
-  } catch (e: any) {
-    return c.json({ error: 'Failed to generate: ' + e.message }, 500);
+  } catch (e) {
+    return internalError(c, 'harness/generate-case', e);
   }
 });
 
@@ -192,7 +194,7 @@ app.post('/internal/harness/publish-proof', async (c) => {
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },

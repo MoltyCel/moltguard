@@ -30,7 +30,7 @@ function counterQuery(text: string, params: unknown[] = []) {
   if (dbDown) throw new Error('connection refused');
   if (text.includes('CREATE TABLE IF NOT EXISTS x402_free_calls')) return { rows: [] };
   if (text.includes('FROM api_keys')) {
-    const did = apiKeys[String(params[0])];
+    const did = (params[0] as string[]).map((form) => apiKeys[form]).find(Boolean);
     return { rows: did ? [{ owner_did: did }] : [] };
   }
   if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(text.trim()) || text.includes('pg_advisory_xact_lock')) return { rows: [] };

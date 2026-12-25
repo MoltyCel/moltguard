@@ -13,10 +13,12 @@
 //
 // Align Hono import + signer import to the neighbouring routes (prediction.ts, market.ts).
 
+import { staleRadar } from '../lib/radar-fresh.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { readFile, stat } from 'node:fs/promises'
-import { createJWS } from '../services/credential.js'  // suite EdDSA JWS signer (reuses #moltguard-key-1)
+import { createJWS } from '../services/credential.js'  // suite EdDSA JWS signer, same key as the credentials
+import { signingKid } from '../crypto/credential-keys.js'
 
 const STORE_PATH = process.env.RADAR_STORE ?? './data/radar_store.json'
 const VERSION = '1.5.0'
@@ -73,13 +75,13 @@ interface Signature { algorithm: string; verificationMethod: string; value: stri
 //   fn:   createJWS() from src/services/credential.ts — JWS Compact Serialization, EdDSA.
 //         NOTE: the suite signs JWS compact, NOT bare-Ed25519-over-JCS. Key material is
 //         loaded inside createJWS via src/crypto/kms-signer.ts (KMS-decrypted or env fallback).
-//   key:  did:web:moltrust.ch#moltguard-key-1  (published in /.well-known/jwks.json).
+//   key:  signingKid() in src/crypto/credential-keys.ts  (published in /.well-known/jwks.json).
 //         Do NOT mint a #moltradar-key-1 — absent from the DID doc/JWKS, would not verify.
 // `value` is therefore a JWS compact string (header.payload.signature) that self-contains the
 // signed `payload`; verify with the suite verifyJWS() / the published JWKS.
 async function signPayload(payload: unknown): Promise<Signature> {
   const value = await createJWS(payload as object)
-  return { algorithm: 'EdDSA', verificationMethod: 'did:web:moltrust.ch#moltguard-key-1', value }
+  return { algorithm: 'EdDSA', verificationMethod: signingKid(), value }
 }
 
 const meta = (tier: 'free' | 'paid') => ({
@@ -91,23 +93,34 @@ const meta = (tier: 'free' | 'paid') => ({
 
 const routes = new Hono()
 
+// Every route that answers from the store: old data is refused, not signed or sold.
+// docs/invariants/radar-data-fresh.md
+for (const path of ['/clusters', '/market/:id', '/operators']) {
+  routes.use(path, async (c, next) => {
+    const stale = staleRadar((await loadStore()).generated)
+    if (stale) return c.json(stale, 503)
+    await next()
+  })
+}
+
+const SORT_KEYS = { wallets: 'identifiedWallets', net: 'netSize', value: 'currentValueUsd' } as const
+
 // GET /radar/clusters  (FREE) — markets dominated by a single operator cluster
 routes.get('/clusters', async (c: Context) => {
   const store = await loadStore()
-  const limit = Math.min(parseInt(c.req.query('limit') ?? '20', 10) || 20, 100)
+  const askedLimit = parseInt(c.req.query('limit') ?? '', 10)
+  const limit = askedLimit >= 1 ? Math.min(askedLimit, 100) : 20 // NaN is not >= 1
   const minW = parseInt(c.req.query('min_wallets') ?? '5', 10) || 5
-  const sort = c.req.query('sort') ?? 'wallets'
+  const asked = c.req.query('sort') ?? 'wallets'
+  const sort = (Object.hasOwn(SORT_KEYS, asked) ? asked : 'wallets') as keyof typeof SORT_KEYS
   const openOnly = (c.req.query('open_only') ?? 'true') !== 'false'
+  const today = new Date().toISOString().slice(0, 10)
 
   let rows = Object.values(store.markets)
     .filter((m) => m.distinctOperators === 1 && m.identifiedWallets >= minW)
-  if (openOnly) {
-    const today = new Date().toISOString().slice(0, 10)
-    rows = rows.filter((m) => !m.endDate || m.endDate >= today)
-  }
+  if (openOnly) rows = rows.filter((m) => !m.endDate || m.endDate >= today)
 
-  const key = ({ wallets: 'identifiedWallets', net: 'netSize', value: 'currentValueUsd' } as const)
-    [sort as 'wallets' | 'net' | 'value'] ?? 'identifiedWallets'
+  const key = SORT_KEYS[sort]
   rows.sort((a, b) => Math.abs((b as any)[key]) - Math.abs((a as any)[key]))
 
   const markets = rows.slice(0, limit).map((m) => ({
@@ -118,7 +131,9 @@ routes.get('/clusters', async (c: Context) => {
     flag: m.flag, detail: `/radar/market/${m.conditionId}`,
   }))
 
-  const signed = { generated: store.generated, count: markets.length, markets }
+  // Applied values, never the caller's text: docs/invariants/signed-answer-names-filter.md
+  const filters = { limit, min_wallets: minW, sort, open_only: openOnly, open_on: openOnly ? today : null }
+  const signed = { generated: store.generated, filters, count: markets.length, markets }
   return c.json({ service: 'moltradar', feed: 'operator-clusters', ...signed,
     _meta: meta('free'), signature: await signPayload(signed) })
 })
@@ -225,7 +240,7 @@ const EMBED_JS = String.raw`/*! MoltRadar embed widget — drop-in live operator
     if(U)U.textContent='updated '+ago(d.generated);
   }
   function load(){fetch(base+'/radar/clusters?limit='+limit+'&sort=wallets')
-    .then(function(r){return r.json();}).then(render)
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();}).then(render)
     .catch(function(){G.innerHTML='<div class="sk">Feed unavailable.</div>';});}
   load(); setInterval(load, 90000);
 })();

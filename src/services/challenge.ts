@@ -1,6 +1,8 @@
 // Challenge-Response Holder Binding — Service Layer
+import { logInternal } from '../lib/internal-error.js';
 import { randomBytes, verify, createPublicKey } from 'node:crypto';
 import { query } from './db.js';
+import { DID_REVOKED, revocationOf } from './revocation.js';
 
 const NONCE_BYTES = 32;
 const EXPIRY_MINUTES = 5;
@@ -95,11 +97,18 @@ export async function verifyBinding(
     if (!valid) {
       return { verified: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' };
     }
-  } catch (err: any) {
-    return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed: ${err.message}` };
+  } catch (err) {
+    const id = logInternal('holder binding: signature verification', err);
+    return { verified: false, error: 'invalid_signature', status: 401, detail: `Signature verification failed. Reference: ${id}` };
   }
 
-  // 5. Mark nonce as used (prevent replay). The read in step 1 and this write
+  // 5. The key of a revoked DID is still on record and still signs. Asked after
+  // the signature, before the nonce is spent; a failed lookup throws.
+  if (await revocationOf(did)) {
+    return { verified: false, ...DID_REVOKED };
+  }
+
+  // 6. Mark nonce as used (prevent replay). The read in step 1 and this write
   // are two statements, so only the request whose UPDATE flips the row wins.
   const consumed = await query(
     'UPDATE vc_challenges SET used = TRUE WHERE nonce = $1 AND used = FALSE',
@@ -161,36 +170,36 @@ export async function requireHolderBinding(
   return { ok: true };
 }
 
-// ── Register Public Key ──
+// ── Register Public Key (closed) ──
 
-export type RegisterKeyProof = { nonce: string; signatureB64url: string };
+export type KeyRegistrationRefusal = {
+  error: string;
+  status: 400 | 403 | 404 | 410;
+  detail: string;
+  /** The call that does what was asked for, where there is one. */
+  use?: string;
+};
 
-export type RegisterKeyResult =
-  | { registered: true }
-  | { registered: false; error: string; status: number; detail: string };
+const ROTATE_KEY = 'POST https://api.moltrust.ch/identity/rotate-key';
 
 /**
- * Set the Ed25519 public key of an agent DID.
+ * Why POST /vc/register-key does not set `publicKeyHex` for `did`.
  *
- * Replacing a key requires proof that the caller holds the key currently on
- * record: a fresh challenge nonce signed with the OLD key. Without that check
- * anyone could point a foreign DID at their own key and then pass
- * /vc/verify-binding as that DID, which also destroys the victim's binding.
+ * MoltGuard writes no agent key (docs/invariants/agent-key-one-writer.md). A
+ * key is replaced through /identity/rotate-key in moltrust-api, which keeps the
+ * retired key in the DID document and raises `key_rotated`.
  *
  * First-time registration is closed (E1). An agent with no key on record has
  * nothing to prove possession of, so there is no way to tell the owner from
- * anyone else at this endpoint. The key belongs in the owner channel that
- * already authenticates the DID.
+ * anyone else at this endpoint.
  */
-export async function registerPublicKey(
+export async function keyRegistrationRefusal(
   did: string,
   publicKeyHex: string,
-  proof?: RegisterKeyProof | null,
-): Promise<RegisterKeyResult> {
+): Promise<KeyRegistrationRefusal> {
   // Validate hex format (Ed25519 public key = 32 bytes = 64 hex chars)
   if (!/^[a-fA-F0-9]{64}$/.test(publicKeyHex)) {
     return {
-      registered: false,
       error: 'invalid_public_key',
       status: 400,
       detail: 'publicKeyHex must be 64 hex characters (Ed25519).',
@@ -200,18 +209,14 @@ export async function registerPublicKey(
   const { rows } = await query('SELECT public_key_hex FROM agents WHERE did = $1', [did]);
   if (rows.length === 0) {
     return {
-      registered: false,
       error: 'did_not_found',
       status: 404,
       detail: 'DID is not registered in the agent registry.',
     };
   }
 
-  const current: string | null = rows[0].public_key_hex;
-
-  if (!current) {
+  if (!rows[0].public_key_hex) {
     return {
-      registered: false,
       error: 'first_registration_locked',
       status: 403,
       detail:
@@ -220,44 +225,12 @@ export async function registerPublicKey(
     };
   }
 
-  if (!proof || typeof proof.nonce !== 'string' || typeof proof.signatureB64url !== 'string') {
-    return {
-      registered: false,
-      error: 'proof_required',
-      status: 401,
-      detail:
-        'Replacing an existing key requires proof of possession of the current key: ' +
-        'GET /vc/challenge?did=<did>, sign the nonce with the CURRENT key, and send ' +
-        'proof: { nonce, signatureB64url }.',
-    };
-  }
-
-  // verifyBinding checks nonce validity/expiry/single-use, the DID the nonce was
-  // issued for, and the Ed25519 signature against the key currently on record —
-  // which is exactly proof-of-possession of the key being replaced.
-  const pop = await verifyBinding(did, proof.nonce, proof.signatureB64url);
-  if (!pop.verified) {
-    return {
-      registered: false,
-      error: pop.error,
-      status: pop.status,
-      detail: pop.detail ?? 'Proof of possession of the current key failed.',
-    };
-  }
-
-  const result = await query(
-    'UPDATE agents SET public_key_hex = $1 WHERE did = $2',
-    [publicKeyHex, did]
-  );
-
-  if ((result.rowCount ?? 0) === 0) {
-    return {
-      registered: false,
-      error: 'registration_failed',
-      status: 500,
-      detail: 'Key update affected no rows.',
-    };
-  }
-
-  return { registered: true };
+  return {
+    error: 'key_replacement_moved',
+    status: 410,
+    detail:
+      `This endpoint no longer replaces keys. Use ${ROTATE_KEY} with the API key of the ` +
+      'agent and a signature by the current key. The retired key stays in the DID document.',
+    use: ROTATE_KEY,
+  };
 }

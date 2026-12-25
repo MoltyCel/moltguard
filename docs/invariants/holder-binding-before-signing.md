@@ -24,6 +24,15 @@ fails when a file writes a score table and has no row there, when a row names
 a file that no longer writes that table, or when a `binding` route writes
 before it calls `requireHolderBinding(`.
 
+Since 2026-12-23 holder binding also refuses a revoked DID. The registry keeps
+the public key of a revoked DID, so its signature still verifies. Both places
+that check a DID against its key on record, `verifyBinding` in
+`src/services/challenge.ts` and `checkHolderProof` in
+`src/middleware/issuance-proof.ts`, ask `revocationOf(did)`
+(`src/services/revocation.ts`) after the key check and before they accept. The
+test fails when one of them loses that call or when a third file starts to
+read `public_key_hex`.
+
 ## Origin
 
 On 2026-12-16 an external report showed that `POST /vc/skill/issue` took
@@ -42,6 +51,19 @@ the term for a DID it does not control. The route signed nothing, so the
 `createJWS(` scan above did not see it. The score tables and writers below
 close that gap.
 
+23.12.2026, ops FIX-WIDERRUF-REST-1217: `requireHolderBinding` read
+`public_key_hex` and not `revoked_at`. With its own key a revoked DID passed the
+gate in front of every issuer listed as `binding` below and in front of
+`POST /api/wallet/attest`, could replace the key on record, and was answered
+`binding_verified: true` by `POST /vc/verify-binding`.
+`GET /skill/verify/:skillHash` called a skill verified whose author had been
+revoked. Behaviour: `src/services/challenge.revoked-did.test.ts` and
+`src/routes/skill.revoked-author.test.ts`.
+
+24.12.2026, ops FIX-REGISTERKEY-1223: `POST /vc/register-key` replaces no key any
+more, so MoltGuard has no writer of `agents` left and the row below is gone. See
+agent-key-one-writer.md.
+
 ## Adding a signer
 
 A new call to `createJWS` needs a row here in the same change. Use `binding`
@@ -59,7 +81,7 @@ party with authority over it; the reason says which.
 | src/services/travel.ts | src/routes/travel.ts | issueTravelAgentVC( | binding | subject is `agentDID` from the body (FIX 11) |
 | src/routes/governance.ts | src/routes/governance.ts | createJWS( | disabled | `agent_did` from the body with no proof; switched off on 2026-10-05; needs `requireHolderBinding` before it is switched on again |
 | src/services/credential.ts | src/routes/credential.ts | issueCredential( | exempt | AgentTrustCredential: MoltGuard's assessment of public on-chain data for an address (`did:pkh`); the caller narrows the envelope only |
-| src/services/salesguard.ts | src/routes/salesguard.ts | registerProduct( | exempt | issued to a brand authenticated by its API key; reseller authorisation is the brand's statement about a reseller it names |
+| src/services/salesguard.ts | src/routes/salesguard.ts | registerProduct( | exempt | issued to the holder of a brand API key; the key proves no ownership of the brand, so the signed subject says `brandVerified: false` (salesguard-brand-mark.md); reseller authorisation is that holder's statement about a reseller it names |
 | src/routes/radar.ts | src/routes/radar.ts | createJWS( | exempt | signs a market view; no subject DID |
 | src/routes/harness.ts | src/routes/harness.ts | createJWS( | exempt | internal route; subject is MoltGuard itself (`did:web:moltrust.ch#moltguard`) |
 
@@ -89,4 +111,3 @@ the route registration and it.
 | wallet_attestations | src/routes/wallet.ts | src/routes/wallet.ts | INSERT INTO wallet_attestations | binding | subject is `did` from the body; the wallet signs a message naming the DID and the nonce too |
 | endorsements | src/routes/webhooks.ts | src/routes/webhooks.ts | UPDATE endorsements | exempt | AEOESS webhook: body verified against the AEOESS JWKS; the DID comes from `did_bridges`, not from the request |
 | trust_score_cache | src/routes/webhooks.ts | src/routes/webhooks.ts | DELETE FROM trust_score_cache | exempt | cache invalidation after a verified AEOESS event; deleting forces a recompute and adds nothing |
-| agents | src/services/challenge.ts | src/routes/challenge.ts | registerPublicKey( | exempt | writes `public_key_hex` only, which the score does not read; replacing a key requires a challenge signed with the key on record (`verifyBinding`) |

@@ -6,6 +6,7 @@ import { isValidAddress } from '../types/index.js';
 import { BuyerAgentCredentialSchema, type BuyerAgentCredential, type VerificationReceipt, UNVERIFIED_HUMAN } from '../schemas/BuyerAgentCredential.js';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { signingKid } from '../crypto/credential-keys.js';
 
 // In-memory receipt store (production: would use DB)
 const receiptStore = new Map<string, VerificationReceipt>();
@@ -332,7 +333,7 @@ export async function issueBuyerAgentVC(params: {
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
-      verificationMethod: 'did:web:moltrust.ch#moltguard-key-1',
+      verificationMethod: signingKid(),
       proofPurpose: 'assertionMethod',
       jws,
     },

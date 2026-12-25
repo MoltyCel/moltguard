@@ -10,13 +10,13 @@
 // whether a payload is worth spending a facilitator call on.
 
 import type { Address } from 'viem';
+import { PAYMENT_NETWORKS, paymentNetwork } from '../network.js';
 import {
   SERVICE_NAME, SERVICE_TAGS, SERVICE_ICON_URL, SERVICE_DESCRIPTION,
   GUARD_PREFIX, bazaarEntryFor, maskAddresses, isValidRouteTemplate,
 } from './x402-bazaar.js';
 
 export const USDC_DECIMALS = 6;
-export const USDC_CONTRACT_BASE = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 
 /** Clock skew tolerated on validAfter/validBefore, in seconds. */
 const CLOCK_SKEW_SECONDS = 60;
@@ -58,10 +58,9 @@ const HEX_SIG = /^0x[0-9a-fA-F]{130}$/; // r + s + v
 const HEX_ADDR = /^0x[0-9a-fA-F]{40}$/;
 
 /** v1 network names, as X-PAYMENT carries them, to the CAIP-2 ids v2 uses. */
-const V1_NETWORKS: Record<string, string> = {
-  base: 'eip155:8453',
-  'base-sepolia': 'eip155:84532',
-};
+const V1_NETWORKS: Record<string, string> = Object.fromEntries(
+  PAYMENT_NETWORKS.map((n) => [n.v1Name, n.id]),
+);
 
 /**
  * Bring a v1 PaymentPayload into the v2 shape the checks below read.
@@ -134,6 +133,17 @@ export function checkAuthorization(
       ok: false,
       reason: 'wrong_network',
       detail: `Payments settle on ${expectedNetwork}, got "${accepted.network}".`,
+    };
+  }
+
+  // The token has to be the offered one too (x402 v2, 5.1.2). Absent on a v1
+  // payment, which has no field for it; the signature covers it there.
+  const { usdc } = paymentNetwork(expectedNetwork);
+  if (accepted.asset !== undefined && String(accepted.asset).toLowerCase() !== usdc.address.toLowerCase()) {
+    return {
+      ok: false,
+      reason: 'wrong_asset',
+      detail: `Payments are taken in USDC (${usdc.address}), got "${String(accepted.asset).slice(0, 60)}".`,
     };
   }
 
@@ -251,6 +261,9 @@ export function checkAuthorization(
  * The 402 challenge and the settle call must describe the same obligation. They
  * were written out separately at first; one function means they cannot drift
  * into disagreeing about price, recipient or asset.
+ *
+ * Asset and signing domain follow from `network` (network.ts), so an offer
+ * cannot name one chain and the token of another.
  */
 export function buildPaymentRequirements(
   path: string,
@@ -265,14 +278,15 @@ export function buildPaymentRequirements(
   // anything else with "must match one of [x402V2PaymentPayload,
   // x402V1PaymentPayload]".
   void path;
+  const { usdc } = paymentNetwork(network);
   return {
     scheme: 'exact',
     network,
-    asset: USDC_CONTRACT_BASE,
+    asset: usdc.address,
     amount: String(Math.round(price * 10 ** USDC_DECIMALS)),
     payTo,
     maxTimeoutSeconds: 300,
-    extra: { name: 'USD Coin', version: '2' },
+    extra: { name: usdc.name, version: usdc.version },
   };
 }
 

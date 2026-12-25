@@ -16,3 +16,6 @@ coverage/
 scripts/active_wallets.json
 scripts/radar_store.json
 data/radar_store.json
+
+# Events feed (written by agents/moltguard.py scan-events of moltrust-api)
+data/moltguard_events.json

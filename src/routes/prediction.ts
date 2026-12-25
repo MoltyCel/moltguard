@@ -1,23 +1,73 @@
 import { Hono } from "hono";
-import { fetchWalletActivity } from "../services/polymarket-wallet.js";
+import { fetchFirstTradeAt, fetchWalletActivity, type WalletActivity } from "../services/polymarket-wallet.js";
+import { PLATFORM, refusePlatform } from "../services/prediction-platform.js";
 import { calculatePredictionScore } from "../services/prediction-scoring.js";
 import * as db from "../services/prediction-db.js";
+import { MAX_RECORD_AGE_DAYS, checkTrackRecord } from "../services/prediction-freshness.js";
 import { createJWS } from "../services/credential.js";
 import { PredictionTrackCredentialType } from "../schemas/PredictionTrackCredential.js";
-import { query as dbQuery } from "../services/db.js";
 import { resolveAAE } from "../lib/aae.js";
+import { internalError } from "../lib/internal-error.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
+import { REVOCATION_UNAVAILABLE, revocationsAmong, type Revocation } from "../services/revocation.js";
 
 const prediction = new Hono();
+
+const SYNC_MESSAGE: Record<Exclude<WalletActivity["status"], "ok">, string> = {
+  no_activity: "Wallet registered. Polymarket has no trades for this address.",
+  shared_account: "Wallet registered. Polymarket reports this wallet together with others of the same account, so its result cannot be told apart.",
+  source_unavailable: "Wallet registered. Polymarket did not answer as expected; the stored record is unchanged. Try again later.",
+};
+
+// A record outlasts a revocation of the DID its wallet is bound to, so every
+// answer that shows both names it (docs/invariants/rating-names-revocation.md).
+// Null when the registry could not be asked.
+const revokedAmong = (wallets: { linked_did: string | null }[]): Promise<Map<string | null, Revocation> | null> =>
+  revocationsAmong(wallets.map((w) => w.linked_did)).catch(() => null);
+
+const running = new Map<string, Promise<WalletActivity["status"]>>();
+
+/**
+ * Read the wallet from Polymarket and store the record. Calls for a wallet
+ * that is being synced wait for that sync: two at once could both add the
+ * same market.
+ */
+function syncWallet(address: string): Promise<WalletActivity["status"]> {
+  const key = address.toLowerCase();
+  const current = running.get(key);
+  if (current) return current;
+  const sync = (async () => {
+    const activity = await fetchWalletActivity(key);
+    if (activity.status !== "ok") return activity.status;
+    const { totalBets, totalVolume, netPnl, lastTradeAt, markets } = activity.record;
+    const stats = { totalBets, totalVolume, netPnl };
+    // Events first. If they cannot be stored, the figures and the date of the
+    // last sync stay as they were.
+    await db.saveMarketEvents(key, markets.map((m) => ({
+      market_id: m.marketId,
+      market_question: m.question,
+      outcome: m.outcome,
+      position: m.position,
+      amount_in: m.amountIn,
+      event_timestamp: m.lastTradeAt,
+    })));
+    await db.updateWalletStats(key, stats, calculatePredictionScore({ ...stats, lastTradeDate: lastTradeAt }));
+    return activity.status;
+  })().finally(() => running.delete(key));
+  running.set(key, sync);
+  return sync;
+}
 
 // POST /prediction/wallet-link
 prediction.post("/wallet-link", async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
-  const { address, platform = "polymarket", did, proof, walletSignature } = body;
+  const { address, platform, did, proof, walletSignature } = body;
   if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
     return c.json({ error: "Invalid wallet address" }, 400);
   }
+  const refused = refusePlatform(platform);
+  if (refused) return c.json(refused, 400);
   if (did !== undefined && did !== null && (typeof did !== "string" || !did)) {
     return c.json({ error: "invalid_field", message: "did must be a non-empty string" }, 400);
   }
@@ -37,67 +87,48 @@ prediction.post("/wallet-link", async (c) => {
     }
   }
 
-  let wallet = await db.upsertWallet(address, platform);
+  let wallet = await db.upsertWallet(address);
   if (did) {
     wallet = (await db.setLinkedDid(address, did)) ?? wallet;
   }
+  // A DID bound by this call has just been checked by requireHolderBinding.
+  const revoked = did ? new Map<string | null, Revocation>() : await revokedAmong([wallet]);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+  const didRevoked = revoked.get(wallet.linked_did) ?? null;
 
-  // Sync from Polymarket
-  const activity = await fetchWalletActivity(address);
-  if (activity && activity.trades.length > 0) {
-    const totalBets = activity.trades.length;
-    // `wins` and `losses` were computed here from a fixed quota — 55 % of trades
-    // if PnL was positive, 40 % otherwise. There is no source for either on this
-    // server: fetchWalletActivity returns no outcome and the event rows below
-    // store `outcome: undefined` on purpose. Both fields are gone, and with
-    // them the winRate component of predictionScore.
-
-    const events = activity.trades.map((t) => ({
-      wallet_address: address,
-      market_id: t.market,
-      market_question: undefined,
-      platform,
-      outcome: undefined,
-      amount_in: t.size * t.price,
-      amount_out: undefined,
-      position: t.side,
-      event_timestamp: t.timestamp || undefined,
-    }));
-
-    const stats = {
-      totalBets,
-      totalVolume: activity.totalVolume,
-      netPnl: activity.pnl,
-    };
-
-    const lastDate = activity.trades[0]?.timestamp || null;
-    const scoreResult = calculatePredictionScore({ ...stats, lastTradeDate: lastDate });
-
-    await db.updateWalletStats(address, stats, scoreResult);
-    await db.insertMarketEvents(events);
-
+  // `wins` and `losses` were computed here from a fixed quota — 55 % of trades
+  // if PnL was positive, 40 % otherwise. Both fields are gone, and with them the
+  // winRate component of predictionScore.
+  const syncStatus = await syncWallet(address);
+  if (syncStatus === "ok") {
     const updated = await db.getWallet(address);
     return c.json({
       address: updated!.address,
-      platform: updated!.platform,
+      platform: PLATFORM,
       linked_did: updated!.linked_did,
+      didRevoked,
       predictionScore: updated!.prediction_score,
       totalBets: updated!.total_bets,
       totalVolume: parseFloat(String(updated!.total_volume)),
       netPnl: parseFloat(String(updated!.net_pnl)),
       scoreBreakdown: updated!.score_breakdown,
+      lastSynced: updated!.last_synced,
       synced: true,
+      syncStatus,
     });
   }
 
   return c.json({
     address: wallet.address,
-    platform: wallet.platform,
+    platform: PLATFORM,
     linked_did: wallet.linked_did,
+    didRevoked,
     predictionScore: wallet.prediction_score,
     totalBets: wallet.total_bets,
+    lastSynced: wallet.last_synced,
     synced: false,
-    message: "Wallet registered. Polymarket sync failed or no activity found.",
+    syncStatus,
+    message: SYNC_MESSAGE[syncStatus],
   });
 });
 
@@ -113,24 +144,28 @@ prediction.get("/wallet/:address", async (c) => {
     return c.json({ error: "Wallet not found. Use POST /prediction/wallet-link first." }, 404);
   }
 
+  const revoked = await revokedAmong([wallet]);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+
   const events = await db.getWalletEvents(address, 10);
 
   return c.json({
     address: wallet.address,
-    platform: wallet.platform,
+    platform: PLATFORM,
     linked_did: wallet.linked_did,
+    didRevoked: revoked.get(wallet.linked_did) ?? null,
     predictionScore: wallet.prediction_score,
     scoreBreakdown: wallet.score_breakdown,
     totalBets: wallet.total_bets,
     totalVolume: parseFloat(String(wallet.total_volume)),
     netPnl: parseFloat(String(wallet.net_pnl)),
     lastSynced: wallet.last_synced,
-    recentEvents: events.map((e: any) => ({
+    recentEvents: events.map((e) => ({
       marketId: e.market_id,
       question: e.market_question,
+      outcome: e.outcome,
       position: e.position,
       amountIn: e.amount_in ? parseFloat(String(e.amount_in)) : null,
-      outcome: e.outcome,
       timestamp: e.event_timestamp,
     })),
   });
@@ -140,22 +175,14 @@ prediction.get("/wallet/:address", async (c) => {
 prediction.get("/integrity/:market_id", async (c) => {
   const marketId = c.req.param("market_id");
 
-  let walletData: any[] = [];
+  let walletData: db.MarketWallet[] = [];
   try {
-    const result = await dbQuery(
-      `SELECT pw.address, pw.prediction_score, pw.linked_did, pw.total_bets,
-              pme.position, pme.amount_in
-       FROM prediction_market_events pme
-       JOIN prediction_wallets pw ON pw.address = pme.wallet_address
-       WHERE pme.market_id = $1
-       ORDER BY pw.prediction_score DESC
-       LIMIT 20`,
-      [marketId]
-    );
-    walletData = result.rows;
+    walletData = await db.getMarketWallets(marketId);
   } catch {}
 
-  const verified = walletData.filter((w) => w.linked_did).length;
+  const revoked = await revokedAmong(walletData);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+  const verified = walletData.filter((w) => w.linked_did && !revoked.has(w.linked_did)).length;
   const totalWallets = walletData.length;
   const avgScore = totalWallets > 0
     ? Math.round(walletData.reduce((s, w) => s + w.prediction_score, 0) / totalWallets)
@@ -178,6 +205,7 @@ prediction.get("/integrity/:market_id", async (c) => {
     topParticipants: walletData.slice(0, 10).map((w) => ({
       address: w.address,
       did: w.linked_did,
+      didRevoked: revoked.get(w.linked_did) ?? null,
       predictionScore: w.prediction_score,
       position: w.position,
       amountIn: w.amount_in ? parseFloat(String(w.amount_in)) : null,
@@ -191,17 +219,21 @@ prediction.get("/leaderboard", async (c) => {
   const offset = parseInt(c.req.query("offset") || "0");
 
   const entries = await db.getLeaderboard(limit, offset);
+  const revoked = await revokedAmong(entries);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
 
   return c.json({
     entries: entries.map((w, i) => ({
       rank: offset + i + 1,
       address: w.address,
       did: w.linked_did,
+      didRevoked: revoked.get(w.linked_did) ?? null,
       predictionScore: w.prediction_score,
       totalBets: w.total_bets,
       totalVolume: parseFloat(String(w.total_volume)),
       netPnl: parseFloat(String(w.net_pnl)),
       scoreBreakdown: w.score_breakdown,
+      lastSynced: w.last_synced,
     })),
     total: entries.length,
   });
@@ -219,6 +251,8 @@ vcPredictionRoute.post("/issue", async (c) => {
   if (!did || typeof did !== "string") {
     return c.json({ error: "missing_field", message: "did is required: the credential is issued to this DID and no other" }, 400);
   }
+  const refused = refusePlatform(body.platform);
+  if (refused) return c.json(refused, 400);
 
   // The subject is the DID in the body, and only after the caller has shown
   // that it controls both the wallet whose record is signed and that DID. The
@@ -229,15 +263,20 @@ vcPredictionRoute.post("/issue", async (c) => {
     return c.json({ error: walletProof.error, message: walletProof.detail }, walletProof.status as any);
   }
 
-  const wallet = await db.getWallet(address);
-  if (!wallet || wallet.prediction_score === 0) {
-    return c.json({ error: "Wallet not found or has no prediction data. Link first via POST /prediction/wallet-link." }, 404);
+  const record = checkTrackRecord(await db.getWallet(address));
+  if (!record.ok) {
+    return c.json({ error: record.error, message: record.detail, maxAgeDays: MAX_RECORD_AGE_DAYS }, record.status);
   }
+  const { wallet } = record;
 
   const pop = await requireHolderBinding(did, proof);
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }
+
+  // The figures cover the whole history of the wallet, so the period starts with
+  // its first trade. Without a usable answer the credential names no start.
+  const firstTradeAt = await fetchFirstTradeAt(address);
 
   const now = new Date().toISOString();
   const credential = {
@@ -249,7 +288,7 @@ vcPredictionRoute.post("/issue", async (c) => {
     credentialSubject: {
       id: did,
       wallet: wallet.address,
-      platform: wallet.platform,
+      platform: PLATFORM,
       predictionScore: wallet.prediction_score,
       scoreBreakdown: wallet.score_breakdown,
       trackRecord: {
@@ -258,8 +297,8 @@ vcPredictionRoute.post("/issue", async (c) => {
         netPnl: parseFloat(String(wallet.net_pnl)),
       },
       period: {
-        from: wallet.created_at,
-        to: now,
+        ...(firstTradeAt && { from: firstTradeAt }),
+        to: record.syncedAt,
       },
       authorizationEnvelope: resolveAAE('did:web:moltrust.ch', did, authorizationEnvelope, 90 * 86400),
     },
@@ -268,8 +307,8 @@ vcPredictionRoute.post("/issue", async (c) => {
   try {
     const jws = await createJWS(credential);
     return c.json({ credential, jws });
-  } catch (err: any) {
-    return c.json({ error: "VC signing failed", message: err.message }, 500);
+  } catch (err) {
+    return internalError(c, "vc/prediction/issue", err);
   }
 });
 

@@ -52,10 +52,8 @@ function pruneOccasionally(): void {
   lastPrune = now;
   query(`DELETE FROM gate_decisions WHERE ts < now() - interval '${RETENTION_DAYS} days'`)
     .catch((err) => console.warn(`[gate-log] prune failed: ${(err as Error).message}`));
-  if (sourcesReady) {
-    query(`DELETE FROM gate_sources WHERE ts < now() - interval '${RETENTION_DAYS} days'`)
-      .catch((err) => console.warn(`[gate-log] prune failed: ${(err as Error).message}`));
-  }
+  query(`DELETE FROM gate_sources WHERE ts < now() - interval '${RETENTION_DAYS} days'`)
+    .catch((err) => console.warn(`[gate-log] prune failed: ${(err as Error).message}`));
 }
 
 export interface GateDecisionRow {
@@ -84,40 +82,12 @@ export interface GateDecisionRow {
   net?: string | null;
 }
 
-let sourcesReady: Promise<void> | null = null;
-
-/**
- * Created on first use, like x402_free_calls: no manual migration step that a
- * deploy could miss. Pruned with gate_decisions.
- */
-function ensureSources(): Promise<void> {
-  if (!sourcesReady) {
-    sourcesReady = query(`
-      CREATE TABLE IF NOT EXISTS gate_sources (
-        ts     TIMESTAMPTZ NOT NULL DEFAULT now(),
-        net    TEXT NOT NULL,
-        reason TEXT NOT NULL,
-        did    TEXT
-      );
-      CREATE INDEX IF NOT EXISTS gate_sources_net_ts ON gate_sources (net, ts);
-      COMMENT ON TABLE gate_sources IS
-        'One row per gate decision with the caller network (ops ADOPT-6-NUDGE). Written by moltguard src/services/gateLog.ts.';
-    `).then(() => undefined, (err) => {
-      sourcesReady = null;
-      throw err;
-    });
-  }
-  return sourcesReady;
-}
-
 function recordSource(row: GateDecisionRow): void {
   if (!row.net) return;
-  ensureSources()
-    .then(() => query(
-      `INSERT INTO gate_sources (net, reason, did) VALUES ($1, $2, $3)`,
-      [row.net, row.reason, row.did ?? null],
-    ))
-    .catch(complain);
+  query(
+    `INSERT INTO gate_sources (net, reason, did) VALUES ($1, $2, $3)`,
+    [row.net, row.reason, row.did ?? null],
+  ).catch(complain);
 }
 
 /**

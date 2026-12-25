@@ -1,7 +1,9 @@
 // MT Skill Verification routes — audit, issue, verify endpoints
 import { Hono } from 'hono';
+import { internalError } from '../lib/internal-error.js';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
+import { REVOCATION_UNAVAILABLE, revocationOf, type Revocation } from '../services/revocation.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,
@@ -153,7 +155,7 @@ app.get('/skill/audit', async (c) => {
     if (e instanceof SkillFetchError) {
       return c.json({ error: e.code, message: e.message }, e.status);
     }
-    return c.json({ error: 'audit_failed', message: e.message }, 500);
+    return internalError(c, 'skill/audit', e);
   }
 });
 
@@ -270,7 +272,7 @@ app.post('/vc/skill/issue', async (c) => {
     if (e instanceof SkillFetchError) {
       return c.json({ error: e.code, message: e.message }, e.status);
     }
-    return c.json({ error: 'issuance_failed', message: e.message }, 500);
+    return internalError(c, 'vc/skill/issue', e);
   }
 });
 
@@ -333,9 +335,19 @@ app.get('/skill/verify/:skillHash', async (c) => {
   // Check expiry
   const expired = new Date(vc.expirationDate) < new Date();
 
+  // The author's DID can be revoked while the credential still holds. No verdict
+  // when that cannot be read.
+  let authorRevoked: Revocation | null;
+  try {
+    authorRevoked = await revocationOf(vc.credentialSubject.id);
+  } catch {
+    return c.json({ verified: null, error: 'revocation_status_unavailable' }, 503);
+  }
+
   return c.json({
-    verified: !expired,
+    verified: !expired && !authorRevoked,
     expired,
+    authorRevoked,
     credential: vc,
   });
 });
@@ -345,8 +357,16 @@ app.get('/skill/verify/did/:did', async (c) => {
   const did = decodeURIComponent(c.req.param('did'));
   const vcs = await getVCsByAuthor(did);
 
+  let authorRevoked: Revocation | null;
+  try {
+    authorRevoked = await revocationOf(did);
+  } catch {
+    return c.json(REVOCATION_UNAVAILABLE, 503);
+  }
+
   return c.json({
     authorDID: did,
+    authorRevoked,
     credentials: vcs,
     total: vcs.length,
   });

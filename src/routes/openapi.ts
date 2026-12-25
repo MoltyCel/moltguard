@@ -1,14 +1,15 @@
 // Discovery surface for /guard/*.
 // /openapi.json: OpenAPI 3.1, spec content in src/openapi/spec.ts (hand-curated,
-// see SPEC §9.1 Variante III).
+// see SPEC §9.1 Variante III), market id examples from src/openapi/market-examples.ts.
 // /mcp: a pointer to the MCP server, which is not here.
 
 import { Hono } from 'hono';
+import { withMarketExamples } from '../openapi/market-examples.js';
 import { spec } from '../openapi/spec.js';
 
 const app = new Hono();
 
-app.get('/openapi.json', (c) => c.json(spec));
+app.get('/openapi.json', (c) => c.json(withMarketExamples(spec)));
 
 /** Where the MolTrust MCP server answers (streamable HTTP), and its card. */
 export const MCP_ENDPOINT = 'https://api.moltrust.ch/mcp';

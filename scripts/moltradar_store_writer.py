@@ -11,8 +11,9 @@ disclosed fact about wallet control, not an accusation of manipulation.
 Input : active_wallets.json {active:{wallet:value}, op_of:{wallet:operator}}
 Output: radar_store.json
 """
-import json,urllib.request,concurrent.futures as cf,datetime as dt
+import json,datetime as dt
 from collections import defaultdict
+from polymarket_data import for_each, positions
 
 # junk / non-operator addresses to exclude from clustering
 DENYLIST = {
@@ -20,32 +21,26 @@ DENYLIST = {
     "0x000000000000000000000000000000000000dead",
 }
 
-def get(u):
-    try: return json.load(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"}),timeout=12))
-    except: return []
-def positions(a):
-    d=get(f"https://data-api.polymarket.com/positions?user={a}"); return a,(d if isinstance(d,list) else [])
-
 def build(active_path="active_wallets.json", out="radar_store.json", min_wallets=5):
     A=json.load(open(active_path)); active=list(A["active"]); op_of=A["op_of"]
     today=dt.date.today()
     mkt=defaultdict(lambda:defaultdict(lambda:{"wallets":set(),"net":0.0,"val":0.0,"q":"","slug":"","end":""}))
-    with cf.ThreadPoolExecutor(max_workers=16) as ex:
-        for a,plist in ex.map(positions,active):
-            o=op_of.get(a,a)
-            if o.lower() in DENYLIST or a.lower() in DENYLIST: continue
-            for p in plist:
-                red=p.get("redeemable"); end=(p.get("endDate") or "")[:10]
-                fut=False
-                try: fut=dt.date.fromisoformat(end)>=today
-                except: pass
-                if not ((red is False) or (red is None and fut)): continue
-                cid=p.get("conditionId")
-                if not cid: continue
-                out_=(p.get("outcome") or "").lower(); sz=float(p.get("size") or 0)
-                signed=sz if out_ in("yes","up","over") else -sz if out_ in("no","down","under") else sz
-                c=mkt[cid][o]; c["wallets"].add(a); c["net"]+=signed; c["val"]+=float(p.get("currentValue") or 0)
-                c["q"]=p.get("title","") or c["q"]; c["slug"]=p.get("slug","") or c["slug"]; c["end"]=end or c["end"]
+    for a,plist in for_each(positions,active):
+        o=op_of.get(a,a)
+        if o.lower() in DENYLIST or a.lower() in DENYLIST: continue
+        for p in plist:
+            red=p.get("redeemable"); end=(p.get("end_date") or "")[:10]
+            if end=="1970-01-01": end=""   # v2 for "no end date"
+            fut=False
+            try: fut=dt.date.fromisoformat(end)>=today
+            except ValueError: pass
+            if not ((red is False) or (red is None and fut)): continue
+            cid=p.get("condition_id")
+            if not cid: continue
+            out_=(p.get("outcome") or "").lower(); sz=float(p.get("current_size") or 0)
+            signed=sz if out_ in("yes","up","over") else -sz if out_ in("no","down","under") else sz
+            c=mkt[cid][o]; c["wallets"].add(a); c["net"]+=signed; c["val"]+=float(p.get("current_value") or 0)
+            c["q"]=p.get("title","") or c["q"]; c["slug"]=p.get("slug","") or c["slug"]; c["end"]=end or c["end"]
     markets={}
     for cid,ops in mkt.items():
         identified=sum(len(c["wallets"]) for c in ops.values())
