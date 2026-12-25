@@ -446,19 +446,17 @@ export const spec: OpenAPIV3_1.Document = {
           authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked. In the answer for a skillHash verified is false then', additionalProperties: true },
           skillHash: { type: 'string' },
           credential: { type: ['object', 'null'], additionalProperties: true },
-          anchor_tx: { type: ['string', 'null'] },
           issuanceDate: { type: ['string', 'null'], format: 'date-time' },
         },
       },
       SkillAnchorResult: {
         type: 'object',
-        description: 'On-chain anchor lookup for a skillHash.',
+        description: 'On-chain anchor lookup for a skillHash. The transaction is on Base mainnet, its calldata is "MolTrust/SkillVC/1 SHA256:<64 hex of the skill hash>".',
         properties: {
           skillHash: { type: 'string' },
-          anchored: { type: 'boolean' },
-          tx: { type: ['string', 'null'] },
-          block: { type: ['integer', 'null'] },
-          network: { type: 'string', example: 'base' },
+          anchored: { type: 'boolean', description: 'false as long as no transaction is mined, and for a hash without a credential' },
+          anchor_tx: { type: ['string', 'null'], description: 'Transaction hash' },
+          anchor_block: { type: ['string', 'null'], description: 'Block number, as a string' },
         },
       },
       AuditChecks: {
@@ -479,6 +477,17 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         description: 'Issued W3C VC — VerifiedSkillCredential type.',
         additionalProperties: true,
+        properties: {
+          anchor: {
+            type: 'object',
+            description: 'Next to the credential, not part of what is signed. pending: the credential is stored and its anchor transaction follows, usually within minutes; read it with GET /skill/anchor/{skillHash}. failed: the credential was not stored and will not be anchored.',
+            properties: {
+              status: { type: 'string', enum: ['pending', 'failed'] },
+              tx: { type: 'null', description: 'Always null: at issuance there is no transaction yet' },
+              reason: { type: 'string' },
+            },
+          },
+        },
       },
       HolderProof: {
         type: 'object',
@@ -1214,7 +1223,7 @@ export const spec: OpenAPIV3_1.Document = {
       post: {
         tags: ['skill-verification'],
         summary: 'Issue a VerifiedSkillCredential (paid)',
-        description: 'Premium VC issuance. Anchors hash on-chain (Base L2). Returns W3C VC with Ed25519 JWS proof. Body: authorDID and repositoryUrl, an https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md file); other hosts, redirects off those hosts and names that resolve to non-public addresses are refused with 400. '
+        description: 'Premium VC issuance. Returns W3C VC with Ed25519 JWS proof. The skill hash is anchored on Base L2 after issuance, usually within minutes (GET /skill/anchor/{skillHash}). Body: authorDID and repositoryUrl, an https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md file); other hosts, redirects off those hosts and names that resolve to non-public addresses are refused with 400. '
           + 'Since 2026-12-16 the body also carries proof (HolderProof) for authorDID, and authorDID must equal the author: field of the SKILL.md frontmatter. '
           + 'Without proof 401; a DID the caller cannot sign for 401 or 403; author mismatch 403; no author declared 422. Refusals are not charged.',
         operationId: 'issueSkillVC',
@@ -1227,9 +1236,14 @@ export const spec: OpenAPIV3_1.Document = {
         responses: {
           '201': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VerifiedSkillCredential' } } } },
           '401': { description: 'proof missing, or signature invalid for authorDID' },
-          '403': { description: 'nonce issued for another DID, or authorDID is not the declared author' },
-          '409': { description: 'credential already issued for this skill hash, or nonce already used' },
+          '403': { description: 'nonce issued for another DID, authorDID is not the declared author, or the file did not pass the audit' },
+          '404': { description: 'no SKILL.md in the repository' },
+          '409': { description: 'credential already issued or just being issued for this skill hash, or nonce already used' },
+          '413': { description: 'SKILL.md is over the size limit' },
           '422': { description: 'SKILL.md frontmatter names no author' },
+          '429': { description: 'too many requests in the last hour that ended without a settled payment; Retry-After says when to come back' },
+          '502': { description: 'GitHub could not be reached' },
+          '503': { description: 'the holder proof or the skill could not be checked right now' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         },
       },

@@ -21,7 +21,8 @@ An `authorizationEnvelope` that asks for more than we grant is one of these
 refusals: 400 `envelope_refused` with the `field`.
 
 A new check on the body goes into the function of its route. For
-`POST /api/credential/issue` see credential-refused-before-charge.md.
+`POST /api/credential/issue` see credential-refused-before-charge.md, for what
+the SKILL.md decides skill-file-before-charge.md.
 
 The test `src/invariants/issuance-refused-before-charge.test.ts` runs the real
 routes behind the precheck and the x402 middleware and checks:

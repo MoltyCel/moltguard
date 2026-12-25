@@ -148,7 +148,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/services/salesguard-db.ts | getResellerAuthorizations | FROM resellers | reader | - | returns the rows; every caller has its own row |
 | src/services/salesguard-db.ts | getResellersByBrand | FROM resellers | reader | - | returns the rows; no caller today |
 | src/services/skill.ts | getAnchorInfo | FROM skill_credentials | exempt | - | reads the anchor transaction only |
-| src/routes/skill.ts | POST /vc/skill/issue | getVCByHash( | exempt | - | refuses a second credential for the same hash with 409; holder binding has run before |
+| src/services/skill-file.ts | alreadyIssued | getVCByHash( | exempt | - | refuses a second credential for the same hash with 409; holder binding has run before |
 | src/routes/skill.ts | GET /skill/vet-free/:skillHash | credentialExistsForHash( | exempt | - | says that a credential exists and points to /skill/verify for the verdict |
 | src/routes/skill.ts | GET /skill/verify/did/:did | getVCsByAuthor( | exempt | - | lists the stored credentials of a DID and gives no verdict on them |
 | src/services/salesguard.ts | verifyProduct | getProduct( | exempt | - | never answers `verified: true`, see salesguard-brand-mark.md |

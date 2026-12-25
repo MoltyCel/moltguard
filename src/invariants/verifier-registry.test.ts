@@ -219,6 +219,15 @@ export const REGISTRY: Entry[] = [
       nonce: 'compared:checkHolderProof (unused challenge of this DID)',
     },
   },
+  {
+    // The same proof once more, after the SKILL.md has been read and before settlement.
+    id: 'issuance-skill-file', file: 'src/middleware/issuance-proof.ts', fn: 'issueForSkillFile',
+    signed: [],
+    trusted: {
+      did: 'compared:checkHolderProof (key on record for the subject DID) and the author the SKILL.md names',
+      nonce: 'compared:checkHolderProof (unused challenge of this DID)',
+    },
+  },
 
   // --- wallet proofs --------------------------------------------------------------------
   {
