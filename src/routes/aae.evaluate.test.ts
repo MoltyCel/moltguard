@@ -139,6 +139,14 @@ describe('GET /vc/aae/evaluate refuses with a status and a reason', () => {
     await refused({ credentialId: HASH, did: DID, action: '' }, 400, 'missing_param');
   });
 
+  it.each([
+    ['amount', 'abc'], ['amount', 'NaN'], ['amount', '$5000'], ['amount', '-1'], ['amount', ''],
+    ['counterpartyScore', 'abc'], ['counterpartyScore', '101'], ['counterpartyScore', ''],
+  ])('%s=%j, which no limit could be compared with', async (name, value) => {
+    await issue();
+    await refused({ credentialId: HASH, did: DID, [name]: value }, 400, 'invalid_param');
+  });
+
   it('database unavailable', async () => {
     db.down = true;
     await refused({ credentialId: HASH, did: DID }, 503, 'lookup_unavailable');

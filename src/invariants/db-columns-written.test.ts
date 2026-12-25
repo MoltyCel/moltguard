@@ -22,6 +22,7 @@ const WRITTEN_ELSEWHERE: Columns = {
   agent_payer: { did: API + 'accounts.py', payer_ref: API + 'accounts.py' },
   agents: {
     did: API + 'main.py, registration',
+    public_key_hex: API + 'main.py, registration and key change',
     revoked_at: API + 'main.py, revocation of a DID',
     revocation_reason: API + 'main.py, revocation of a DID',
     wallet_address: API + 'main.py, wallet binding',
@@ -58,11 +59,13 @@ const WRITTEN_ELSEWHERE: Columns = {
     settlement_outcome: 'moltrust-api agents/outcome_tracker.py',
     verdict: 'moltrust-api agents/outcome_tracker.py',
   },
-  resellers: { created_at: DEFAULT },
+  resellers: { id: DEFAULT, created_at: DEFAULT },
   skill_credentials: { issued_at: DEFAULT },
   trust_score_cache: { did: API + 'swarm/trust_score.py' },
   vc_challenges: { id: DEFAULT },
+  x402_authorizations: { seen_at: DEFAULT },
   x402_free_calls: { id: DEFAULT, ts: DEFAULT },
+  x402_receipts: { seen_at: DEFAULT },
 };
 
 // Reads without a writer that this check found on 2026-12-23 and that are still
@@ -98,7 +101,7 @@ function sqlText(e: ts.Expression): string | null {
   return null;
 }
 
-const IS_SQL = /^\s*(SELECT\s|INSERT\s+INTO\s|UPDATE\s+\w+\s+SET\s|DELETE\s+FROM\s|WITH\s+\w+\s+AS\s*\()/i;
+const IS_SQL = /^\s*(SELECT\s|INSERT\s+INTO\s|UPDATE\s+\w+\s+(?:(?:AS\s+)?\w+\s+)?SET\s|DELETE\s+FROM\s|WITH\s+\w+\s+AS\s*\()/i;
 
 function statements(name: string, text: string): Statement[] {
   const src = ts.createSourceFile(name, text, ts.ScriptTarget.ES2022, true);
@@ -127,6 +130,9 @@ function parse(raw: string): Parsed {
     .replace(/::\s*\w+(\[\])?/g, ' ').replace(/\$\d+/g, ' ? ').toLowerCase();
   const writes: Parsed['writes'] = [];
   const aliases = new Map<string, string>();
+  // WITH x AS (…): x is no table. A column read from it is one of the tables inside.
+  const steps = new Set(/^\s*with\b/.test(sql)
+    ? [...sql.matchAll(/(?:\bwith\s+|,\s*)(\w+)\s+as\s*\(/g)].map((m) => m[1]) : []);
 
   const insert = /insert\s+into\s+(\w+)\s*\(([^)]*)\)/.exec(sql);
   if (insert) {
@@ -139,23 +145,28 @@ function parse(raw: string): Parsed {
     aliases.set(m[1], m[1]);
     if (m[2] && !KEYWORDS.has(m[2])) aliases.set(m[2], m[1]);
   }
-  const target = insert?.[1] ?? /\bupdate\s+(\w+)\s+set\b/.exec(sql)?.[1];
   // SET a = …, b = …: the names on the left are filled, not read.
-  sql = sql.replace(/\bset\b([\s\S]*?)(?=\bwhere\b|\breturning\b|$)/g, (_all, list: string) =>
-    ' set ' + list.replace(/(^|,)\s*(\w+)\s*=(?!=)/g, (_a, sep: string, col: string) => {
+  sql = sql.replace(/\bset\b([\s\S]*?)(?=\bwhere\b|\breturning\b|$)/g, (_all, list: string, at: number, whole: string) => {
+    // ON CONFLICT DO UPDATE names no table and means the one of the INSERT.
+    const target = /\bupdate\s+(\w+)(?:\s+(?:as\s+)?\w+)?\s*$/.exec(whole.slice(0, at))?.[1] ?? insert?.[1];
+    return ' set ' + list.replace(/(^|,)\s*(\w+)\s*=(?!=)/g, (_a, sep: string, col: string) => {
       if (target) writes.push([target, col]);
       return `${sep} ? =`;
-    }));
+    });
+  });
 
   const own = new Set([...sql.matchAll(/\bas\s+([a-z_]\w*)/g)].map((m) => m[1]));
+  const tables = [...new Set(aliases.values())].filter((t) => !steps.has(t));
   const reads: Parsed['reads'] = [];
   for (const m of sql.matchAll(/(?<![\w.])(?:([a-z_]\w*)\s*\.\s*)?([a-z_]\w*|\*)(?!\w|\s*\(|\s*\.)/g)) {
     const [, alias, column] = m;
     if (column === '*' || alias === 'excluded') continue;
-    if (alias) {
+    if (alias && steps.has(aliases.get(alias) ?? alias)) {
+      if (!own.has(column)) reads.push({ column, tables });
+    } else if (alias) {
       reads.push({ column, tables: [aliases.get(alias) ?? alias] });
-    } else if (!KEYWORDS.has(column) && !aliases.has(column) && !own.has(column)) {
-      reads.push({ column, tables: [...new Set(aliases.values())] });
+    } else if (!KEYWORDS.has(column) && !aliases.has(column) && !own.has(column) && !steps.has(column)) {
+      reads.push({ column, tables });
     }
   }
   return { writes, reads };
@@ -192,12 +203,17 @@ const FIRES: Record<string, [string, string]> = {
   'in a template': ['q(`SELECT envelope FROM notes ${w}`);', 'notes.envelope'],
   'in a joined string': ["q('SELECT envelope FROM notes WHERE ' + col + ' = $1');", 'notes.envelope'],
   'filled in another table only': ["q('INSERT INTO other (envelope) VALUES ($1)'); q('SELECT envelope FROM notes');", 'notes.envelope'],
+  'inside a WITH step': ["q('WITH a AS (SELECT envelope FROM notes) SELECT count(*) FROM a');", 'notes.envelope'],
+  'taken out of a WITH step': ["q('WITH a AS (SELECT * FROM notes) SELECT x.envelope FROM a x');", 'notes.envelope'],
+  'filled by an UPDATE of another table in the same statement': ["q('WITH a AS (UPDATE other o SET envelope = $1 RETURNING 1) INSERT INTO notes (id) SELECT 1 FROM a'); q('SELECT envelope FROM notes');", 'notes.envelope'],
   'a table nobody fills': ["q('SELECT body FROM letters');", 'letters.body'],
 };
 const SILENT: Record<string, string> = {
   'a filled column': "q('SELECT body FROM notes WHERE id = $1');",
   'filled by an UPDATE': "q('UPDATE notes SET seen = TRUE WHERE id = $1'); q('SELECT seen FROM notes');",
   'filled by an upsert': "q('INSERT INTO notes (id) VALUES ($1) ON CONFLICT (id) DO UPDATE SET seen = EXCLUDED.seen'); q('SELECT seen FROM notes');",
+  'filled by an UPDATE with an alias': "q('UPDATE notes n SET seen = TRUE WHERE n.id = $1'); q('SELECT seen FROM notes');",
+  'a filled column out of a WITH step': "q('WITH a AS (SELECT * FROM notes), b AS (SELECT count(*) AS n FROM a) SELECT a.body, b.n FROM a, b');",
   'an output name': "q('SELECT count(*)::int AS total FROM notes ORDER BY total');",
   'a value that looks like a column': "q(\"SELECT body FROM notes WHERE body = 'envelope'\");",
   'text that is no SQL': "log('selecting the envelope from the list');",

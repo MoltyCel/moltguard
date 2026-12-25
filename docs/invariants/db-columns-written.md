@@ -25,7 +25,8 @@ get shorter.
 - Whether an entry in `WRITTEN_ELSEWHERE` is still true in the other repository is
   not checked here.
 - A column read in a statement over several tables passes if one of them has it,
-  unless the statement names the table.
+  unless the statement names the table. A column taken out of a `WITH` step
+  passes if any table in the statement has it.
 
 ## Origin
 
