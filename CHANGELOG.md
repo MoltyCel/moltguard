@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops FIX-OPENAPI-WALLET-ATTEST-1224)
+
+- The OpenAPI document describes `POST /api/wallet/attest` and
+  `GET /api/wallet/attest/{did}` with the fields they return, in one schema each
+  (`WalletAttestation`, `StoredWalletAttestation`). Until now both shared a
+  schema that named `ok`, `address` and `signature`; no answer had these fields,
+  and an attestation is not signed. The answers are unchanged.
+
 ## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
 
 - `GET /salesguard/reseller/verify/{reseller_did}` answers per brand. Until now
