@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops FIX-BAZAAR-CREDENTIAL-BEISPIELE-1224)
+
+- The examples in the 402 of `POST /api/credential/issue`,
+  `POST /vc/skill/issue`, `POST /vc/buyer-agent/issue` and
+  `POST /vc/travel-agent/issue` show the answer the route returns: the signature
+  in `proof.jws`, `issuer` as an object, `expirationDate`, and the `@context`
+  and `type` of the credential. Until now they showed `jws` at the top level and
+  `issuer` as a text.
+- The example requests for the buyer and the travel agent carry `proof`, the
+  travel one also `travelers`. Both routes require them and refused the example
+  as it stood. The routes are unchanged.
+
 ## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
 
 - `GET /salesguard/reseller/verify/{reseller_did}` answers per brand. Until now
