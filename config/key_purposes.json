@@ -93,23 +93,6 @@
         "how": "Set there under internal-quota-token, with the date. Replace the value and restart both services. In between, forwarded checks also count on MoltGuard's own quota."
       }
     },
-    "skill-anchor": {
-      "description": "Sends the anchor transaction of a skill credential on Base. Off unless SKILL_ANCHOR_ENABLED is set.",
-      "algorithm": "ECDSA over secp256k1 (Ethereum transaction)",
-      "storage": "~/.moltrust_secrets on the server; the key belongs to moltrust-api",
-      "variables": {
-        "BASE_WRITE_KEY": {
-          "src/services/skill.ts": "the only reader",
-          "src/childEnv.ts": "names it to keep it out of child processes; does not read it"
-        }
-      },
-      "signs_in": ["src/services/skill.ts"],
-      "not_for": "Payments, credentials.",
-      "rotation": {
-        "register": "MoltyCel/moltrust-api:config/key_purposes.json",
-        "how": "Set there under ipr-anker. MoltGuard reads the new value after a restart."
-      }
-    },
     "admin-stats": {
       "description": "Opens GET /hackathon/stats.",
       "algorithm": "Shared token, compared in constant time; no signature",

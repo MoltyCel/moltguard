@@ -17,7 +17,6 @@ export const VerifiedSkillCredentialSchema = {
       passedAt: '<ISO8601>',
       auditorVersion: '1.2.0',
     },
-    anchorTx: '0x<tx-hash>',
     issuedBy: 'did:web:moltrust.ch',
   },
 } as const;
@@ -45,7 +44,6 @@ export interface VerifiedSkillCredentialSubject {
   skillHash: string;
   repositoryUrl: string;
   audit: SkillAudit;
-  anchorTx?: string;
   issuedBy: string;
 }
 
