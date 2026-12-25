@@ -138,7 +138,7 @@ app.post('/vc/travel-agent/issue', async (c) => {
   // holds the key registered for agentDID, anyone could have a credential minted
   // for a foreign agent with arbitrary limits. Payment is not identity: the x402
   // price gates cost, not ownership.
-  const pop = await requireHolderBinding(agentDID, proof);
+  const pop = await requireHolderBinding(agentDID, proof, '/vc/travel-agent/issue');
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }

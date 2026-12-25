@@ -8,6 +8,7 @@
 
 import type { OpenAPIV3_1 } from 'openapi-types';
 import { signingKid } from '../crypto/credential-keys.js';
+import { AUTHENTICATION, HOLDER_PROOF_FORMAT, howToSign, MOLTRUST_AUDIENCE, NONCE_ONLY_UNTIL } from '../lib/holder-proof.js';
 
 export const spec: OpenAPIV3_1.Document = {
   openapi: '3.1.0',
@@ -481,12 +482,13 @@ export const spec: OpenAPIV3_1.Document = {
       },
       HolderProof: {
         type: 'object',
-        description: 'Proof of possession of the subject DID. Get a nonce from GET /vc/challenge?did=<DID>, '
-          + 'sign its hex-decoded bytes with the Ed25519 key registered for that DID. Single use, valid 5 minutes.',
+        description: `Proof of possession of the subject DID. Get a nonce from GET /vc/challenge?did=<DID> and ${howToSign('<path of the route>', MOLTRUST_AUDIENCE)}. `
+          + 'The path is the one in this document, such as /vc/skill/issue. A signature for another route, for another service or over the nonce alone is refused. '
+          + 'Single use, valid 5 minutes.',
         required: ['nonce', 'signatureB64url'],
         properties: {
           nonce: { type: 'string', description: 'hex nonce from GET /vc/challenge' },
-          signatureB64url: { type: 'string', description: 'Ed25519 signature over the nonce bytes, base64url' },
+          signatureB64url: { type: 'string', description: 'Ed25519 signature over the text, base64url' },
         },
       },
       SkillIssueRequest: {
@@ -771,8 +773,34 @@ export const spec: OpenAPIV3_1.Document = {
       HackathonStats: { type: 'object', additionalProperties: true,
         properties: { totalParticipants: { type: 'integer' }, activeKeys: { type: 'integer' } } },
       VCChallenge: { type: 'object', additionalProperties: true,
-        properties: { challenge: { type: 'string' }, nonce: { type: 'string' }, expiresAt: { type: 'string', format: 'date-time' } } },
-      VCBindingResult: { type: 'object', additionalProperties: true, properties: { verified: { type: 'boolean' } } },
+        required: ['nonce', 'expires_at', 'format', 'message'],
+        properties: {
+          nonce: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'Single use' },
+          expires_at: { type: 'string', format: 'date-time', description: '5 minutes after the request' },
+          format: { type: 'string', description: 'The text to sign, with its blanks', example: HOLDER_PROOF_FORMAT },
+          message: { type: 'string', description: 'How to fill in and sign the text' },
+        } },
+      VCBindingRequest: { type: 'object', required: ['did', 'nonce', 'signature'],
+        properties: {
+          did: { type: 'string', description: 'DID of the agent that signed' },
+          nonce: { type: 'string', description: 'hex nonce from GET /vc/challenge' },
+          signature: { type: 'string', description: 'Ed25519 signature by the agent, base64url' },
+          audience: { type: 'string', pattern: '^[\\x21-\\x7e]{1,255}$', example: 'shop.example',
+            description: 'Your own name, as the agent knows you. Take it from your configuration, never from the request of the agent. '
+              + `Required from ${NONCE_ONLY_UNTIL.toISOString()} on. Until then a request without it is answered for a signature over the nonce alone.` },
+        } },
+      VCBindingResult: { type: 'object', additionalProperties: true, required: ['binding_verified'],
+        properties: {
+          binding_verified: { type: 'boolean' },
+          did: { type: 'string' },
+          purpose: { type: ['string', 'null'], description: `${AUTHENTICATION}, or null when the request had no audience` },
+          audience: { type: ['string', 'null'], description: 'The audience the agent signed for, or null when the request had none' },
+          verified_at: { type: 'string', format: 'date-time' },
+          method: { type: 'string', example: 'ed25519-challenge-response' },
+          warning: { type: 'string', description: 'Only without audience: the agent may have given this signature to somebody else' },
+          error: { type: 'string', description: 'Only when binding_verified is false' },
+          detail: { type: 'string', description: 'Only when binding_verified is false' },
+        } },
       VCKeyRegisterResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, did: { type: 'string' } } },
     },
   },
@@ -1578,7 +1606,7 @@ export const spec: OpenAPIV3_1.Document = {
       get: { tags: ['aae-evaluation'], summary: 'Envelope of a credential, bound to a DID (free)', operationId: 'getAAEEnvelope',
         description: 'For a relying party that received a DID and a credential id from an agent (@moltrust/sdk: X-Agent-DID, X-Agent-Credential). '
           + 'Returns the authorization envelope only if the credential was issued to `did`, the envelope is bound to `did`, and neither the credential nor the DID is revoked or expired. '
-          + 'It does not prove that the caller controls the DID; use GET /vc/challenge and POST /vc/verify-binding for that.',
+          + 'It does not prove that the caller controls the DID; use GET /vc/challenge and POST /vc/verify-binding with your own name as `audience` for that.',
         parameters: [
           { name: 'credentialId', in: 'query', required: true, schema: { type: 'string' },
             description: 'Row number of a credential, or the skill hash (`sha256:` and 64 hex characters) or row id of a skill credential' },
@@ -1602,7 +1630,7 @@ export const spec: OpenAPIV3_1.Document = {
       post: { tags: ['attestation-and-hackathon'], summary: 'Issue a wallet-attestation (DID binding)', operationId: 'attestWallet',
         description: 'Body: { wallet, did?, proof?, walletSignature? }. Without `did` only the USDC balances are returned and nothing is stored. '
           + 'With `did` the attestation is stored for that DID only with two proofs over one challenge nonce from GET /vc/challenge?did=<did>: '
-          + '`proof: { nonce, signatureB64url }` signed with the key registered for the DID, and `walletSignature` (EIP-191 personal_sign by `wallet`) over '
+          + '`proof: { nonce, signatureB64url }` signed with the key registered for the DID (HolderProof), and `walletSignature` (EIP-191 personal_sign by `wallet`) over '
           + '"MolTrust prediction wallet v1\\naction: attest\\naddress: <wallet lowercase>\\ndid: <did>\\nnonce: <nonce>". Missing or invalid proofs: 4xx, nothing stored.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: { '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } } } },
@@ -1632,6 +1660,11 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/vc/challenge': {
       get: { tags: ['attestation-and-hackathon'], summary: 'Issue a challenge nonce for VC-holder binding', operationId: 'getVCChallenge',
+        description: `The holder of the DID signs this text (UTF-8, \\n is a line break), not the nonce alone: "${HOLDER_PROOF_FORMAT.replaceAll('\n', '\\n')}". `
+          + `For a route of MolTrust the purpose is its path in this document and the audience is ${MOLTRUST_AUDIENCE}. `
+          + `To identify itself to anybody else, the agent signs for the purpose ${AUTHENTICATION} and the audience it knows the other side by, such as shop.example. `
+          + 'The agent builds the text itself and takes only the nonce, 64 hex characters, from the other side. A signature then works for that purpose and that audience only.',
+        parameters: [{ name: 'did', in: 'query', required: false, schema: { type: 'string' }, description: 'Binds the nonce to this DID' }],
         responses: { '200': { description: 'Challenge', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCChallenge' } } } } } },
     },
     '/vc/register-key': {
@@ -1641,8 +1674,18 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/vc/verify-binding': {
       post: { tags: ['attestation-and-hackathon'], summary: 'Verify a holder signed the challenge nonce', operationId: 'verifyVCBinding',
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-        responses: { '200': { description: 'Binding result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingResult' } } } } } },
+        description: 'For a service that wants to know whether the agent in front of it holds the key of a DID: get a nonce from GET /vc/challenge, give it to the agent, '
+          + 'send its signature here with your own name as `audience`. A signature the agent gave to somebody else is refused.',
+        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingRequest' } } } },
+        responses: {
+          '200': { description: 'The agent holds the key and signed for this audience', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingResult' } } } },
+          '401': { description: 'invalid_signature, nonce_only_signature (the agent signed the nonce alone)', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingResult' } } } },
+          '403': { description: 'did_mismatch, did_revoked', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingResult' } } } },
+          '404': { description: 'nonce_not_found, did_not_found, no_public_key', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingResult' } } } },
+          '409': { description: 'nonce_already_used', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingResult' } } } },
+          '410': { description: 'nonce_expired', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCBindingResult' } } } },
+          '422': { description: 'validation_error: a field is missing or malformed; audience_required' },
+        } },
     },
   },
   tags: [

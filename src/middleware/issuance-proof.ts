@@ -16,7 +16,9 @@
 import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
 import { assessmentEnvelopeProblem } from '../lib/assessment-request.js';
+import { holderProofText, MOLTRUST_AUDIENCE, type RoutePurpose } from '../lib/holder-proof.js';
 import { logInternal } from '../lib/internal-error.js';
+import { holderProofHowTo, nonceOnly } from '../services/challenge.js';
 import { query } from '../services/db.js';
 import { checkTrackRecord } from '../services/prediction-freshness.js';
 import { refusePlatform } from '../services/prediction-platform.js';
@@ -25,7 +27,7 @@ import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
 import { normalizePath } from './x402-prices.js';
 
 /** Issuance route → body field that names the credential subject. */
-export const ISSUANCE_SUBJECT_FIELD: Readonly<Record<string, string>> = {
+export const ISSUANCE_SUBJECT_FIELD: Readonly<Partial<Record<RoutePurpose, string>>> = {
   '/vc/skill/issue': 'authorDID',
   '/vc/prediction/issue': 'did',
   '/vc/buyer-agent/issue': 'agentDID',
@@ -36,18 +38,14 @@ export type ProofCheck =
   | { ok: true }
   | { ok: false; error: string; status: number; detail: string };
 
-const PROOF_HOWTO =
-  'Issuance requires holder binding: GET /vc/challenge?did=<subject DID>, sign the ' +
-  'nonce with the key registered for that DID, and send proof: { nonce, signatureB64url }.';
-
 /**
  * The checks of verifyBinding (services/challenge.ts) without the final
  * UPDATE that marks the nonce used. Same errors and status codes.
  */
-export async function checkHolderProof(did: string, proof: unknown): Promise<ProofCheck> {
+export async function checkHolderProof(did: string, proof: unknown, purpose: RoutePurpose): Promise<ProofCheck> {
   const p = proof as { nonce?: unknown; signatureB64url?: unknown } | null | undefined;
   if (!p || typeof p.nonce !== 'string' || typeof p.signatureB64url !== 'string') {
-    return { ok: false, error: 'proof_required', status: 401, detail: PROOF_HOWTO };
+    return { ok: false, error: 'proof_required', status: 401, detail: holderProofHowTo(purpose) };
   }
 
   const { rows } = await query(
@@ -83,7 +81,12 @@ export async function checkHolderProof(did: string, proof: unknown): Promise<Pro
       format: 'der',
       type: 'spki',
     });
-    const valid = verify(null, Buffer.from(p.nonce, 'hex'), publicKey, Buffer.from(p.signatureB64url, 'base64url'));
+    const signature = Buffer.from(p.signatureB64url, 'base64url');
+    const scope = { purpose, audience: MOLTRUST_AUDIENCE };
+    const valid = verify(null, Buffer.from(holderProofText(scope, did, p.nonce), 'utf8'), publicKey, signature);
+    if (!valid && verify(null, Buffer.from(p.nonce, 'hex'), publicKey, signature)) {
+      return { ok: false, ...nonceOnly(scope) };
+    }
     if (!valid) {
       return { ok: false, error: 'invalid_signature', status: 401, detail: 'Signature does not match the public key registered for this DID.' };
     }
@@ -118,7 +121,8 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
       return next();
     }
 
-    const field = ISSUANCE_SUBJECT_FIELD[path];
+    const purpose = path as RoutePurpose; // only the paths in the table go on
+    const field = ISSUANCE_SUBJECT_FIELD[purpose];
     if (!field) return next();
 
     const body = await c.req.json().catch(() => null);
@@ -142,7 +146,7 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
 
     let check: ProofCheck;
     try {
-      check = await checkHolderProof(did, b.proof);
+      check = await checkHolderProof(did, b.proof, purpose);
     } catch {
       return refuse(c, 'holder_binding_unavailable', 'Holder binding could not be checked right now. Nothing was charged; try again later.', 503);
     }

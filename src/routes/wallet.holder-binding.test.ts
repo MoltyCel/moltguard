@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 const USDC_BASE = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const balances = new Map<string, bigint>();
@@ -76,7 +77,7 @@ const OTHER_ADDR = otherWallet.address.toLowerCase();
 function didProof(did: string, key: ReturnType<typeof keypair>, challengeDid: string | null = did) {
   const nonce = randomBytes(32).toString('hex');
   challenges.set(nonce, { did: challengeDid, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false });
-  return { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), key.privateKey).toString('base64url') };
+  return { nonce, signatureB64url: edSign(null, Buffer.from(holderProofText({ purpose: '/api/wallet/attest', audience: MOLTRUST_AUDIENCE }, did, nonce)), key.privateKey).toString('base64url') };
 }
 
 async function both(address: string, did: string, key: ReturnType<typeof keypair>, signer = ownerWallet, action: 'attest' | 'link' = 'attest') {

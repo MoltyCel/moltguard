@@ -114,7 +114,7 @@ app.post('/vc/buyer-agent/issue', async (c) => {
   // response is signed with MoltGuard's real key. Without proof that the caller
   // holds the key registered for agentDID, anyone could have a credential minted
   // for a foreign agent with arbitrary limits.
-  const pop = await requireHolderBinding(agentDID, proof);
+  const pop = await requireHolderBinding(agentDID, proof, '/vc/buyer-agent/issue');
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }

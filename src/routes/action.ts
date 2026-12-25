@@ -27,7 +27,7 @@ app.post('/api/action/check', async (c) => {
   // the caller proves it holds that DID (proof: { nonce, signatureB64url } from
   // GET /vc/challenge). The verdict itself needs no proof.
   if (result.verdict !== 'SAFE' && did) {
-    const pop = await requireHolderBinding(String(did), body.proof);
+    const pop = await requireHolderBinding(String(did), body.proof, '/api/action/check');
     if (!pop.ok) {
       return c.json({ ...result, event_recorded: false, event_reason: pop.error });
     }

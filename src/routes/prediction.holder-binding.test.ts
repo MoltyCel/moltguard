@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 type Challenge = { did: string | null; expires_at: string; used: boolean };
 const agents = new Map<string, string>();
@@ -81,14 +82,14 @@ const ownerWallet = privateKeyToAccount(generatePrivateKey());
 const otherWallet = privateKeyToAccount(generatePrivateKey());
 const ADDR = ownerWallet.address.toLowerCase();
 
-function didProof(did: string, key: ReturnType<typeof keypair>) {
+function didProof(action: 'link' | 'issue', did: string, key: ReturnType<typeof keypair>) {
   const nonce = randomBytes(32).toString('hex');
   challenges.set(nonce, { did, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false });
-  return { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), key.privateKey).toString('base64url') };
+  return { nonce, signatureB64url: edSign(null, Buffer.from(holderProofText({ purpose: action === 'link' ? '/prediction/wallet-link' : '/vc/prediction/issue', audience: MOLTRUST_AUDIENCE }, did, nonce)), key.privateKey).toString('base64url') };
 }
 
 async function both(action: 'link' | 'issue', did: string, key: ReturnType<typeof keypair>, wallet = ownerWallet) {
-  const proof = didProof(did, key);
+  const proof = didProof(action, did, key);
   const walletSignature = await wallet.signMessage({ message: predictionWalletMessage(action, ADDR, did, proof.nonce) });
   return { proof, walletSignature };
 }
@@ -224,7 +225,7 @@ describe('POST /vc/prediction/issue', () => {
 
   it('a link signature does not serve as an issue signature', async () => {
     scoredWallet(OWNER_DID);
-    const proof = didProof(OWNER_DID, ownerKey);
+    const proof = didProof('issue', OWNER_DID, ownerKey);
     const walletSignature = await ownerWallet.signMessage({ message: predictionWalletMessage('link', ADDR, OWNER_DID, proof.nonce) });
     const r = await issue({ did: OWNER_DID, proof, walletSignature });
     expect(r.status).toBe(401);

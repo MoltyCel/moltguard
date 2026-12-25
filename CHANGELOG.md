@@ -57,6 +57,27 @@
   brand only. A caller that checks a seller for one brand should set it. Empty
   or longer than 256 characters is refused with 400.
 
+## Unreleased — 2026-12-25 (ops FIX-NONCE-ZWECK-1224)
+
+- **Agents that send `proof` sign a different text.** Until now the agent signed
+  the nonce from `GET /vc/challenge` alone. It now signs a text that also names
+  the purpose, the audience and its DID; `GET /vc/challenge` returns the text in
+  `format`. For the routes of MoltGuard the purpose is the path, such as
+  `/vc/skill/issue`, and the audience is `api.moltrust.ch`. Affects
+  `POST /vc/skill/issue`, `/vc/prediction/issue`, `/vc/buyer-agent/issue`,
+  `/vc/travel-agent/issue`, `/prediction/wallet-link`, `/api/wallet/attest` and
+  `/api/action/check`. A signature over the nonce alone gets 401
+  `nonce_only_signature` with the text to sign. It is not charged, and the nonce
+  can be used again. The wallet signature is unchanged.
+- `POST /vc/verify-binding` takes `audience`, the name of the service that asks.
+  It confirms only a signature the agent gave for the purpose `authentication`
+  and that audience, and returns both.
+- Without `audience` the route still accepts a signature over the nonce alone
+  through 31 January 2027, with a `warning` and a `Sunset` header. From
+  1 February 2027 on it answers 422 `audience_required`.
+- The OpenAPI schemas of `GET /vc/challenge` and `POST /vc/verify-binding` name
+  the fields the routes return.
+
 ## Unreleased — 2026-12-24 (ops FIX-PREDICTION-VC-ANGABEN-1223)
 
 - `period.from` in a `PredictionTrackCredential` is the wallet's first trade on

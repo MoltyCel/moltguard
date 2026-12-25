@@ -3,7 +3,7 @@
 Since 2026-12-16. Every code path in MoltGuard that calls `createJWS` with a
 subject taken from the request either
 
-1. calls `requireHolderBinding(subjectDid, proof)` in the route before the call
+1. calls `requireHolderBinding(subjectDid, proof, purpose)` in the route before the call
    that signs, or
 2. stands in the table below as `exempt` with a reason, or as `disabled` with
    the `OFF` switch in front of the signing call.
@@ -17,7 +17,7 @@ Since 2026-12-17 the same rule covers writes that feed the trust score. A row
 in a table the score reads is a statement about a DID as much as a signed
 credential is: every code path in MoltGuard that writes (`INSERT INTO`,
 `UPDATE`, `DELETE FROM`) one of the tables listed under
-[Score tables](#score-tables) either calls `requireHolderBinding(did, proof)`
+[Score tables](#score-tables) either calls `requireHolderBinding(did, proof, purpose)`
 in the route before the write, or stands in the
 [Score writers](#score-writers) table as `exempt` with a reason. The test
 fails when a file writes a score table and has no row there, when a row names
@@ -64,9 +64,14 @@ revoked. Behaviour: `src/services/challenge.revoked-did.test.ts` and
 more, so MoltGuard has no writer of `agents` left and the row below is gone. See
 agent-key-one-writer.md.
 
+25.12.2026, ops FIX-NONCE-ZWECK-1224: the signature covered the nonce alone, so
+one given to somebody else passed here. It now names the route and
+`api.moltrust.ch`, see holder-proof-purpose.md.
+
 ## Adding a signer
 
-A new call to `createJWS` needs a row here in the same change. Use `binding`
+A new call to `createJWS` needs a row here in the same change. A new `binding`
+route also needs its path in `RoutePurpose` (`src/lib/holder-proof.ts`). Use `binding`
 when a caller names the subject. `exempt` is for payloads whose subject is
 MoltGuard itself, carries no subject at all, or is named by an authenticated
 party with authority over it; the reason says which.
