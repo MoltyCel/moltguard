@@ -3,8 +3,27 @@ import { lookupEnvelope } from '../services/envelope-lookup.js';
 import { evaluate } from '@moltrust/aae';
 import type { AAE, EvaluationContext } from '@moltrust/aae';
 import { query } from '../services/db.js';
+import { finiteNumber } from '../lib/request-values.js';
 
 const app = new Hono();
+
+// amount and counterpartyScore decide the verdict: evaluate() computes
+// `amount > threshold` and `score < min`. A NaN makes both false, which reads
+// as "permitted", so a value that is not a finite number in range is a 400.
+// Strings are accepted for both because the GET form only has strings.
+function evaluationNumbers(amount: unknown, counterpartyScore: unknown) {
+  const a = amount === undefined ? undefined
+    : finiteNumber('amount', amount, { min: 0, fromString: true });
+  const s = counterpartyScore === undefined ? undefined
+    : finiteNumber('counterpartyScore', counterpartyScore, { min: 0, max: 100, fromString: true });
+  for (const r of [a, s]) {
+    if (r && !r.ok) return { error: r.message };
+  }
+  return {
+    amount: a && a.ok ? a.value : undefined,
+    counterpartyScore: s && s.ok ? s.value : undefined,
+  };
+}
 
 // GET /vc/aae/evaluate — evaluate an AAE against an action context
 app.get('/evaluate', async (c) => {
@@ -20,6 +39,10 @@ app.get('/evaluate', async (c) => {
   }
   if (!action) {
     return c.json({ error: 'missing_param', message: 'action query parameter is required' }, 400);
+  }
+  const nums = evaluationNumbers(amount || undefined, counterpartyScore || undefined);
+  if ('error' in nums) {
+    return c.json({ error: 'invalid_param', message: nums.error }, 400);
   }
 
   // Look up credential in both tables
@@ -52,9 +75,9 @@ app.get('/evaluate', async (c) => {
   const ctx: EvaluationContext = {
     action,
     resource: resource || undefined,
-    amount: amount ? parseFloat(amount) : undefined,
+    amount: nums.amount,
     jurisdiction: jurisdiction || undefined,
-    counterpartyScore: counterpartyScore ? parseInt(counterpartyScore) : undefined,
+    counterpartyScore: nums.counterpartyScore,
   };
 
   const result = evaluate(aae, ctx);
@@ -72,13 +95,17 @@ app.post('/evaluate', async (c) => {
   if (!action) {
     return c.json({ error: 'missing_field', message: 'action is required' }, 400);
   }
+  const nums = evaluationNumbers(amount, counterpartyScore);
+  if ('error' in nums) {
+    return c.json({ error: 'invalid_field', message: nums.error }, 400);
+  }
 
   const ctx: EvaluationContext = {
     action,
     resource,
-    amount: amount !== undefined ? parseFloat(amount) : undefined,
+    amount: nums.amount,
     jurisdiction,
-    counterpartyScore: counterpartyScore !== undefined ? parseInt(counterpartyScore) : undefined,
+    counterpartyScore: nums.counterpartyScore,
   };
 
   const result = evaluate(authorizationEnvelope as AAE, ctx);

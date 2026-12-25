@@ -9,6 +9,7 @@ import {
   issueTravelAgentVC,
 } from '../services/travel.js';
 import { disabled, OFF } from '../lib/disabled.js';
+import { AGENT_CREDENTIAL_RANGES, firstRangeError } from '../lib/request-values.js';
 
 const app = new Hono();
 
@@ -116,12 +117,15 @@ app.post('/vc/travel-agent/issue', async (c) => {
   if (!principalDID || typeof principalDID !== 'string') {
     return c.json({ error: 'missing_field', message: 'principalDID is required' }, 400);
   }
-  if (typeof spendLimit !== 'number' || spendLimit <= 0) {
-    return c.json({ error: 'invalid_field', message: 'spendLimit must be a positive number' }, 400);
+  if (typeof spendLimit !== 'number' || !Number.isFinite(spendLimit) || spendLimit <= 0) {
+    return c.json({ error: 'invalid_field', message: 'spendLimit must be a positive finite number' }, 400);
   }
-  if (validDays < 1 || validDays > 90) {
-    return c.json({ error: 'invalid_field', message: 'validDays must be 1-90' }, 400);
-  }
+  // Every number below is signed into the credential, so its type is checked
+  // before its range: `{} < 1` and `{} > 90` are both false (class K4).
+  const bad = firstRangeError(
+    { validDays, maxTransactionsPerDay, hotelMaxStarRating, advanceBookingDays },
+    AGENT_CREDENTIAL_RANGES);
+  if (bad) return c.json({ error: 'invalid_field', message: bad }, 400);
   if (!Array.isArray(travelers) || travelers.length === 0) {
     return c.json({ error: 'missing_field', message: 'travelers array is required (at least one traveler)' }, 400);
   }
