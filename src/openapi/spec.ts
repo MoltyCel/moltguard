@@ -1642,7 +1642,10 @@ export const spec: OpenAPIV3_1.Document = {
           + '`proof: { nonce, signatureB64url }` signed with the key registered for the DID (HolderProof), and `walletSignature` (EIP-191 personal_sign by `wallet`) over '
           + '"MolTrust prediction wallet v1\\naction: attest\\naddress: <wallet lowercase>\\ndid: <did>\\nnonce: <nonce>". Missing or invalid proofs: 4xx, nothing stored.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-        responses: { '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } } } },
+        responses: {
+          '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } },
+          '503': { description: 'balance_unavailable: the balance could not be read on every chain, so no score is given and nothing is stored. A stored attestation stays as it was' },
+        } },
     },
     '/api/wallet/attest/{did}': {
       get: { tags: ['attestation-and-hackathon'], summary: 'Look up wallet attestation by DID', operationId: 'getWalletAttestation',

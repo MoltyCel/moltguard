@@ -4,15 +4,23 @@
 
 - `POST /vc/skill/issue` answers `anchor.status: "pending"`. The transaction on
   Base is sent after issuance, usually within minutes, and
-  `GET /skill/anchor/{skillHash}` names it once it is mined. Until now the route
-  sent it itself and answered `anchored` with the transaction. `failed` means that
-  the credential was not stored. `anchored`, `disabled` and `no_key` no longer
+  `GET /skill/anchor/{skillHash}` names it once it is mined. Until 24 December
+  the route sent it itself and answered `anchored` with the transaction. `failed`
+  means that the credential was not stored. `anchored`, `disabled` and `no_key` no longer
   occur in this answer.
 - The OpenAPI schema of `GET /skill/anchor/{skillHash}` names the fields the route
   returns: `anchor_tx` and `anchor_block`. Until now it named `tx`, `block` and
   `network`. The route is unchanged.
 - `GET /skill/schema` no longer shows `anchorTx` in the credential subject. No
   credential carries it.
+
+## Unreleased — 2026-12-25 (ops DEFEKT-WALLET-ATTEST-RPC-1225)
+
+- `POST /api/wallet/attest` answers 503 `balance_unavailable` when the USDC
+  balance cannot be read on Base or on Polygon. It gives no score then and
+  stores nothing; a stored attestation stays as it was. Until now the balance on
+  that chain counted as 0, and with a `did` the lower score replaced the stored
+  one. An empty wallet still gets 200 with a score of 0.
 
 ## Unreleased — 2026-12-25 (ops VC-AGENTTRUST-1223)
 
