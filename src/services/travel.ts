@@ -1,6 +1,7 @@
 import { UNVERIFIED_PRINCIPAL } from '../schemas/AuthorizedAgentCredential.js';
 import { randomUUID } from 'node:crypto';
 import { verifyJWS, createJWS } from './credential.js';
+import { reserveStatus, STATUS_CONTEXT, type StatusEntry } from './credential-status.js';
 import { resolveAAE } from '../lib/aae.js';
 import { signingKid } from '../crypto/credential-keys.js';
 import { calculateAgentScore } from './scoring.js';
@@ -164,12 +165,8 @@ export async function verifyTravelTransaction(req: TravelVerifyRequest): Promise
   let guardScore = 50;
   const addressMatch = agentDID.match(/0x[a-fA-F0-9]{40}/);
   if (addressMatch && isValidAddress(addressMatch[0])) {
-    try {
-      const scoreResult = await calculateAgentScore(addressMatch[0] as Address);
-      guardScore = scoreResult.score;
-    } catch {
-      // Score lookup failed, use default
-    }
+    // Throws when the wallet cannot be read: 503, and no receipt on a made-up 50.
+    guardScore = (await calculateAgentScore(addressMatch[0] as Address)).score;
   }
 
   // 11. Decision based on trust score
@@ -252,6 +249,8 @@ export async function issueTravelAgentVC(params: {
   maxTransactionsPerDay?: number;
   trustLevel?: 'basic' | 'verified' | 'premium';
   authorizationEnvelope?: any;
+  /** The position reserved before the payment was settled. Without it one is reserved here. */
+  credentialStatus?: StatusEntry[];
 }) {
   const now = new Date();
   const expiry = new Date(now.getTime() + params.validDays * 24 * 60 * 60 * 1000);
@@ -283,12 +282,15 @@ export async function issueTravelAgentVC(params: {
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', params.agentDID, params.authorizationEnvelope, params.validDays * 86400),
   };
 
+  const credentialStatus = params.credentialStatus ?? await reserveStatus(params.agentDID, 'TravelAgentCredential');
+
   const jws = await createJWS({
     sub: params.agentDID,
     iss: 'did:web:moltrust.ch',
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(expiry.getTime() / 1000),
     vc: credentialSubject,
+    credentialStatus,
     type: 'TravelAgentCredential',
   });
 
@@ -296,12 +298,14 @@ export async function issueTravelAgentVC(params: {
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
       'https://moltrust.ch/schemas/travel/v1',
+      STATUS_CONTEXT,
     ],
     type: ['VerifiableCredential', 'AuthorizedAgentCredential', 'TravelAgentCredential'],
     issuer: { id: 'did:web:moltrust.ch', name: 'MolTrust' },
     issuanceDate: now.toISOString(),
     expirationDate: expiry.toISOString(),
     credentialSubject,
+    credentialStatus,
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),

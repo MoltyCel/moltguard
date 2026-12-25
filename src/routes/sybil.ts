@@ -12,8 +12,7 @@ app.get('/api/sybil/scan/:address', async (c) => {
     return c.json({ error: 'invalid_address', message: 'Provide a valid 0x Ethereum address.' }, 400);
   }
 
-  const result = await sybilScan(addr as Address);
-  return c.json(result);
+  return c.json(c.get('wallet_reading')?.sybil ?? await sybilScan(addr as Address));
 });
 
 export default app;

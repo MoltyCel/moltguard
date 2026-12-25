@@ -58,7 +58,7 @@ const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 /**
  * Where `example` departs from `answer`: a field only one of them has, another
  * type, another value of a text. An empty object in the example is not spelled
- * out. The text 'string' stands for any text, a date for any date.
+ * out, in a list neither. The text 'string' stands for any text, a date for any date.
  */
 function departures(example: unknown, answer: unknown, at = ''): string[] {
   if (kind(example) !== kind(answer)) return [`${at}: ${kind(example)}, the route returns ${kind(answer)}`];
@@ -72,7 +72,10 @@ function departures(example: unknown, answer: unknown, at = ''): string[] {
     });
   }
   const returned = [`${at}: the route returns ${JSON.stringify(answer)}`];
-  if (Array.isArray(example)) return JSON.stringify(example) === JSON.stringify(answer) ? [] : returned;
+  if (Array.isArray(example) && Array.isArray(answer)) {
+    if (example.length !== answer.length) return returned;
+    return example.flatMap((e, i) => departures(e, answer[i], `${at}[${i}]`));
+  }
   if (typeof example !== 'string' || example === 'string' || example === answer) return [];
   return DATE.test(example) && DATE.test(String(answer)) ? [] : returned;
 }

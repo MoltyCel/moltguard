@@ -746,7 +746,8 @@ export function createX402Middleware(): MiddlewareHandler {
       const beforeSettle = c.get('x402_before_settle');
       let outcome: VerifyOutcome;
       if (beforeSettle) {
-        const prepared = await preparePayment(paymentHeader, price, path, paymentAddress(), method, body);
+        const prepared = await preparePayment(
+          paymentHeader, price, path, paymentAddress(), method, body, c.get('x402_expected_payer'));
         // A payment an earlier request has submitted is past refusing.
         if (prepared.ok && !prepared.submitted) {
           let refused: Response | null;

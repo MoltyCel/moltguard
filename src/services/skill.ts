@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { createJWS } from './credential.js';
+import { reserveStatus, STATUS_CONTEXT, type StatusEntry } from './credential-status.js';
 import { resolveAAE } from '../lib/aae.js';
 import { SKILL_CREDENTIAL_DAYS } from '../lib/issuance-request.js';
 import { signingKid } from '../crypto/credential-keys.js';
@@ -930,6 +931,8 @@ export async function issueVerifiedSkillVC(params: {
   repositoryUrl: string;
   audit: { score: number; findings: AuditFinding[] };
   authorizationEnvelope?: any;
+  /** The position reserved before the payment was settled. Without it one is reserved here. */
+  credentialStatus?: StatusEntry[];
 }) {
   const now = new Date();
   const expiry = new Date(now.getTime() + VC_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
@@ -959,12 +962,15 @@ export async function issueVerifiedSkillVC(params: {
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', params.authorDID, params.authorizationEnvelope, VC_EXPIRY_DAYS * 86400),
   };
 
+  const credentialStatus = params.credentialStatus ?? await reserveStatus(params.authorDID, 'VerifiedSkillCredential');
+
   const jws = await createJWS({
     sub: params.authorDID,
     iss: 'did:web:moltrust.ch',
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(expiry.getTime() / 1000),
     vc: credentialSubject,
+    credentialStatus,
     type: 'VerifiedSkillCredential',
   });
 
@@ -972,6 +978,7 @@ export async function issueVerifiedSkillVC(params: {
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
       'https://moltrust.ch/schemas/skill/v1',
+      STATUS_CONTEXT,
     ],
     type: ['VerifiableCredential', 'VerifiedSkillCredential'],
     issuer: {
@@ -981,6 +988,7 @@ export async function issueVerifiedSkillVC(params: {
     issuanceDate: now.toISOString(),
     expirationDate: expiry.toISOString(),
     credentialSubject,
+    credentialStatus,
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),

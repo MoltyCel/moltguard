@@ -7,9 +7,10 @@ import {
 } from './attestation.js';
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import type { Address } from 'viem';
-import { calculateAgentScore } from './scoring.js';
+import { calculateAgentScore, type AgentScore } from './scoring.js';
 import { getDecryptedSigningKey } from '../crypto/kms-signer.js';
 import { publicKeyFor, signingKid } from '../crypto/credential-keys.js';
+import { reserveStatus, STATUS_CONTEXT, type StatusEntry } from './credential-status.js';
 
 // Load signing key — KMS-encrypted or plaintext fallback
 async function getSigningKey() {
@@ -170,6 +171,7 @@ export interface VerifiableCredential {
     assessedAt: string;
     chain: string;
   };
+  credentialStatus: StatusEntry[];
   proof: {
     type: string;
     created: string;
@@ -179,14 +181,23 @@ export interface VerifiableCredential {
   };
 }
 
-export async function issueCredential(address: Address): Promise<VerifiableCredential> {
-  const agentScore = await calculateAgentScore(address);
+/** The DID under which a wallet is the subject of a credential. */
+export const walletDid = (address: Address) => `did:pkh:eip155:8453:${address}`;
+
+/**
+ * `known` is the score read before the payment was settled, `status` the position
+ * reserved then. Without them the wallet is read and the position reserved here.
+ */
+export async function issueCredential(
+  address: Address, known?: AgentScore, status?: StatusEntry[],
+): Promise<VerifiableCredential> {
+  const agentScore = known ?? await calculateAgentScore(address);
 
   const now = new Date();
   const expiry = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 days
 
   const credentialSubject = {
-    id: `did:pkh:eip155:8453:${address}`,
+    id: walletDid(address),
     trustScore: agentScore.score,
     sybilScore: agentScore.signals.sybilScore,
     erc8004Registered: agentScore.signals.erc8004Registered,
@@ -195,6 +206,8 @@ export async function issueCredential(address: Address): Promise<VerifiableCrede
     chain: 'base',
   };
 
+  const credentialStatus = status ?? await reserveStatus(credentialSubject.id, 'AgentTrustCredential');
+
   // Create JWS over the credential payload
   const jws = await createJWS({
     sub: credentialSubject.id,
@@ -202,12 +215,14 @@ export async function issueCredential(address: Address): Promise<VerifiableCrede
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(expiry.getTime() / 1000),
     vc: credentialSubject,
+    credentialStatus,
   });
 
   return {
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
       'https://moltrust.ch/credentials/v1',
+      STATUS_CONTEXT,
     ],
     type: ['VerifiableCredential', 'AgentTrustCredential'],
     issuer: {
@@ -217,6 +232,7 @@ export async function issueCredential(address: Address): Promise<VerifiableCrede
     issuanceDate: now.toISOString(),
     expirationDate: expiry.toISOString(),
     credentialSubject,
+    credentialStatus,
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),

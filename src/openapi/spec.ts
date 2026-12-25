@@ -10,6 +10,12 @@ import type { OpenAPIV3_1 } from 'openapi-types';
 import { signingKid } from '../crypto/credential-keys.js';
 import { AUTHENTICATION, HOLDER_PROOF_FORMAT, howToSign, MOLTRUST_AUDIENCE, NONCE_ONLY_UNTIL } from '../lib/holder-proof.js';
 
+// Of every route that rates a wallet (docs/invariants/wallet-history-read.md).
+const WALLET_UNAVAILABLE = {
+  description: 'wallet_data_unavailable: the history or the balances of the wallet could not be read from Base, so there is '
+    + 'no score and no finding. Not charged; a payment presented with the request can be sent again',
+};
+
 export const spec: OpenAPIV3_1.Document = {
   openapi: '3.1.0',
   info: {
@@ -186,7 +192,7 @@ export const spec: OpenAPIV3_1.Document = {
           service: { type: 'string', enum: ['moltguard'] },
           version: { type: 'string' },
           chain: { type: 'string', example: 'base-<block-number>' },
-          dataSource: { type: 'string', example: 'blockscout+rpc+moltrust' },
+          dataSource: { type: 'string', example: 'ankr+rpc+moltrust' },
           timestamp: { type: 'string', format: 'date-time' },
           pricingTier: { type: 'string', enum: ['paid', 'free-limited', 'sample'] },
           note: { type: 'string' },
@@ -228,8 +234,8 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         properties: {
           balance: { type: 'string', description: 'ETH balance, decimal string' },
-          txCount: { type: 'integer' },
-          uniqueCounterparties: { type: 'integer' },
+          txCount: { type: 'integer', description: 'Exact up to 1000, a lower bound above' },
+          uniqueCounterparties: { type: 'integer', description: 'Among the oldest 100 and the newest 200 transactions' },
           ageSeconds: { type: 'integer' },
           firstTxTimestamp: { type: 'integer', description: 'Unix epoch seconds' },
           recentTxCount30d: { type: 'integer' },
@@ -444,6 +450,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           verified: { type: 'boolean' },
           authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked. In the answer for a skillHash verified is false then', additionalProperties: true },
+          credentialRevoked: { type: ['object', 'null'], description: 'at and reason when this one credential has been revoked; verified is false then. Only in the answer for a skillHash', additionalProperties: true },
           skillHash: { type: 'string' },
           credential: { type: ['object', 'null'], additionalProperties: true },
           issuanceDate: { type: ['string', 'null'], format: 'date-time' },
@@ -531,13 +538,26 @@ export const spec: OpenAPIV3_1.Document = {
         description: 'Base body for a VC issuance request. Specific VC types extend with type-specific fields.',
         additionalProperties: true,
       },
+      CredentialStatusEntry: {
+        type: 'object',
+        description: 'Entry of the W3C Bitstring Status List: the credential is no longer good when its bit in the named list is 1. revocation is final and about this credential, suspension follows the revocation of the subject DID and can end.',
+        required: ['id', 'type', 'statusPurpose', 'statusListIndex', 'statusListCredential'],
+        properties: {
+          id: { type: 'string', format: 'uri' },
+          type: { type: 'string', enum: ['BitstringStatusListEntry'] },
+          statusPurpose: { type: 'string', enum: ['revocation', 'suspension'] },
+          statusListIndex: { type: 'string', description: 'Position in the list, as a decimal number' },
+          statusListCredential: { type: 'string', format: 'uri', description: 'Where the signed list is' },
+        },
+      },
       CredentialVerifyResult: {
         type: 'object',
-        description: 'Verdict on a credential signed by MoltGuard: signature, expiry and revocation of the subject DID.',
+        description: 'Verdict on a credential signed by MoltGuard: signature, expiry, revocation of the credential and of the subject DID.',
         properties: {
           valid: { type: 'boolean' },
-          reason: { type: 'string', enum: ['expired', 'subject_revoked'], description: 'Present when the signature holds and the credential is still not valid' },
+          reason: { type: 'string', enum: ['expired', 'credential_revoked', 'subject_revoked'], description: 'Present when the signature holds and the credential is still not valid' },
           subject_revoked: { type: ['object', 'null'], description: 'did, at and reason when the subject DID has been revoked; valid is false then. Null when it has not. Absent when the registry was not asked: signature invalid, credential expired, or no subject DID', additionalProperties: true },
+          credential_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Set when this one credential has been revoked, whatever holds for the DID. Null and absent as for subject_revoked' },
           payload: { type: ['object', 'null'], description: 'The signed payload; null when the signature does not verify', additionalProperties: true },
         },
       },
@@ -591,6 +611,7 @@ export const spec: OpenAPIV3_1.Document = {
             authorized_skus: { type: 'array', items: { type: 'string' } },
             expires_at: { type: ['string', 'null'], format: 'date-time' },
             expired: { type: 'boolean' },
+            credential_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Set when this one authorization has been revoked; authorized is false then' },
           } } },
         reseller_revoked: { type: ['object', 'null'], description: 'Reseller route: set when the DID of the reseller has been revoked',
           properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } } },
@@ -686,7 +707,7 @@ export const spec: OpenAPIV3_1.Document = {
       PredictionTrackCredential: { type: 'object', additionalProperties: true, required: ['credential', 'jws'],
         description: 'Issued PredictionTrackCredential (W3C VC) with its signature. The record comes from the Polymarket data API.',
         properties: {
-          credential: { type: 'object', required: ['@context', 'type', 'issuer', 'issuanceDate', 'expirationDate', 'credentialSubject'],
+          credential: { type: 'object', required: ['@context', 'type', 'issuer', 'issuanceDate', 'expirationDate', 'credentialSubject', 'credentialStatus'],
             properties: {
               '@context': { type: 'array', items: { type: 'string' } },
               type: { type: 'array', items: { type: 'string' } },
@@ -712,6 +733,7 @@ export const spec: OpenAPIV3_1.Document = {
                   } },
                   authorizationEnvelope: { type: 'object', additionalProperties: true },
                 } },
+              credentialStatus: { type: 'array', items: { '$ref': '#/components/schemas/CredentialStatusEntry' }, description: 'Place of the credential in the published status lists, one entry per purpose' },
             } },
           jws: { type: 'string', description: 'JWS (EdDSA) over credential' },
         } },
@@ -845,6 +867,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'x402 payment required',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentRequired' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -892,6 +915,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'x402 payment required',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentRequired' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -919,6 +943,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'Rate limit exceeded',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/RateLimitError' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -1056,6 +1081,7 @@ export const spec: OpenAPIV3_1.Document = {
           '200': { description: 'Sybil scan result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SybilScanResponse' } } } },
           '400': { description: 'Invalid 0x address', content: { 'application/json': { schema: { '$ref': '#/components/schemas/InvalidAddressError' } } } },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -1261,6 +1287,7 @@ export const spec: OpenAPIV3_1.Document = {
           '400': { description: 'address is not a 0x wallet address, or the body carries an authorizationEnvelope (envelope_not_supported, not charged): the credential assesses a wallet and carries no mandate' },
           '403': { description: 'payer_mismatch: the payment did not come from the address the credential is issued to' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },

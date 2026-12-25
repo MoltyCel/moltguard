@@ -67,10 +67,8 @@ export function sha256Digest(text: string): string {
  * penalty clamps the total to 0, so the answer carries nothing about the
  * address; it is what a never-used address looks like.
  *
- * Blockscout errors are swallowed in getWalletHistory() and also come back as
- * zero history, and getUsdcBalance() reports '0.00' when the RPC fails. Such an
- * answer is uncharged too. That errs in the buyer's favour, which is the side
- * to err on.
+ * A failed read does not come this far: it is a 503 without a score
+ * (docs/invariants/wallet-history-read.md), so what is zero here was read as zero.
  */
 export function agentScoreIsEmpty(result: Pick<AgentScore, 'signals'>): boolean {
   const s = result.signals;

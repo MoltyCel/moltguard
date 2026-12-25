@@ -5,6 +5,8 @@ import { logger } from 'hono/logger';
 import { CONFIG } from './config.js';
 import { createX402Middleware } from './middleware/x402.js';
 import { issuanceProofPrecheck } from './middleware/issuance-proof.js';
+import { walletBeforeSettle } from './middleware/wallet-before-settle.js';
+import { statusBeforeSettle } from './middleware/status-before-settle.js';
 import healthRoutes from './routes/health.js';
 import agentRoutes from './routes/agent.js';
 import sybilRoutes from './routes/sybil.js';
@@ -32,7 +34,8 @@ import openapiRoutes from './routes/openapi.js';
 import radarRoutes from './routes/radar.js';
 import { authMiddleware, assertAuthConfig } from './middleware/auth.js';
 import { requestLogger } from './middleware/requestLogger.js';
-import { internalError, logInternal } from './lib/internal-error.js';
+import { logInternal } from './lib/internal-error.js';
+import { answerError } from './lib/wallet-unavailable.js';
 import { forgetAnswers } from './services/x402-orders.js';
 import { LISTEN_HOST } from './lib/internal-api.js';
 
@@ -49,6 +52,13 @@ app.use('*', requestLogger);
 // Holder binding on paid issuance requests, checked before x402 settles them:
 // a paid request without valid proof is refused uncharged.
 app.use('*', issuanceProofPrecheck());
+
+// A wallet nobody can read is a 503 before the payment is settled.
+app.use('*', walletBeforeSettle());
+
+// The position in the status list is reserved before the payment for a credential
+// is settled. Last before x402: whatever else can refuse the request comes first.
+app.use('*', statusBeforeSettle());
 
 // x402 payment middleware — enforces payment on configured routes
 app.use('*', createX402Middleware());
@@ -111,7 +121,7 @@ app.notFound((c) =>
 );
 
 // Error handler
-app.onError((err, c) => internalError(c, `${c.req.method} ${c.req.path}`, err));
+app.onError(answerError);
 
 console.log(`
 ╔══════════════════════════════════════════════╗

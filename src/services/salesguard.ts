@@ -2,6 +2,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { signingKid } from '../crypto/credential-keys.js';
 import { createJWS } from './credential.js';
+import { reserveStatus, revokedReferences, STATUS_CONTEXT } from './credential-status.js';
 import { resolveAAE } from '../lib/aae.js';
 import { revocationOf, type Revocation } from './revocation.js';
 import {
@@ -61,12 +62,18 @@ export async function registerProduct(
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', brand.did, authorizationEnvelope, 365 * 86400),
   };
 
+  // The row gets its id here: it keeps only a hash of the credential, and a
+  // revocation of the credential is asked for under this id.
+  const rowId = randomUUID();
+  const credentialStatus = await reserveStatus(brand.did, 'ProductProvenanceCredential', rowId);
+
   const jws = await createJWS({
     sub: brand.did,
     iss: 'did:web:moltrust.ch',
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(expiry.getTime() / 1000),
     vc: credentialSubject,
+    credentialStatus,
     type: 'ProductProvenanceCredential',
   });
 
@@ -74,12 +81,14 @@ export async function registerProduct(
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
       'https://moltrust.ch/schemas/salesguard/v1',
+      STATUS_CONTEXT,
     ],
     type: ['VerifiableCredential', 'ProductProvenanceCredential'],
     issuer: { id: 'did:web:moltrust.ch', name: 'MolTrust' },
     issuanceDate: now.toISOString(),
     expirationDate: expiry.toISOString(),
     credentialSubject,
+    credentialStatus,
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
@@ -93,7 +102,7 @@ export async function registerProduct(
   // `base_anchor` was sha256 over the product id and the current time, shaped
   // like a Base transaction hash. Two of two live values were not on Base. The
   // column stays and takes null until something actually anchors.
-  await createProduct(brand.id, productId, productName, credentialHash, null);
+  await createProduct(brand.id, productId, productName, credentialHash, null, rowId);
 
   return { credential, credential_hash: credentialHash };
 }
@@ -119,12 +128,16 @@ export async function authorizeReseller(
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', resellerDid, authorizationEnvelope, Math.floor((expiry.getTime() - now.getTime()) / 1000)),
   };
 
+  const rowId = randomUUID(); // as in registerProduct()
+  const credentialStatus = await reserveStatus(resellerDid, 'AuthorizedResellerCredential', rowId);
+
   const jws = await createJWS({
     sub: resellerDid,
     iss: 'did:web:moltrust.ch',
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(expiry.getTime() / 1000),
     vc: credentialSubject,
+    credentialStatus,
     type: 'AuthorizedResellerCredential',
   });
 
@@ -132,12 +145,14 @@ export async function authorizeReseller(
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
       'https://moltrust.ch/schemas/salesguard/v1',
+      STATUS_CONTEXT,
     ],
     type: ['VerifiableCredential', 'AuthorizedResellerCredential'],
     issuer: { id: 'did:web:moltrust.ch', name: 'MolTrust' },
     issuanceDate: now.toISOString(),
     expirationDate: expiry.toISOString(),
     credentialSubject,
+    credentialStatus,
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),
@@ -149,7 +164,7 @@ export async function authorizeReseller(
 
   const credentialHash = `sha256:${createHash('sha256').update(JSON.stringify(credential)).digest('hex')}`;
 
-  await createReseller(brand.id, resellerDid, resellerName, authorizedSkus, credentialHash, expiresAt);
+  await createReseller(brand.id, resellerDid, resellerName, authorizedSkus, credentialHash, expiresAt, rowId);
 
   return { credential, credential_hash: credentialHash };
 }
@@ -218,11 +233,14 @@ export async function verifyReseller(resellerDid: string, brandDid?: string) {
     };
   }
 
-  // The authorization outlasts a revocation of the reseller's DID. No verdict
-  // when that cannot be read (docs/invariants/verdict-asks-revocation.md).
+  // The authorization outlasts a revocation of the reseller's DID, and the row one
+  // of the credential. No verdict when either cannot be read
+  // (docs/invariants/verdict-asks-revocation.md).
   let revoked: Revocation | null;
+  let withdrawn: Map<string, Revocation>;
   try {
     revoked = await revocationOf(resellerDid);
+    withdrawn = await revokedReferences(rows.map((r) => r.id));
   } catch {
     return { reseller_did: resellerDid, authorized: null, error: 'revocation_status_unavailable' };
   }
@@ -231,13 +249,14 @@ export async function verifyReseller(resellerDid: string, brandDid?: string) {
   const authorizations = rows.map((r) => {
     const expired = !!r.expires_at && new Date(r.expires_at) < now;
     return {
-      authorized: !expired && !revoked,
+      authorized: !expired && !revoked && !withdrawn.has(r.id),
       brand: { name: r.brand_name, did: r.brand_did },
       brand_verified: BRAND_MARK.brand_verified,
       reseller_name: r.reseller_name,
       authorized_skus: r.authorized_skus,
       expires_at: r.expires_at,
       expired,
+      credential_revoked: withdrawn.get(r.id) ?? null,
     };
   });
   const only = authorizations.length === 1 ? authorizations[0] : null;
