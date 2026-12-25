@@ -77,11 +77,14 @@ export function stringList(field: string, raw: unknown): Checked<string[]> {
 // JWS exp, the credential's expirationDate and the envelope ttl.
 export const RESELLER_MAX_HORIZON_MS = 730 * 86_400_000; // 2 years
 
-/** authorized_skus and expires_at of POST /salesguard/reseller/authorize, checked before signing. */
+/**
+ * authorized_skus and expires_at of POST /salesguard/reseller/authorize, checked before signing.
+ * A past expires_at is how a brand ends an authorization, so it stays allowed.
+ */
 export function resellerTerms(skus: unknown, expiresAt: unknown, now: Date): Checked<{ skus: string[]; expiry: Date }> {
   const s = stringList('authorized_skus', skus);
   if (!s.ok) return s;
-  const e = futureInstant('expires_at', expiresAt, now, RESELLER_MAX_HORIZON_MS);
+  const e = instantUntil('expires_at', expiresAt, now, RESELLER_MAX_HORIZON_MS);
   if (!e.ok) return e;
   return ok({ skus: s.value, expiry: e.value });
 }
@@ -90,14 +93,13 @@ export function resellerTerms(skus: unknown, expiresAt: unknown, now: Date): Che
 // an offset is read in the server's local zone by Date, so it is refused.
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
 
-/** An RFC 3339 instant strictly after `now` and at most `maxAheadMs` after it. */
-export function futureInstant(field: string, raw: unknown, now: Date, maxAheadMs: number): Checked<Date> {
+/** An RFC 3339 instant at most `maxAheadMs` after `now`. A past one is allowed. */
+export function instantUntil(field: string, raw: unknown, now: Date, maxAheadMs: number): Checked<Date> {
   if (typeof raw !== 'string' || !RFC3339.test(raw)) {
     return no(`${field} must be an RFC 3339 date-time with offset, e.g. 2027-01-31T00:00:00Z`);
   }
   const t = Date.parse(raw);
   if (!Number.isFinite(t)) return no(`${field} is not a valid date-time`);
-  if (t <= now.getTime()) return no(`${field} must lie in the future`);
   if (t - now.getTime() > maxAheadMs) {
     return no(`${field} must lie at most ${Math.round(maxAheadMs / 86_400_000)} days ahead`);
   }

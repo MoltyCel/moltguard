@@ -181,8 +181,6 @@ describe('POST /salesguard/reseller/authorize', () => {
   });
 
   const badExpiry: Array<[string, unknown]> = [
-    ['in the past', new Date(Date.now() - day).toISOString()],
-    ['now-ish (not in the future)', new Date(Date.now() - 1000).toISOString()],
     ['beyond two years', new Date(Date.now() + 800 * day).toISOString()],
     ['year 275000', '+275000-01-01T00:00:00.000Z'],
     ['date only, no offset', '2027-06-01'],
@@ -209,6 +207,11 @@ describe('POST /salesguard/reseller/authorize', () => {
       expect(signed).toHaveLength(0);
     });
   }
+
+  it('a past instant is accepted: a brand ends an authorization with it', async () => {
+    const r = await send({ ...RESELLER, expires_at: new Date(Date.now() - day).toISOString() });
+    expect(r.status).toBe(201);
+  });
 
   it('an offset other than Z is read as that instant', async () => {
     const t = new Date(Date.now() + 10 * day);

@@ -93,8 +93,8 @@ app.post('/salesguard/reseller/authorize', async (c) => {
     if (!reseller_name || typeof reseller_name !== 'string') {
       return c.json({ error: 'missing_field', message: 'reseller_name is required' }, 400);
     }
-    // SKUs as strings, expires_at as an RFC 3339 instant in the future and
-    // within the maximum horizon; both go into the signed credential (class K4).
+    // SKUs as strings, expires_at as an RFC 3339 instant within the maximum
+    // horizon; both go into the signed credential (class K4).
     const terms = resellerTerms(authorized_skus, expires_at, new Date());
     if (!terms.ok) {
       return c.json({ error: 'invalid_field', message: terms.message }, 400);
