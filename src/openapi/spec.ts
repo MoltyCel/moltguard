@@ -1414,6 +1414,10 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/prediction/leaderboard': {
       get: { tags: ['prediction-markets'], summary: 'Prediction track leaderboard (free)', operationId: 'getPredictionLeaderboard',
+        parameters: [
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 } },
+          { name: 'offset', in: 'query', schema: { type: 'integer', default: 0, minimum: 0 } },
+        ],
         responses: {
           '200': { description: 'Leaderboard', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionLeaderboard' } } } },
           '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
@@ -1518,6 +1522,10 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/api/flags': {
       get: { tags: ['agent-flags'], summary: 'List active anomaly flags', operationId: 'listFlags',
+        parameters: [
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1, minimum: 1 } },
+        ],
         responses: { '200': { description: 'Flag list', content: { 'application/json': { schema: { '$ref': '#/components/schemas/FlagList' } } } } } },
     },
     '/api/flags/record': {

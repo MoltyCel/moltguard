@@ -1,3 +1,4 @@
+import { pageLimit, pageNumber } from '../lib/paging.js';
 import { internalError } from '../lib/internal-error.js';
 import { Hono } from 'hono';
 import pool from '../services/db.js';
@@ -6,8 +7,8 @@ const app = new Hono();
 
 // GET /api/flags — paginated list of all flags
 app.get('/api/flags', async (c) => {
-  const page = parseInt(c.req.query('page') || '1');
-  const limit = Math.min(parseInt(c.req.query('limit') || '20'), 100);
+  const page = pageNumber(c.req.query('page'));
+  const limit = pageLimit(c.req.query('limit'));
   const offset = (page - 1) * limit;
   const status = c.req.query('status');
 

@@ -8,6 +8,7 @@ import { createJWS } from "../services/credential.js";
 import { PredictionTrackCredentialType } from "../schemas/PredictionTrackCredential.js";
 import { resolveAAE } from "../lib/aae.js";
 import { internalError } from "../lib/internal-error.js";
+import { pageLimit, pageOffset } from "../lib/paging.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
 import { REVOCATION_UNAVAILABLE, revocationsAmong, type Revocation } from "../services/revocation.js";
@@ -215,8 +216,8 @@ prediction.get("/integrity/:market_id", async (c) => {
 
 // GET /prediction/leaderboard
 prediction.get("/leaderboard", async (c) => {
-  const limit = Math.min(parseInt(c.req.query("limit") || "20"), 100);
-  const offset = parseInt(c.req.query("offset") || "0");
+  const limit = pageLimit(c.req.query("limit"));
+  const offset = pageOffset(c.req.query("offset"));
 
   const entries = await db.getLeaderboard(limit, offset);
   const revoked = await revokedAmong(entries);
