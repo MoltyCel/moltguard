@@ -226,17 +226,17 @@ const EMBED_JS = String.raw`/*! MoltRadar embed widget — drop-in live operator
     + '<a href="'+esc(base)+'/radar/clusters" target="_blank" rel="noopener">powered by MoltRadar →</a></div></div>';
 
   var G = root.getElementById('g'), U = root.getElementById('u');
-  function esc(x){return String(x||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   function ago(iso){if(!iso)return'';var s=Math.max(0,(Date.now()-new Date(iso).getTime())/1e3);
     return s<90?Math.round(s)+'s ago':s<5400?Math.round(s/60)+'m ago':Math.round(s/3600)+'h ago';}
   function render(d){
     if(!d.markets||!d.markets.length){G.innerHTML='<div class="sk">No single-operator clusters right now.</div>';return;}
     G.innerHTML=d.markets.map(function(m){var y=m.netDirection==='YES';
       return '<div class="c"><div class="q">'+esc(m.question)+'</div><div class="r">'
-        +'<span class="wl"><b>'+m.identifiedWallets+'</b> wallets &rarr; '+m.distinctOperators+' op</span>'
-        +'<span class="d '+(y?'y':'n')+'">'+m.netDirection+' '+Math.abs(m.netSize)+'</span>'
+        +'<span class="wl"><b>'+Number(m.identifiedWallets)+'</b> wallets &rarr; '+Number(m.distinctOperators)+' op</span>'
+        +'<span class="d '+(y?'y':'n')+'">'+esc(m.netDirection)+' '+Math.abs(m.netSize)+'</span>'
         +'<span class="cc">conc <b>'+(m.concentration||0).toFixed(2)+'</b></span>'
-        +'<span class="cl">'+(m.endDate||'—')+'</span></div></div>';}).join('');
+        +'<span class="cl">'+esc(m.endDate||'—')+'</span></div></div>';}).join('');
     if(U)U.textContent='updated '+ago(d.generated);
   }
   function load(){fetch(base+'/radar/clusters?limit='+limit+'&sort=wallets')
