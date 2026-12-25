@@ -30,6 +30,7 @@ import {
 import { getClientIp } from './clientIp.js';
 import { logInternal } from '../lib/internal-error.js';
 import { HEADER_PROOF } from './moltrust-gate.js';
+import { INTERNAL_PAID_HEADER, internalToken, isInternallyPaid } from './x402-internal-paid.js';
 
 /** Why a payment did not unlock the request; `txHash` when it was settled anyway. */
 type PaymentFailure = { reason: string; detail: string; txHash?: string };
@@ -164,6 +165,8 @@ export function createX402Middleware(): MiddlewareHandler {
     console.log(`[x402] 402 invitation inactive — MOLTRUST_GATE_OPERATOR_DID ${
       process.env.MOLTRUST_GATE_OPERATOR_DID ? 'is not a did:moltrust identifier' : 'is not set'}`);
   }
+  // Whether the upstream-paid path is open. Never the token itself.
+  console.log(`[x402] upstream-paid path ${internalToken() ? 'active' : 'inactive (MOLTGUARD_INTERNAL_TOKEN unset or too short)'}`);
 
   return async (c: Context, next: Next) => {
     // HEAD on a priced route makes the offer GET makes and stops there
@@ -271,6 +274,17 @@ export function createX402Middleware(): MiddlewareHandler {
           message: 'The market could not be looked up right now. The payment was not settled; try again later.',
         }, 503);
       }
+    }
+
+    // Already paid upstream (MG-PAID): moltrust-api has taken the buyer's
+    // payment through AWS Marketplace and calls this route with the shared
+    // internal token. Only the three address routes, only with a well-formed
+    // address, only on an exact token match; anything else falls through to
+    // the usual pricing below. See x402-internal-paid.ts.
+    if (addressCheck === 'ok'
+        && isInternallyPaid(matchPriceKey(method, path), c.req.header(INTERNAL_PAID_HEADER), internalToken())) {
+      c.header('X-MolTrust-Charged', 'no; reason=paid_upstream');
+      return next();
     }
 
     // MolCheck reads a body its handler may refuse. The route settles after
