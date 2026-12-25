@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops FIX-BAZAAR-CREDENTIAL-BEISPIELE-1224)
+
+- The examples in the 402 of `POST /api/credential/issue`,
+  `POST /vc/skill/issue`, `POST /vc/buyer-agent/issue` and
+  `POST /vc/travel-agent/issue` show the answer the route returns: the signature
+  in `proof.jws`, `issuer` as an object, `expirationDate`, and the `@context`
+  and `type` of the credential. Until now they showed `jws` at the top level and
+  `issuer` as a text.
+- The example requests for the buyer and the travel agent carry `proof`, the
+  travel one also `travelers`. Both routes require them and refused the example
+  as it stood. The routes are unchanged.
+
+## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
+
+- `GET /salesguard/verify/{product_id}` answers `status: "unknown"` and
+  `risk_level: null` for a product ID it has no record of. Until now it answered
+  `risk_level: "HIGH"` and called the product a possible counterfeit, although a
+  missing record only shows that nobody registered the ID. `verified` is false
+  as before. A caller that tests for `"HIGH"` should read `status` or `verified`.
+
 ## Unreleased — 2026-12-25 (ops FIX-UMSCHLAG-SPALTE-1223)
 
 - `GET /vc/aae/evaluate` gives a verdict over the envelope of a stored skill
@@ -11,14 +31,6 @@
   those of `GET /vc/aae/envelope`.
 - `amount` has to be a decimal number, 0 or more, and `counterpartyScore` a
   number from 0 to 100. Anything else is a 400 `invalid_param`.
-
-## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
-
-- `GET /salesguard/verify/{product_id}` answers `status: "unknown"` and
-  `risk_level: null` for a product ID it has no record of. Until now it answered
-  `risk_level: "HIGH"` and called the product a possible counterfeit, although a
-  missing record only shows that nobody registered the ID. `verified` is false
-  as before. A caller that tests for `"HIGH"` should read `status` or `verified`.
 
 ## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
 

@@ -1,0 +1,147 @@
+// Enforces docs/invariants/issuance-examples.md: the examples in the 402 of an
+// issuance route show a request the route accepts and the answer it gives.
+//
+// The example body goes to the real handler as the 402 shows it. Only the two
+// values nobody can copy are filled in: the nonce and the signature over it.
+// The database, the score and the SKILL.md on GitHub are stubbed.
+import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+type Row = Record<string, any>;
+const keys = vi.hoisted(() => ({ priv: '' }));
+const agent = generateKeyPairSync('ed25519');
+const agentHex = (agent.publicKey.export({ format: 'der', type: 'spki' }) as Buffer).subarray(12).toString('hex');
+const nonces = new Map<string, Row>();
+
+vi.mock('../crypto/kms-signer.js', () => ({ getDecryptedSigningKey: async () => keys.priv }));
+vi.mock('../services/db.js', () => ({
+  default: {},
+  query: vi.fn(async (sql: string, p: any[] = []) => {
+    const rows = (r: Row[]) => ({ rows: r, rowCount: r.length });
+    if (sql.includes('FROM vc_challenges')) return rows(nonces.has(p[0]) ? [nonces.get(p[0])!] : []);
+    if (sql.includes('UPDATE vc_challenges')) { nonces.get(p[0])!.used = true; return { rows: [], rowCount: 1 }; }
+    if (sql.includes('revoked_at')) return rows([]);
+    if (sql.includes('FROM agents')) return rows([{ public_key_hex: agentHex }]);
+    if (sql.includes('skill_credentials')) return rows([]);
+    throw new Error(`unexpected query: ${sql.slice(0, 60)}`);
+  }),
+}));
+vi.mock('../services/scoring.js', () => ({
+  calculateAgentScore: vi.fn(async () => ({
+    score: 72, signals: { sybilScore: 0, erc8004Registered: false, moltrustVerified: false },
+  })),
+}));
+
+const { Hono } = await import('hono');
+const { default: credential } = await import('../routes/credential.js');
+const { default: skill } = await import('../routes/skill.js');
+const { default: shopping } = await import('../routes/shopping.js');
+const { default: travel } = await import('../routes/travel.js');
+const { setSkillTransport } = await import('../services/skillFetch.js');
+const { BAZAAR_ENDPOINTS } = await import('../services/x402-bazaar.js');
+
+const app = new Hono();
+for (const routes of [credential, skill, shopping, travel]) app.route('/', routes);
+
+const ROUTES = [
+  'POST /api/credential/issue', 'POST /vc/skill/issue', 'POST /vc/buyer-agent/issue', 'POST /vc/travel-agent/issue',
+];
+/** Compared with its handler in openapi-prediction-answers.test.ts. */
+const ELSEWHERE = ['POST /vc/prediction/issue'];
+
+const under = (at: string, key: string) => (at ? `${at}.${key}` : key);
+const isObject = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
+const kind = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
+
+/**
+ * Where `example` departs from `answer`: a field only one of them has, another
+ * type, another value of a text. An empty object in the example is not spelled
+ * out. The text 'string' stands for any text, a date for any date.
+ */
+function departures(example: unknown, answer: unknown, at = ''): string[] {
+  if (kind(example) !== kind(answer)) return [`${at}: ${kind(example)}, the route returns ${kind(answer)}`];
+  if (isObject(example) && isObject(answer)) {
+    if (Object.keys(example).length === 0) return [];
+    return [...new Set([...Object.keys(example), ...Object.keys(answer)])].flatMap((k) => {
+      const name = under(at, k);
+      if (!(k in answer)) return [`${name}: the route does not return it`];
+      if (!(k in example)) return [`${name}: missing in the example`];
+      return departures(example[k], answer[k], name);
+    });
+  }
+  const returned = [`${at}: the route returns ${JSON.stringify(answer)}`];
+  if (Array.isArray(example)) return JSON.stringify(example) === JSON.stringify(answer) ? [] : returned;
+  if (typeof example !== 'string' || example === 'string' || example === answer) return [];
+  return DATE.test(example) && DATE.test(String(answer)) ? [] : returned;
+}
+
+const validDays = (vc: Row) => (Date.parse(vc.expirationDate) - Date.parse(vc.issuanceDate)) / 86_400_000;
+const endpoint = (key: string) => BAZAAR_ENDPOINTS[key] as unknown as { body: Row; output: { example: Row } };
+
+/** The example body, with a proof only the holder can make where the example shows one. */
+function requestBody(key: string): Row {
+  const { body } = endpoint(key);
+  if (!body.proof) return body;
+  expect(Object.keys(body.proof).sort()).toEqual(['nonce', 'signatureB64url']);
+  const nonce = randomBytes(32).toString('hex');
+  nonces.set(nonce, {
+    id: 1, did: body.agentDID ?? body.authorDID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false,
+  });
+  const signatureB64url = edSign(null, Buffer.from(nonce, 'hex'), agent.privateKey).toString('base64url');
+  return { ...body, proof: { nonce, signatureB64url } };
+}
+
+const answers: Record<string, { status: number; body: Row }> = {};
+
+beforeAll(async () => {
+  const signer = generateKeyPairSync('ed25519');
+  keys.priv = Buffer.from(signer.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string).toString('base64');
+  (await import('../config.js')).CONFIG.publicKey =
+    Buffer.from(signer.publicKey.export({ type: 'spki', format: 'pem' }) as string).toString('base64');
+  const skillMd = [
+    '---', 'name: example', 'description: Adds two numbers.', 'version: 1.0.0', 'license: MIT',
+    `author: ${endpoint('POST /vc/skill/issue').body.authorDID}`, '---', '# Example', '', 'Adds two numbers.', '',
+  ].join('\n');
+  const previous = setSkillTransport({
+    resolve: async () => [{ address: '140.82.121.3', family: 4 }],
+    send: async () => ({ status: 200, location: null, body: skillMd }),
+  });
+  for (const key of ROUTES) {
+    const res = await app.request(key.split(' ')[1], {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(requestBody(key)),
+    });
+    answers[key] = { status: res.status, body: await res.json() as Row };
+  }
+  setSkillTransport(previous);
+});
+
+describe('invariant: the examples in the 402 of an issuance route are its request and its answer', () => {
+  it('every priced issuance route is compared', () => {
+    expect(Object.keys(BAZAAR_ENDPOINTS).filter((k) => k.endsWith('/issue')).sort())
+      .toEqual([...ROUTES, ...ELSEWHERE].sort());
+  });
+
+  it.each(ROUTES)('%s: the route accepts the example body', (key) => {
+    const { status, body } = answers[key];
+    expect(status, JSON.stringify(body)).toBeLessThan(300);
+  });
+
+  it.each(ROUTES)('%s: the example answer is the answer of the route', (key) => {
+    const { example } = endpoint(key).output;
+    expect(departures(example, answers[key].body)).toEqual([]);
+    expect(validDays(example)).toBe(validDays(answers[key].body));
+  });
+});
+
+describe('the comparison', () => {
+  const answer = { a: 'x', at: '2026-12-25T08:00:00.000Z', n: 1, list: ['x'], o: { p: 1 } };
+  it.each<[string, unknown, string[]]>([
+    ['the same shape', { ...answer, a: 'string', at: '2026-01-01T00:00:00.000Z', n: 2 }, []],
+    ['an object not spelled out', { ...answer, o: {} }, []],
+    ['another text', { ...answer, a: 'y' }, ['a: the route returns "x"']],
+    ['another list', { ...answer, list: [] }, ['list: the route returns ["x"]']],
+    ['another type', { ...answer, o: 'p' }, ['o: string, the route returns object']],
+    ['another field', { ...answer, o: { q: 1 } }, ['o.q: the route does not return it', 'o.p: missing in the example']],
+  ])('%s', (_name, example, found) => { expect(departures(example, answer)).toEqual(found); });
+});
