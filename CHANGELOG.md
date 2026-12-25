@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
+
+- `GET /salesguard/verify/{product_id}` answers `status: "unknown"` and
+  `risk_level: null` for a product ID it has no record of. Until now it answered
+  `risk_level: "HIGH"` and called the product a possible counterfeit, although a
+  missing record only shows that nobody registered the ID. `verified` is false
+  as before. A caller that tests for `"HIGH"` should read `status` or `verified`.
+
 ## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
 
 - `GET /salesguard/reseller/verify/{reseller_did}` answers per brand. Until now
