@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops FIX-LISTEN-LIMIT-1224)
+
+- `GET /api/flags` and `GET /prediction/leaderboard` keep `limit` between 1 and
+  100, `offset` at 0 or more and `page` at 1 or more. A larger `limit` is cut to
+  100. A value below the minimum, or text, gives the default: 20, 0 and 1. Until
+  now such a value was answered with 500, and `limit=0` with an empty list.
+- The OpenAPI document names these parameters.
+
 ## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
 
 - `GET /salesguard/reseller/verify/{reseller_did}` answers per brand. Until now
