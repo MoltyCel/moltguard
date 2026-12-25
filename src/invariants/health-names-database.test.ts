@@ -96,6 +96,36 @@ describe('GET /health', () => {
   });
 });
 
+describe('the OpenAPI document', () => {
+  type Schema = { required: string[]; properties: Record<string, { type: string; enum?: string[]; format?: string }> };
+
+  it('describes the answer of /health: every field, and both values of database', async () => {
+    const health = await loadHealth();
+    const { default: openapi } = await import('../routes/openapi.js');
+    const doc = (await (await openapi.request('/openapi.json')).json()) as any;
+    // The schema the route points to, not one picked by name.
+    const { $ref } = doc.paths['/health'].get.responses['200'].content['application/json'].schema;
+    const schema: Schema = doc.components.schemas[$ref.split('/').pop()];
+
+    const connected = (await health()).body;
+    await stopDatabase();
+    const unavailable = (await health()).body;
+    expect([connected.database, unavailable.database]).toEqual(['connected', 'unavailable']);
+
+    for (const answer of [connected, unavailable]) {
+      expect(Object.keys(schema.properties).sort()).toEqual(Object.keys(answer).sort());
+      expect([...schema.required].sort()).toEqual(Object.keys(answer).sort());
+      for (const [field, value] of Object.entries(answer)) {
+        expect(typeof value, field).toBe(schema.properties[field].type);
+      }
+      expect(schema.properties.status.enum).toEqual([answer.status]);
+      expect(schema.properties.timestamp.format).toBe('date-time');
+      expect(new Date(answer.timestamp as string).toISOString()).toBe(answer.timestamp);
+    }
+    expect(schema.properties.database.enum).toEqual([connected.database, unavailable.database]);
+  });
+});
+
 describe('the pool', () => {
   it('survives the loss of an idle connection', async () => {
     await loadHealth();
