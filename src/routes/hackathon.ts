@@ -3,6 +3,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
+import { storedForm } from '../lib/api-key-store.js';
 import { clientKey, getClientIp } from '../middleware/clientIp.js';
 import { query } from '../services/db.js';
 
@@ -68,7 +69,7 @@ app.post('/hackathon/register', async (c) => {
 
   // Check for existing active key
   const existing = await query(
-    `SELECT api_key, expires_at FROM hackathon_keys
+    `SELECT expires_at FROM hackathon_keys
      WHERE email = $1 AND active = TRUE AND expires_at > NOW()
      ORDER BY created_at DESC LIMIT 1`,
     [email]
@@ -88,13 +89,14 @@ app.post('/hackathon/register', async (c) => {
     }, 409);
   }
 
-  // Generate new key
+  // The key is in this answer only; the row holds its digest
+  // (docs/invariants/stored-keys-digest.md).
   const key = 'mt_hack_' + crypto.randomBytes(16).toString('hex');
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
 
   await query(
     `INSERT INTO hackathon_keys (api_key, email, expires_at) VALUES ($1, $2, $3)`,
-    [key, email, expiresAt]
+    [storedForm(key), email, expiresAt]
   );
 
   return c.json({
