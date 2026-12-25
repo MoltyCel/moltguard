@@ -20,6 +20,18 @@
   missing record only shows that nobody registered the ID. `verified` is false
   as before. A caller that tests for `"HIGH"` should read `status` or `verified`.
 
+## Unreleased — 2026-12-25 (ops FIX-UMSCHLAG-SPALTE-1223)
+
+- `GET /vc/aae/evaluate` gives a verdict over the envelope of a stored skill
+  credential. Until now it answered 404 or 500 for every credential, because it
+  read the envelope from a column that nothing fills.
+- New required query parameter `did`, the agent that presents the credential.
+  The credential has to be issued to that DID. Without `did` the answer is 400.
+- An unknown credential is a 404 `credential_not_found`. The other refusals are
+  those of `GET /vc/aae/envelope`.
+- `amount` has to be a decimal number, 0 or more, and `counterpartyScore` a
+  number from 0 to 100. Anything else is a 400 `invalid_param`.
+
 ## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
 
 - `GET /salesguard/reseller/verify/{reseller_did}` answers per brand. Until now

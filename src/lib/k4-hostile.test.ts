@@ -44,12 +44,13 @@ vi.mock('../services/challenge.js', async (orig) => ({
 let storedEnvelope: AAE | null = null;
 vi.mock('../services/db.js', () => ({
   default: {},
-  query: vi.fn(async (text: string) => {
-    if (text.includes('FROM credentials') && storedEnvelope) {
-      return { rows: [{ authorization_envelope: storedEnvelope }], rowCount: 1 };
-    }
-    return { rows: [], rowCount: 0 };
-  }),
+  query: vi.fn(async () => ({ rows: [], rowCount: 0 })),
+}));
+// What the lookup answers is covered by routes/aae.evaluate.test.ts; here only
+// the numbers next to a found envelope are under test.
+vi.mock('../services/envelope-lookup.js', () => ({
+  lookupEnvelope: vi.fn(async (credentialId: string, did: string) =>
+    ({ ok: true, credentialId, did, authorizationEnvelope: storedEnvelope })),
 }));
 
 const brand = { id: 'b1', did: 'did:web:api.moltrust.ch:brands:k4', name: 'K4 Brand',
@@ -246,14 +247,15 @@ describe('/vc/aae/evaluate refuses an amount or score that is not a finite numbe
   for (const [f, v] of query) {
     it(`GET ${f}=${v} → 400`, async () => {
       storedEnvelope = envelope();
-      const r = await aae.request(`/evaluate?credentialId=c1&action=pay&${f}=${encodeURIComponent(v)}`);
+      const r = await aae.request(`/evaluate?credentialId=c1&did=did:web:k4.probe&action=pay&${f}=${encodeURIComponent(v)}`);
       expect(r.status).toBe(400);
+      expect((await r.json() as any).error).toBe('invalid_param');
     });
   }
 
   it('control: finite values are evaluated (GET and POST)', async () => {
     storedEnvelope = envelope();
-    const g = await aae.request('/evaluate?credentialId=c1&action=pay&amount=12.5&counterpartyScore=70');
+    const g = await aae.request('/evaluate?credentialId=c1&did=did:web:k4.probe&action=pay&amount=12.5&counterpartyScore=70');
     expect(g.status).toBe(200);
     const p = await post(aae, '/evaluate', JSON.stringify(
       { authorizationEnvelope: envelope(), action: 'pay', amount: 12.5, counterpartyScore: 70 }));
