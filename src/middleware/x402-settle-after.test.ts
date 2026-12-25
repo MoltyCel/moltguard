@@ -48,6 +48,8 @@ vi.mock('viem', async (importOriginal) => {
     ...actual,
     createPublicClient: () => ({
       getTransactionReceipt,
+      // The nonce is unused on the chain.
+      readContract: async () => false,
       // A direct transfer must be recent (TRANSFER_MAX_AGE_SECONDS): its block is a second old.
       getBlock: async () => ({ timestamp: BigInt(Math.floor(Date.now() / 1000) - 1) }),
     }),
@@ -159,6 +161,7 @@ beforeEach(() => {
   queryMock.mockImplementation(async (text: string) => {
     if (text.includes('INSERT INTO x402_authorizations')) return { rows: [], rowCount: 1 };
     if (text.includes('INSERT INTO x402_receipts')) return { rows: [], rowCount: 1 };
+    if (text.includes('UPDATE x402_authorizations')) return { rows: [], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   });
   settleMock.mockResolvedValue({ ok: true, txHash: SETTLED_TX, payer: payer.address.toLowerCase() });

@@ -32,7 +32,8 @@ import openapiRoutes from './routes/openapi.js';
 import radarRoutes from './routes/radar.js';
 import { authMiddleware, assertAuthConfig } from './middleware/auth.js';
 import { requestLogger } from './middleware/requestLogger.js';
-import { internalError } from './lib/internal-error.js';
+import { internalError, logInternal } from './lib/internal-error.js';
+import { forgetAnswers } from './services/x402-orders.js';
 import { LISTEN_HOST } from './lib/internal-api.js';
 
 const app = new Hono();
@@ -126,5 +127,11 @@ console.log(`
 // Fail-closed before anything is served: an empty JWT_SECRET would make every
 // internal token forgeable rather than rejected.
 assertAuthConfig();
+
+// Kept answers go an hour after the settlement, also when no payment comes in
+// that would clean up.
+setInterval(() => {
+  forgetAnswers().catch((err) => logInternal('x402 kept answers', err));
+}, 600_000).unref();
 
 serve({ fetch: app.fetch, port: CONFIG.port, hostname: LISTEN_HOST });

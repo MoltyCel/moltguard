@@ -82,6 +82,8 @@ describe.skipIf(!ADMIN_URL)('the role moltguard', () => {
     await admin.query('SET ROLE moltstack');
     await admin.query(read('migrations/2026-09-19_skill_audits.sql'));
     await admin.query(read('migrations/2026-12-24_moltguard_tables.sql'));
+    await admin.query(read('migrations/2026-12-25_x402_kept_answers.sql'));
+    await admin.query(read('migrations/2026-12-25_x402_kept_answers.sql')); // it may run again
     await admin.query('RESET ROLE');
     // Twice: the file promises that it can run again.
     await admin.query(read('ops/account/moltguard_role.sql'));

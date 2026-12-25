@@ -431,10 +431,10 @@ function schemaFor(method: 'GET' | 'POST') {
           properties: {
             type: { type: 'string', const: 'http' },
             method: { type: 'string', enum: ['POST', 'PUT', 'PATCH'] },
+            // No queryParams and headers, which no entry has: the longest of
+            // these 402s fill their header (x402-header-budget.test.ts).
             bodyType: { type: 'string', enum: ['json', 'form-data', 'text'] },
             body: {},
-            queryParams: { type: 'object' },
-            headers: { type: 'object' },
           },
           required: ['type', 'method', 'bodyType', 'body'],
         };
@@ -448,7 +448,6 @@ function schemaFor(method: 'GET' | 'POST') {
         type: 'object',
         properties: {
           type: { type: 'string' },
-          format: { type: 'string' },
           example: {},
         },
         required: ['type'],
