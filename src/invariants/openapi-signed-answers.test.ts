@@ -57,11 +57,8 @@ const claimsSignature = (op: Operation) =>
   saysSigned([op.summary, op.description, op.responses['200']?.description, schemaOf(op).description].join('\n'))
   || 'signature' in (schemaOf(op).properties ?? {});
 
-/** Routes with a wrong claim that has its own job: the "Open" section of the invariant. */
-const OPEN = ['/api/wallet/attest/{did}'];
-
 const gets = Object.entries(doc.paths).flatMap(([path, item]) => (item.get ? [{ path, op: item.get }] : []));
-const checked = gets.filter(({ path, op }) => !OPEN.includes(path) && (path.startsWith('/radar/') || claimsSignature(op)));
+const checked = gets.filter(({ path, op }) => path.startsWith('/radar/') || claimsSignature(op));
 
 async function answer(path: string): Promise<Record<string, any>> {
   const res = await app.request(path.replace('{id}', ID));
@@ -72,10 +69,6 @@ async function answer(path: string): Promise<Record<string, any>> {
 describe('invariant: the OpenAPI document calls an answer signed when it is', () => {
   it('finds the signed feed', () => {
     expect(checked.filter(({ op }) => claimsSignature(op)).map(({ path }) => path)).toContain('/radar/clusters');
-  });
-
-  it('an open route leaves the list once its description is right', () => {
-    expect(gets.filter(({ path, op }) => OPEN.includes(path) && claimsSignature(op)).map(({ path }) => path)).toEqual(OPEN);
   });
 
   it.each(checked)('GET $path: signed in the text and signed in the answer agree', async ({ path, op }) => {

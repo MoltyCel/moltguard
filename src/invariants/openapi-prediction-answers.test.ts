@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { comparison, servedDocument, typeOf, under, type Schema } from './openapi-schema.js';
 
 const signer = generateKeyPairSync('ed25519');
 process.env.MOLTGUARD_SIGNING_KEY = Buffer.from(signer.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string).toString('base64');
@@ -68,7 +69,6 @@ vi.mock('../services/db.js', () => ({
 }));
 
 const { Hono } = await import('hono');
-const { default: openapi } = await import('../routes/openapi.js');
 const { default: prediction, vcPredictionRoute } = await import('../routes/prediction.js');
 const { predictionWalletMessage } = await import('../services/wallet-proof.js');
 const { BAZAAR_ENDPOINTS } = await import('../services/x402-bazaar.js');
@@ -77,54 +77,8 @@ const app = new Hono();
 app.route('/prediction', prediction);
 app.route('/vc/prediction', vcPredictionRoute);
 
-type Schema = {
-  $ref?: string; type?: string | string[]; enum?: unknown[]; format?: string;
-  required?: string[]; properties?: Record<string, Schema>; items?: Schema;
-};
-type Operation = { responses: Record<string, { content?: Record<string, { schema?: Schema }> }> };
-const doc = await (await openapi.request('/openapi.json')).json() as {
-  paths: Record<string, Record<string, Operation>>; components: { schemas: Record<string, Schema> };
-};
-
-const resolve = (s: Schema): Schema => (s.$ref ? resolve(doc.components.schemas[s.$ref.split('/').pop()!]) : s);
-const typeOf = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
-const under = (at: string, key: string) => (at ? `${at}.${key}` : key);
-
-/**
- * Where `value` departs from `schema`: a field the schema does not name, a
- * required field that is missing, another type. A schema without `properties`
- * leaves the fields of that object open. `seen` collects the schema fields met.
- */
-function departures(schema: Schema, value: unknown, seen: Set<string>, at = ''): string[] {
-  const s = resolve(schema);
-  const types = [s.type ?? []].flat();
-  const type = typeOf(value);
-  if (!types.includes(type) && !(types.includes('integer') && Number.isInteger(value))) {
-    return [`${at || 'answer'}: ${type}, described as ${types.join('|')}`];
-  }
-  if (value === null) return [];
-  if (s.enum && !s.enum.includes(value)) return [`${at}: ${value} is not in the enum`];
-  if (s.format === 'date-time' && !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(String(value))) return [`${at}: not a date-time`];
-  if (Array.isArray(value)) return value.flatMap((v) => departures(s.items ?? {}, v, seen, `${at}[]`));
-  if (type !== 'object' || !s.properties) return [];
-  const fields = value as Row;
-  const found = (s.required ?? []).filter((k) => !(k in fields)).map((k) => `${under(at, k)}: required, missing`);
-  for (const [k, v] of Object.entries(fields)) {
-    const name = under(at, k);
-    if (s.properties[k]) {
-      seen.add(name);
-      found.push(...departures(s.properties[k], v, seen, name));
-    } else found.push(`${name}: not described`);
-  }
-  return found;
-}
-
-/** Every field a schema names, as a path. */
-function described(schema: Schema, at = ''): string[] {
-  const s = resolve(schema);
-  if (s.items) return described(s.items, `${at}[]`);
-  return Object.entries(s.properties ?? {}).flatMap(([k, v]) => [under(at, k), ...described(v, under(at, k))]);
-}
+const doc = await servedDocument();
+const { departures, described } = comparison(doc.components.schemas);
 
 /** Every field of a value, as a path. */
 function fieldsOf(value: unknown, at = ''): string[] {
