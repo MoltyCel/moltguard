@@ -25,6 +25,7 @@ vi.mock('viem', async (importOriginal) => ({
   ...(await importOriginal<typeof import('viem')>()),
   createPublicClient: () => ({
     getTransactionReceipt: (a: unknown) => stub.receipt(a),
+    readContract: async () => false, // authorizationState: the nonce is unused
     getBlock: async () => ({ timestamp: BigInt(Math.floor(Date.now() / 1000) - 5) }),
   }),
 }));
@@ -104,19 +105,37 @@ async function query(text: string, params: any[] = []): Promise<{ rows: Row[]; r
     table.set(params[0], row);
     return answer([], 1);
   };
-  if (text.includes('INSERT INTO x402_authorizations')) return insert(db.nonces, { path: params[1], tx_hash: null });
-  if (text.includes('UPDATE x402_authorizations')) {
-    Object.assign(db.nonces.get(params[0])!, { payer: params[1], tx_hash: params[2] });
-    return answer([], 1);
+  // One row per authorization, as far as services/x402-orders.ts asks for it.
+  if (text.includes('INSERT INTO x402_authorizations')) {
+    const [, path, amount, payer_, validBefore, , paymentId, fingerprint, proofDigest] = params;
+    const added = insert(db.nonces, {
+      nonce: params[0], path, amount_usdc: amount, payer: payer_, valid_before: validBefore,
+      payment_id: paymentId, fingerprint, proof_digest: proofDigest,
+      tx_hash: null, submitted_at: null, answer: null, leased: true,
+    });
+    return added.rowCount ? answer([{ lease: 'held' }], 1) : added;
+  }
+  if (text.includes('FROM x402_authorizations a')) {
+    const row = db.nonces.get(params[0]);
+    const collect = row?.tx_hash ? new Date(Date.now() + 3_600_000) : null;
+    return answer(row ? [{ ...row, collect_until: collect, collectable: Boolean(row.tx_hash) }] : []);
   }
   if (text.includes('DELETE FROM x402_authorizations')) {
     if (!db.nonces.get(params[0])?.tx_hash) db.nonces.delete(params[0]);
     return answer([], 1);
   }
-  if (text.includes('FROM x402_authorizations a')) {
+  if (text.includes('UPDATE x402_authorizations')) {
     const row = db.nonces.get(params[0]);
-    return answer(row
-      ? [{ ...row, receipt_path: db.receipts.get(row.tx_hash?.toLowerCase())?.path ?? null, in_flight: true }] : []);
+    if (!row) return answer([], 0); // forgetAnswers
+    if (text.includes('lease_until = NOW()') && !text.includes('answer = $2')) row.leased = false;
+    else if (text.includes('SET lease_until')) {
+      if (row.leased) return answer([], 0);
+      row.leased = true;
+      return answer([{ lease: 'held' }], 1);
+    } else if (text.includes('submitted_at = NOW()')) row.submitted_at = Math.floor(Date.now() / 1000);
+    else if (text.includes('tx_hash = $3')) Object.assign(row, { payer: params[1], tx_hash: params[2] });
+    else if (text.includes('answer = $2')) Object.assign(row, { answer: params[1], leased: false });
+    return answer([{ collect_until: new Date(Date.now() + 3_600_000) }], 1);
   }
   if (text.includes('INSERT INTO x402_receipts')) {
     const held = db.receipts.get(params[0])?.path?.startsWith('pending:');
@@ -322,6 +341,18 @@ describe('invariant: a skill credential refused for its file is not charged', ()
     } finally {
       __testing.setReceiptWait(wait.timeoutMs, wait.intervalMs);
     }
+  });
+
+  it('a payment whose settlement has an unknown outcome is never answered as uncharged', async () => {
+    const payment = await authorization();
+    stub.settle = vi.fn(async () => ({ ok: false, reason: 'facilitator_unreachable', detail: 'timeout', unknown: true }));
+    expect((await pay(payment)).status).toBe(503);
+    serve('', 404);
+    stub.settle = vi.fn(async () => ({ ok: true, txHash: hex32(), payer: payer.address.toLowerCase() }));
+    const second = await pay(payment);
+    expect(second.status).toBe(404);
+    expect(second.headers.get('X-MolTrust-Charged')).toBeNull();
+    expect(await second.json()).not.toHaveProperty('charged');
   });
 
   it('a proof that runs out while the file is read is refused uncharged', async () => {
