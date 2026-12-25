@@ -165,8 +165,15 @@ const ROUTES = [
   { path: '/vc/travel-agent/issue', field: 'agentDID' },
 ];
 
+/** What each route needs besides its subject; without it the body is refused before the proof is read. */
+const REST: Record<string, Record<string, unknown>> = {
+  '/vc/skill/issue': { repositoryUrl: 'https://github.com/example/skill' },
+  '/vc/buyer-agent/issue': { humanDID: 'did:web:human.example' },
+  '/vc/travel-agent/issue': { principalDID: 'did:web:principal.example', travelers: [{ name: 'A' }] },
+};
+
 async function body(path: string, field: string, proof: unknown, extra: Record<string, unknown> = {}) {
-  const b: Record<string, unknown> = { [field]: SUBJECT, ...extra };
+  const b: Record<string, unknown> = { [field]: SUBJECT, ...REST[path], ...extra };
   if (proof !== undefined) b.proof = proof;
   if (path === '/vc/prediction/issue') {
     b.address = predictionWallet.address;

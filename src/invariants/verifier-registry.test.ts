@@ -91,7 +91,7 @@ export const REGISTRY: Entry[] = [
       amount: 'compared:asking price',
       recipient: 'compared:usdcPaidTo',
       age: 'compared:block timestamp within TRANSFER_MAX_AGE_SECONDS',
-      payer: 'compared:Transfer from, when the receipt names a payer',
+      payer: 'compared:Transfer from, when the receipt names a payer or the route expects one',
       requester: 'leave:the chain names the payer, not the HTTP caller; one transfer pays for one request',
       purpose: 'leave:a transfer carries no purpose; x402_receipts makes it single use across deposit and x402',
     },

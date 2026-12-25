@@ -7,7 +7,7 @@ import {
   issueBuyerAgentVC,
 } from '../services/shopping.js';
 import { disabled, OFF } from '../lib/disabled.js';
-import { AGENT_CREDENTIAL_RANGES, firstRangeError } from '../lib/request-values.js';
+import { buyerIssueRequest } from '../lib/issuance-request.js';
 
 const app = new Hono();
 
@@ -78,59 +78,23 @@ app.post('/shopping/verify', async (c) => {
 
 // Free (early access): issue a BuyerAgentCredential
 app.post('/vc/buyer-agent/issue', async (c) => {
-  const body = await c.req.json().catch(() => ({}));
-  const {
-    agentDID,
-    humanDID,
-    spendLimit = 300,
-    currency = 'USDC',
-    validDays = 7,
-    categories = null,
-    merchants = null,
-    maxTransactionsPerDay = 5,
-    trustLevel = 'basic',
-    authorizationEnvelope,
-    proof,
-  } = body;
-
-  if (!agentDID || typeof agentDID !== 'string') {
-    return c.json({ error: 'missing_field', message: 'agentDID is required' }, 400);
-  }
-  if (!humanDID || typeof humanDID !== 'string') {
-    return c.json({ error: 'missing_field', message: 'humanDID is required' }, 400);
-  }
-  if (typeof spendLimit !== 'number' || !Number.isFinite(spendLimit) || spendLimit <= 0) {
-    return c.json({ error: 'invalid_field', message: 'spendLimit must be a positive finite number' }, 400);
-  }
-  // Every number below is signed into the credential, so its type is checked
-  // before its range: `{} < 1` and `{} > 90` are both false (class K4).
-  const bad = firstRangeError({ validDays, maxTransactionsPerDay }, AGENT_CREDENTIAL_RANGES);
-  if (bad) return c.json({ error: 'invalid_field', message: bad }, 400);
-  if (!['basic', 'verified', 'premium'].includes(trustLevel)) {
-    return c.json({ error: 'invalid_field', message: 'trustLevel must be basic, verified, or premium' }, 400);
-  }
+  // A paid request has passed the same checks before x402 settled it
+  // (middleware/issuance-proof.ts). A new check on the body goes into
+  // buyerIssueRequest(), not in here: here it would run after the payment.
+  const request = buyerIssueRequest(await c.req.json().catch(() => null));
+  if (!request.ok) return c.json(request.problem, 400);
+  const { proof, ...terms } = request.value;
 
   // agentDID, humanDID and spendLimit come straight from the body, and the
   // response is signed with MoltGuard's real key. Without proof that the caller
   // holds the key registered for agentDID, anyone could have a credential minted
   // for a foreign agent with arbitrary limits.
-  const pop = await requireHolderBinding(agentDID, proof, '/vc/buyer-agent/issue');
+  const pop = await requireHolderBinding(terms.agentDID, proof, '/vc/buyer-agent/issue');
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }
 
-  const credential = await issueBuyerAgentVC({
-    agentDID,
-    humanDID,
-    spendLimit,
-    currency,
-    validDays,
-    categories,
-    merchants,
-    maxTransactionsPerDay,
-    trustLevel,
-    authorizationEnvelope,
-  });
+  const credential = await issueBuyerAgentVC(terms);
 
   return c.json(credential, 201);
 });

@@ -29,6 +29,7 @@ const { EXAMPLE_CONDITION_ID, EXAMPLE_MARKET_ID, buildExtensions } = await impor
 
 const app = new Hono();
 app.use('*', createX402Middleware());
+app.all('*', (c) => c.json({ served: true })); // no route, no price
 
 const id = (n: number) => '0x' + n.toString(16).padStart(64, '0');
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
