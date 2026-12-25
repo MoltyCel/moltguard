@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops KLASSEN-SWEEP-1219)
+
+- A direct USDC transfer presented as payment is accepted only within 600 seconds
+  of its block, and a payer the receipt names has to be the sender.
+  Otherwise the answer is 402 with `transfer_too_old` or `payer_mismatch`. The
+  x402 `exact` scheme is unchanged.
+- `POST /api/credential/issue` issues only for the address that paid. Another
+  address is refused with 403 `payer_mismatch`, after the payment was settled.
+- `POST /salesguard/reseller/authorize` accepts only product IDs the brand has
+  registered itself (403 `sku_not_owned`). `expires_at` is a date-time with an
+  offset, at most 730 days ahead. A past one still ends an authorization.
+- `POST /vc/buyer-agent/issue` and `POST /vc/travel-agent/issue` refuse numbers
+  that are no finite number or out of range with 400: `validDays` 1 to 90,
+  `maxTransactionsPerDay` 1 to 10000, `hotelMaxStarRating` 1 to 5,
+  `advanceBookingDays` 0 to 365.
+- `GET` and `POST /vc/aae/evaluate` answer 400 when `amount` or
+  `counterpartyScore` is no finite number.
+- `POST /api/action/check` records an event under a DID only with a holder proof
+  of that DID. The check itself answers without one, as before.
+- `POST /hackathon/register` answers 410 while no event runs.
+- `TravelAgentCredential` carries `principalDIDVerification` in the signed
+  subject: `verified` is false, because nobody asks the principal at issuance. On
+  an older credential a missing field means the same.
+
 ## Unreleased — 2026-12-25 (ops FIX-BAZAAR-CREDENTIAL-BEISPIELE-1224)
 
 - The examples in the 402 of `POST /api/credential/issue`,
