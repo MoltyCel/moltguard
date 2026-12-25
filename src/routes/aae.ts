@@ -2,12 +2,28 @@ import { Hono } from 'hono';
 import { lookupEnvelope } from '../services/envelope-lookup.js';
 import { evaluate } from '@moltrust/aae';
 import type { AAE, EvaluationContext } from '@moltrust/aae';
+import { finiteNumber } from '../lib/request-values.js';
 
 const app = new Hono();
 
-// evaluate() compares `amount > limit` and `score < minimum`. Both are false for
-// NaN, which reads as permitted, so any other text is refused.
-const DECIMAL = /^\d+(?:\.\d+)?$/;
+// amount and counterpartyScore decide the verdict: evaluate() computes
+// `amount > threshold` and `score < min`. A NaN makes both false, which reads
+// as "permitted", so a value that is not a finite number in range is a 400.
+// Strings are accepted for both because the GET form only has strings. An empty
+// string is not a number either, so only an absent parameter is left out.
+function evaluationNumbers(amount: unknown, counterpartyScore: unknown) {
+  const a = amount === undefined ? undefined
+    : finiteNumber('amount', amount, { min: 0, fromString: true });
+  const s = counterpartyScore === undefined ? undefined
+    : finiteNumber('counterpartyScore', counterpartyScore, { min: 0, max: 100, fromString: true });
+  for (const r of [a, s]) {
+    if (r && !r.ok) return { error: r.message };
+  }
+  return {
+    amount: a && a.ok ? a.value : undefined,
+    counterpartyScore: s && s.ok ? s.value : undefined,
+  };
+}
 
 // GET /vc/aae/evaluate — evaluate the envelope of a stored credential against an action.
 // `did` is the agent that presents the credential. Without it the verdict could come
@@ -31,11 +47,9 @@ app.get('/evaluate', async (c) => {
   if (!action) {
     return c.json({ error: 'missing_param', message: 'action query parameter is required' }, 400);
   }
-  if (amount !== undefined && !DECIMAL.test(amount)) {
-    return c.json({ error: 'invalid_param', message: 'amount must be a decimal number, 0 or more' }, 400);
-  }
-  if (counterpartyScore !== undefined && !(DECIMAL.test(counterpartyScore) && Number(counterpartyScore) <= 100)) {
-    return c.json({ error: 'invalid_param', message: 'counterpartyScore must be a number from 0 to 100' }, 400);
+  const nums = evaluationNumbers(amount, counterpartyScore);
+  if ('error' in nums) {
+    return c.json({ error: 'invalid_param', message: nums.error }, 400);
   }
 
   let found;
@@ -52,9 +66,9 @@ app.get('/evaluate', async (c) => {
   const ctx: EvaluationContext = {
     action,
     resource: resource || undefined,
-    amount: amount !== undefined ? Number(amount) : undefined,
+    amount: nums.amount,
     jurisdiction: jurisdiction || undefined,
-    counterpartyScore: counterpartyScore !== undefined ? Number(counterpartyScore) : undefined,
+    counterpartyScore: nums.counterpartyScore,
   };
 
   const result = evaluate(found.authorizationEnvelope, ctx);
@@ -72,13 +86,17 @@ app.post('/evaluate', async (c) => {
   if (!action) {
     return c.json({ error: 'missing_field', message: 'action is required' }, 400);
   }
+  const nums = evaluationNumbers(amount, counterpartyScore);
+  if ('error' in nums) {
+    return c.json({ error: 'invalid_field', message: nums.error }, 400);
+  }
 
   const ctx: EvaluationContext = {
     action,
     resource,
-    amount: amount !== undefined ? parseFloat(amount) : undefined,
+    amount: nums.amount,
     jurisdiction,
-    counterpartyScore: counterpartyScore !== undefined ? parseInt(counterpartyScore) : undefined,
+    counterpartyScore: nums.counterpartyScore,
   };
 
   const result = evaluate(authorizationEnvelope as AAE, ctx);

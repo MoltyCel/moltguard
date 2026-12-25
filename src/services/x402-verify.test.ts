@@ -16,11 +16,20 @@ vi.mock('./x402-facilitator.js', () => ({
 }));
 
 const getTransactionReceipt = vi.fn();
+// A direct transfer must be recent (TRANSFER_MAX_AGE_SECONDS): receipts below
+// land in block 1 unless they say otherwise, and that block is a second old.
+const getBlock = vi.fn(async (_args?: unknown) => ({ timestamp: BigInt(Math.floor(Date.now() / 1000) - 1) }));
 vi.mock('viem', async (importOriginal) => {
   const actual = await importOriginal<typeof import('viem')>();
   return {
     ...actual,
-    createPublicClient: () => ({ getTransactionReceipt }),
+    createPublicClient: () => ({
+      getTransactionReceipt: async (args: unknown) => {
+        const r = await getTransactionReceipt(args);
+        return r && typeof r === 'object' && !('blockNumber' in r) ? { ...r, blockNumber: 1n } : r;
+      },
+      getBlock: (args: unknown) => getBlock(args),
+    }),
   };
 });
 

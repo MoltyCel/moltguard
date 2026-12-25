@@ -47,6 +47,13 @@ export function isCredentialIssuance(path: string): boolean {
   return CREDENTIAL_ISSUANCE.some((p) => path === p || path.startsWith(p + '/'));
 }
 
+declare module 'hono' {
+  interface ContextVariableMap {
+    /** Set on a request paid on-chain: the address the payment came from, or null if unknown. */
+    x402_payer: string | null;
+  }
+}
+
 const X402_ENABLED = process.env.X402_ENABLED === 'true';
 
 // --- MolTrust discount ----------------------------------------------------
@@ -603,6 +610,7 @@ export function createX402Middleware(): MiddlewareHandler {
         if (outcome.ok) {
           c.set('x402_protocol_version', protocolVersion);
           c.set('x402_tx_hash', outcome.txHash);
+          c.set('x402_payer', outcome.payer);
           const receipt = finalizeReceipt(core, {
             tx: outcome.txHash,
             block: outcome.block,
@@ -643,6 +651,9 @@ export function createX402Middleware(): MiddlewareHandler {
       if (outcome.ok) {
         c.set('x402_protocol_version', protocolVersion);
         c.set('x402_tx_hash', outcome.txHash);
+        // The address the payment came from, for a handler that binds its
+        // subject to the payer (POST /api/credential/issue).
+        c.set('x402_payer', outcome.payer);
         c.header(...settlementHeader(outcome));
         logGate(false);
         // Nobody is there to read the answer: leave the work, and with it a
