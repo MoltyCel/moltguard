@@ -144,6 +144,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/services/skill.ts | getVCsByAuthor | FROM skill_credentials | reader | - | returns the rows; every caller has its own row |
 | src/services/skill.ts | credentialExistsForHash | FROM skill_credentials | reader | - | returns yes or no; every caller has its own row |
 | src/services/salesguard-db.ts | getProduct | FROM products | reader | - | returns the row; every caller has its own row |
+| src/services/salesguard-db.ts | skusNotOwnedByBrand | FROM products | exempt | - | tells a brand which of its own SKUs it has not registered, before it signs |
 | src/services/salesguard-db.ts | getResellerAuthorizations | FROM resellers | reader | - | returns the rows; every caller has its own row |
 | src/services/salesguard-db.ts | getResellersByBrand | FROM resellers | reader | - | returns the rows; no caller today |
 | src/services/skill.ts | getAnchorInfo | FROM skill_credentials | exempt | - | reads the anchor transaction only |

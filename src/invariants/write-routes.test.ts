@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  WRITE_ROUTES, PENDING, checkWriteRoutes, scanWriteRoutes, stripComments, type WriteEntry,
+  WRITE_ROUTES, PENDING, checkWriteRoutes, scanWriteRoutes, type WriteEntry,
 } from './write-routes.js';
+import { stripComments } from './verdict-revocation.js';
 
 const SRC = join(__dirname, '..');
 const real = () => scanWriteRoutes(

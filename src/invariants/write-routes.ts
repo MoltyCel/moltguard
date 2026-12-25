@@ -13,6 +13,8 @@
 // `internal-jwt`, the route must sit under /internal/* mounted after
 // app.use('/internal/*', authMiddleware) in index.ts).
 
+import { stripComments } from './verdict-revocation.js';
+
 export type WriteClass = 'A' | 'C-public' | 'D' | 'R';
 export type WriteEntry = { class: WriteClass; auth?: string[]; reason?: string; evidence?: string[] };
 
@@ -91,17 +93,6 @@ export const WRITE_ROUTES: Record<string, WriteEntry> = {
 export type ScannedRoute = { key: string; file: string; path: string; handler: string; underInternalAuth: boolean };
 
 const WRITE = ['post', 'put', 'patch', 'delete', 'all'];
-
-/**
- * Code only: comments removed, so a mention in prose does not count. A comment
- * opens at line start or after whitespace/punctuation, so '/internal/*' and
- * 'https://' inside strings are kept.
- */
-export function stripComments(src: string): string {
-  return src
-    .replace(/(^|[\s;{}(),])\/\*[\s\S]*?\*\//g, '$1')
-    .replace(/(^|[\s;{}(),])\/\/.*$/gm, '$1');
-}
 
 function joinPath(prefix: string, path: string): string {
   const p = (prefix.replace(/\/+$/, '') + '/' + path.replace(/^\/+/, '')).replace(/\/+$/, '');
