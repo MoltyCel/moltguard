@@ -36,7 +36,7 @@ const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
 
 /**
  * The caller's envelope, folded into ours exactly as the issuer does it later.
- * Until 2026-12-25 one that asked for too much was charged and answered with 500.
+ * One that asks for too much is refused with the field it widens.
  */
 function envelopeProblem(envelope: unknown, days: number) {
   const widening = envelopeRefusal(envelope, days * DAY);

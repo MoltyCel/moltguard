@@ -8,27 +8,6 @@
   that chain counted as 0, and with a `did` the lower score replaced the stored
   one. An empty wallet still gets 200 with a score of 0.
 
-## Unreleased — 2026-12-25 (ops FIX-AUSSTELLUNG-BEZAHLT-400-1225)
-
-- The paid issuance routes check the request before the payment is settled. A paid
-  request with a missing or unusable field gets 400 with `charged: false`:
-  `POST /vc/skill/issue`, `POST /vc/buyer-agent/issue`,
-  `POST /vc/travel-agent/issue`, `POST /vc/prediction/issue` and
-  `POST /api/credential/issue`. Until now most of these were charged first. An
-  unpaid request gets 402, as before.
-- `POST /vc/skill/issue` still reads the SKILL.md after the payment. A repository
-  without the file, or a file whose `author` is missing or is not `authorDID`, is
-  refused after the charge.
-- An `authorizationEnvelope` that asks for more than we grant gets 400
-  `envelope_refused` with the `field` on the four `/vc/*/issue` routes, not charged.
-  Until now it was charged and answered with 500.
-- `POST /api/credential/issue` refuses an address that is not the payer (403
-  `payer_mismatch`) before the payment is settled. A direct transfer from another
-  wallet gets 402 `payer_mismatch` and still pays for a request from its sender.
-- A path below a priced one that no route answers, such as
-  `/api/credential/issue/` with a slash at the end, gets 404 without a price. Until
-  now it was quoted a price, and a payment was charged before the 404.
-
 ## Unreleased — 2026-12-25 (ops VC-AGENTTRUST-1223)
 
 - `POST /api/credential/issue` no longer puts an `authorizationEnvelope` into

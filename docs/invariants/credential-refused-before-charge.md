@@ -33,15 +33,11 @@ behind the precheck and the x402 middleware and checks:
 
 ## Limits
 
-This covers one route. For the issuance routes at 5 USDC see
-issuance-refused-before-charge.md.
-
-If the score or the signing key fails after settlement, the caller has paid for an
-error. That does not depend on the request.
+This covers one route, and refusals that depend on the request. For the issuance
+routes at 5 USDC see issuance-refused-before-charge.md.
 
 ## Origin
 
 X402-1106 moved the address check in front of the payment for routes that take the
-address in the path. Here it is in the body, and a request without one was charged
-and then answered with 400. #101 added the payer check to the handler, also after
-settlement (ops FIX-ADRESSE-BEZAHLT-1224).
+address in the path. This rule does the same for the address in the body and for the
+payer check from #101 (ops FIX-ADRESSE-BEZAHLT-1224).

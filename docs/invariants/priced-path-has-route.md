@@ -29,5 +29,4 @@ The test `src/invariants/priced-path-has-route.test.ts` mounts the routers as
 
 ## Origin
 
-ops FIX-PFAD-BEZAHLT-404-1225. A paid `POST /api/credential/issue/` was charged and
-answered with 404, on `/vc/skill/issue/x` for 5 USDC.
+ops FIX-PFAD-BEZAHLT-404-1225.

@@ -38,17 +38,10 @@ routes behind the precheck and the x402 middleware and checks:
 
 ## Limits
 
-- `POST /vc/skill/issue` reads the SKILL.md from GitHub after the payment. A
-  repository without the file, a file that names no author or another one, a
-  failed audit and a skill that already has a credential are refused after it.
-- An error of ours after the settlement, such as a missing signing key, does not
-  depend on the request and is not covered.
+- The rule covers refusals that depend on the body alone.
 - Check 3 covers the fields listed in the test. A new field of the prediction
   route has to be added there by hand.
 
 ## Origin
 
-ops FIX-AUSSTELLUNG-BEZAHLT-400-1225. A travel request without `travelers`, a
-buyer request without `humanDID` or with 365 `validDays` and a skill request
-without `repositoryUrl` were charged 5 USDC and answered with 400. An envelope
-that asked for too much was charged and answered with 500.
+ops FIX-AUSSTELLUNG-BEZAHLT-400-1225.
