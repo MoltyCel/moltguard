@@ -31,6 +31,7 @@ import {
   credentialExistsForHash,
   type AuditProfile,
 } from '../services/skill.js';
+import { alreadyIssued, readSkillFile } from '../services/skill-file.js';
 
 const app = new Hono();
 
@@ -182,66 +183,18 @@ app.post('/vc/skill/issue', async (c) => {
   }
 
   try {
-    // Fetch and audit
-    const { content, name, version } = await fetchSkillMd(repositoryUrl);
-    const skillHash = canonicalSkillHash(content);
-    const audit = await auditSkill(content, repositoryUrl);
-
-    // One credential per skill hash, so whoever is issued first owns the hash.
-    // The file itself names its author: `author: <did>` in the SKILL.md
-    // frontmatter, inside the hashed bytes. Only that DID can be issued a
-    // credential for these bytes. A first payer who is not the author is
-    // refused and the hash stays free for the author.
-    // Line endings normalised first: the skill hash ignores CRLF, and so must
-    // the author line, or a Windows-saved file would name no author.
-    const declaredAuthor = parseFrontmatter(content.replace(/\r\n?/g, '\n'))?.author?.trim();
-    if (!declaredAuthor) {
-      return c.json({
-        error: 'author_not_declared',
-        message: 'The SKILL.md frontmatter names no author. Add `author: <your DID>` to the frontmatter, '
-          + 'then request issuance for that DID.',
-        skillHash,
-      }, 422);
+    // A paid request was judged on its file before x402 settled it, and that
+    // file is the one the credential is for. A new refusal goes into
+    // readSkillFile(), not in here (docs/invariants/skill-file-before-charge.md).
+    let file = c.var.skill_file;
+    if (!file) {
+      const checked = await readSkillFile(authorDID, repositoryUrl);
+      if (!checked.ok) return c.json(checked.body, checked.status);
+      file = checked.file;
     }
-    if (declaredAuthor !== authorDID) {
-      return c.json({
-        error: 'author_mismatch',
-        message: 'authorDID is not the author named in the SKILL.md frontmatter. '
-          + 'Only the declared author can be issued a credential for this skill.',
-        skillHash,
-      }, 403);
-    }
-
-    if (audit.hard_fail) {
-      return c.json({
-        error: 'hard_fail',
-        message: audit.hard_fail_reason || 'Audit hard fail — credential issuance blocked',
-        audit: { score: 0, findings: audit.findings },
-        passed: false,
-      }, 403);
-    }
-
-    if (audit.score < 70) {
-      return c.json({
-        error: 'audit_failed',
-        message: `Audit score ${audit.score}/100 is below the minimum threshold of 70`,
-        audit: {
-          score: audit.score,
-          findings: audit.findings,
-        },
-        passed: false,
-      }, 403);
-    }
-
-    // Check if VC already exists for this hash
-    const existing = await getVCByHash(skillHash);
-    if (existing) {
-      return c.json({
-        error: 'already_issued',
-        message: 'A VerifiedSkillCredential already exists for this skill hash',
-        credential: existing,
-      }, 409);
-    }
+    const issued = await alreadyIssued(file.skillHash);
+    if (issued) return c.json(issued.body, issued.status);
+    const { name, version, skillHash, audit } = file;
 
     // Issue VC
     const vc = await issueVerifiedSkillVC({
@@ -260,9 +213,6 @@ app.post('/vc/skill/issue', async (c) => {
 
     return c.json({ ...vc, anchor: anchorAtIssuance(skillHash, stored) }, 201);
   } catch (e: any) {
-    if (e instanceof SkillFetchError) {
-      return c.json({ error: e.code, message: e.message }, e.status);
-    }
     return internalError(c, 'vc/skill/issue', e);
   }
 });
