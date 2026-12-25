@@ -1,10 +1,28 @@
 import { query } from "./db.js";
-import { ScoreResult } from "./prediction-scoring.js";
+import { PLATFORM } from "./prediction-platform.js";
+import { ScoreResult, currentScore } from "./prediction-scoring.js";
 
+// Every row that leaves this file carries the score by today's parts
+// (docs/invariants/prediction-score-parts.md): rows last synced before
+// 2026-11-11 store one that counts an invented win rate.
+
+/**
+ * The number currentScore() computes, in SQL, to sort by. Written out because
+ * invariants/sql-statements.ts reads every statement from the source and cannot
+ * follow an import; prediction-score-parts.test.ts holds it to the weights.
+ */
+export const CURRENT_SCORE_SQL = `COALESCE(ROUND((
+  (score_breakdown->>'roi')::numeric * 25 + (score_breakdown->>'volume')::numeric * 15
+  + (score_breakdown->>'sampleSize')::numeric * 20 + (score_breakdown->>'recency')::numeric * 10
+) / 70), prediction_score)`;
+
+/**
+ * A row of prediction_wallets without its column platform: until 2026-12-24
+ * that took any text the caller sent (docs/invariants/prediction-credential-source.md).
+ */
 export interface PredictionWallet {
   id: number;
   address: string;
-  platform: string;
   linked_did: string | null;
   total_bets: number;
   wins: number;
@@ -37,6 +55,10 @@ export interface StoredMarketEvent {
   event_timestamp: Date | null;
 }
 
+/** What getMarketWallets returns; numeric columns arrive as strings. */
+export type MarketWallet = Pick<PredictionWallet, 'address' | 'prediction_score' | 'score_breakdown' | 'linked_did' | 'total_bets'>
+  & Pick<StoredMarketEvent, 'position' | 'amount_in'>;
+
 /**
  * Register a wallet for tracking. Never touches linked_did.
  *
@@ -45,16 +67,16 @@ export interface StoredMarketEvent {
  * existing binding. Binding is now setLinkedDid(), called only after the route
  * has checked a wallet signature and proof of possession of the DID.
  */
-export async function upsertWallet(address: string, platform: string): Promise<PredictionWallet> {
+export async function upsertWallet(address: string): Promise<PredictionWallet> {
   const addr = address.toLowerCase();
   const result = await query(
     `INSERT INTO prediction_wallets (address, platform)
      VALUES ($1, $2)
      ON CONFLICT (address) DO UPDATE SET updated_at = NOW()
      RETURNING *`,
-    [addr, platform]
+    [addr, PLATFORM]
   );
-  return result.rows[0];
+  return currentScore(result.rows[0]);
 }
 
 /** Bind a wallet to a DID. Callers must have verified both proofs first. */
@@ -65,12 +87,12 @@ export async function setLinkedDid(address: string, did: string): Promise<Predic
      RETURNING *`,
     [address.toLowerCase(), did]
   );
-  return result.rows[0] || null;
+  return result.rows[0] ? currentScore(result.rows[0]) : null;
 }
 
 export async function getWallet(address: string): Promise<PredictionWallet | null> {
   const result = await query("SELECT * FROM prediction_wallets WHERE address = $1", [address.toLowerCase()]);
-  return result.rows[0] || null;
+  return result.rows[0] ? currentScore(result.rows[0]) : null;
 }
 
 export async function updateWalletStats(
@@ -98,7 +120,7 @@ export async function updateWalletStats(
  * on wallet and market, so two syncs of one wallet must not run at once
  * (syncWallet in routes/prediction.ts). Nothing fills the column amount_out.
  */
-export async function saveMarketEvents(address: string, platform: string, events: MarketEvent[]): Promise<void> {
+export async function saveMarketEvents(address: string, events: MarketEvent[]): Promise<void> {
   if (events.length === 0) return;
   await query(
     `WITH input AS (
@@ -117,18 +139,41 @@ export async function saveMarketEvents(address: string, platform: string, events
      SELECT $1, $2, i.market_id, i.market_question, i.outcome, i.position, i.amount_in, i.event_timestamp
        FROM input i
       WHERE i.market_id NOT IN (SELECT market_id FROM updated)`,
-    [address.toLowerCase(), platform,
+    [address.toLowerCase(), PLATFORM,
      events.map((e) => e.market_id), events.map((e) => e.market_question), events.map((e) => e.outcome),
      events.map((e) => e.position), events.map((e) => e.amount_in), events.map((e) => e.event_timestamp)]
   );
 }
 
+/**
+ * True for a wallet without a DID, and for one whose binding was proven. Before
+ * 2026-12-16 wallet-link stored any DID for any wallet; setLinkedDid() writes
+ * linked_at with every binding (docs/invariants/leaderboard-proven-binding.md).
+ */
+const PROVEN_OR_UNBOUND_SQL = `(linked_did IS NULL OR linked_at >= '2026-12-17T00:00:00Z')`;
+
 export async function getLeaderboard(limit: number = 20, offset: number = 0): Promise<PredictionWallet[]> {
   const result = await query(
-    `SELECT * FROM prediction_wallets WHERE total_bets > 0 ORDER BY prediction_score DESC LIMIT $1 OFFSET $2`,
+    `SELECT * FROM prediction_wallets WHERE total_bets > 0 AND ${PROVEN_OR_UNBOUND_SQL}
+     ORDER BY ${CURRENT_SCORE_SQL} DESC LIMIT $1 OFFSET $2`,
     [Math.min(limit, 100), offset]
   );
-  return result.rows;
+  return result.rows.map(currentScore);
+}
+
+/** The tracked wallets with an event on one market, highest score first. */
+export async function getMarketWallets(marketId: string): Promise<MarketWallet[]> {
+  const result = await query(
+    `SELECT pw.address, pw.prediction_score, pw.score_breakdown, pw.linked_did, pw.total_bets,
+            pme.position, pme.amount_in
+     FROM prediction_market_events pme
+     JOIN prediction_wallets pw ON pw.address = pme.wallet_address
+     WHERE pme.market_id = $1
+     ORDER BY ${CURRENT_SCORE_SQL} DESC
+     LIMIT 20`,
+    [marketId]
+  );
+  return result.rows.map(currentScore);
 }
 
 /** Rows without a market id come from the sync before 2026-12-23, which never read one. */

@@ -1,15 +1,16 @@
 import { Hono } from "hono";
-import { fetchWalletActivity, type WalletActivity } from "../services/polymarket-wallet.js";
+import { fetchFirstTradeAt, fetchWalletActivity, type WalletActivity } from "../services/polymarket-wallet.js";
+import { PLATFORM, refusePlatform } from "../services/prediction-platform.js";
 import { calculatePredictionScore } from "../services/prediction-scoring.js";
 import * as db from "../services/prediction-db.js";
 import { MAX_RECORD_AGE_DAYS, checkTrackRecord } from "../services/prediction-freshness.js";
 import { createJWS } from "../services/credential.js";
 import { PredictionTrackCredentialType } from "../schemas/PredictionTrackCredential.js";
-import { query as dbQuery } from "../services/db.js";
 import { resolveAAE } from "../lib/aae.js";
 import { internalError } from "../lib/internal-error.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
+import { REVOCATION_UNAVAILABLE, revocationsAmong, type Revocation } from "../services/revocation.js";
 
 const prediction = new Hono();
 
@@ -19,6 +20,12 @@ const SYNC_MESSAGE: Record<Exclude<WalletActivity["status"], "ok">, string> = {
   source_unavailable: "Wallet registered. Polymarket did not answer as expected; the stored record is unchanged. Try again later.",
 };
 
+// A record outlasts a revocation of the DID its wallet is bound to, so every
+// answer that shows both names it (docs/invariants/rating-names-revocation.md).
+// Null when the registry could not be asked.
+const revokedAmong = (wallets: { linked_did: string | null }[]): Promise<Map<string | null, Revocation> | null> =>
+  revocationsAmong(wallets.map((w) => w.linked_did)).catch(() => null);
+
 const running = new Map<string, Promise<WalletActivity["status"]>>();
 
 /**
@@ -26,7 +33,7 @@ const running = new Map<string, Promise<WalletActivity["status"]>>();
  * that is being synced wait for that sync: two at once could both add the
  * same market.
  */
-function syncWallet(address: string, platform: string): Promise<WalletActivity["status"]> {
+function syncWallet(address: string): Promise<WalletActivity["status"]> {
   const key = address.toLowerCase();
   const current = running.get(key);
   if (current) return current;
@@ -37,7 +44,7 @@ function syncWallet(address: string, platform: string): Promise<WalletActivity["
     const stats = { totalBets, totalVolume, netPnl };
     // Events first. If they cannot be stored, the figures and the date of the
     // last sync stay as they were.
-    await db.saveMarketEvents(key, platform, markets.map((m) => ({
+    await db.saveMarketEvents(key, markets.map((m) => ({
       market_id: m.marketId,
       market_question: m.question,
       outcome: m.outcome,
@@ -55,10 +62,12 @@ function syncWallet(address: string, platform: string): Promise<WalletActivity["
 // POST /prediction/wallet-link
 prediction.post("/wallet-link", async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
-  const { address, platform = "polymarket", did, proof, walletSignature } = body;
+  const { address, platform, did, proof, walletSignature } = body;
   if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
     return c.json({ error: "Invalid wallet address" }, 400);
   }
+  const refused = refusePlatform(platform);
+  if (refused) return c.json(refused, 400);
   if (did !== undefined && did !== null && (typeof did !== "string" || !did)) {
     return c.json({ error: "invalid_field", message: "did must be a non-empty string" }, 400);
   }
@@ -78,21 +87,26 @@ prediction.post("/wallet-link", async (c) => {
     }
   }
 
-  let wallet = await db.upsertWallet(address, platform);
+  let wallet = await db.upsertWallet(address);
   if (did) {
     wallet = (await db.setLinkedDid(address, did)) ?? wallet;
   }
+  // A DID bound by this call has just been checked by requireHolderBinding.
+  const revoked = did ? new Map<string | null, Revocation>() : await revokedAmong([wallet]);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+  const didRevoked = revoked.get(wallet.linked_did) ?? null;
 
   // `wins` and `losses` were computed here from a fixed quota — 55 % of trades
   // if PnL was positive, 40 % otherwise. Both fields are gone, and with them the
   // winRate component of predictionScore.
-  const syncStatus = await syncWallet(address, wallet.platform);
+  const syncStatus = await syncWallet(address);
   if (syncStatus === "ok") {
     const updated = await db.getWallet(address);
     return c.json({
       address: updated!.address,
-      platform: updated!.platform,
+      platform: PLATFORM,
       linked_did: updated!.linked_did,
+      didRevoked,
       predictionScore: updated!.prediction_score,
       totalBets: updated!.total_bets,
       totalVolume: parseFloat(String(updated!.total_volume)),
@@ -106,8 +120,9 @@ prediction.post("/wallet-link", async (c) => {
 
   return c.json({
     address: wallet.address,
-    platform: wallet.platform,
+    platform: PLATFORM,
     linked_did: wallet.linked_did,
+    didRevoked,
     predictionScore: wallet.prediction_score,
     totalBets: wallet.total_bets,
     lastSynced: wallet.last_synced,
@@ -129,12 +144,16 @@ prediction.get("/wallet/:address", async (c) => {
     return c.json({ error: "Wallet not found. Use POST /prediction/wallet-link first." }, 404);
   }
 
+  const revoked = await revokedAmong([wallet]);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+
   const events = await db.getWalletEvents(address, 10);
 
   return c.json({
     address: wallet.address,
-    platform: wallet.platform,
+    platform: PLATFORM,
     linked_did: wallet.linked_did,
+    didRevoked: revoked.get(wallet.linked_did) ?? null,
     predictionScore: wallet.prediction_score,
     scoreBreakdown: wallet.score_breakdown,
     totalBets: wallet.total_bets,
@@ -156,22 +175,14 @@ prediction.get("/wallet/:address", async (c) => {
 prediction.get("/integrity/:market_id", async (c) => {
   const marketId = c.req.param("market_id");
 
-  let walletData: any[] = [];
+  let walletData: db.MarketWallet[] = [];
   try {
-    const result = await dbQuery(
-      `SELECT pw.address, pw.prediction_score, pw.linked_did, pw.total_bets,
-              pme.position, pme.amount_in
-       FROM prediction_market_events pme
-       JOIN prediction_wallets pw ON pw.address = pme.wallet_address
-       WHERE pme.market_id = $1
-       ORDER BY pw.prediction_score DESC
-       LIMIT 20`,
-      [marketId]
-    );
-    walletData = result.rows;
+    walletData = await db.getMarketWallets(marketId);
   } catch {}
 
-  const verified = walletData.filter((w) => w.linked_did).length;
+  const revoked = await revokedAmong(walletData);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
+  const verified = walletData.filter((w) => w.linked_did && !revoked.has(w.linked_did)).length;
   const totalWallets = walletData.length;
   const avgScore = totalWallets > 0
     ? Math.round(walletData.reduce((s, w) => s + w.prediction_score, 0) / totalWallets)
@@ -194,6 +205,7 @@ prediction.get("/integrity/:market_id", async (c) => {
     topParticipants: walletData.slice(0, 10).map((w) => ({
       address: w.address,
       did: w.linked_did,
+      didRevoked: revoked.get(w.linked_did) ?? null,
       predictionScore: w.prediction_score,
       position: w.position,
       amountIn: w.amount_in ? parseFloat(String(w.amount_in)) : null,
@@ -207,12 +219,15 @@ prediction.get("/leaderboard", async (c) => {
   const offset = parseInt(c.req.query("offset") || "0");
 
   const entries = await db.getLeaderboard(limit, offset);
+  const revoked = await revokedAmong(entries);
+  if (!revoked) return c.json(REVOCATION_UNAVAILABLE, 503);
 
   return c.json({
     entries: entries.map((w, i) => ({
       rank: offset + i + 1,
       address: w.address,
       did: w.linked_did,
+      didRevoked: revoked.get(w.linked_did) ?? null,
       predictionScore: w.prediction_score,
       totalBets: w.total_bets,
       totalVolume: parseFloat(String(w.total_volume)),
@@ -236,6 +251,8 @@ vcPredictionRoute.post("/issue", async (c) => {
   if (!did || typeof did !== "string") {
     return c.json({ error: "missing_field", message: "did is required: the credential is issued to this DID and no other" }, 400);
   }
+  const refused = refusePlatform(body.platform);
+  if (refused) return c.json(refused, 400);
 
   // The subject is the DID in the body, and only after the caller has shown
   // that it controls both the wallet whose record is signed and that DID. The
@@ -257,6 +274,10 @@ vcPredictionRoute.post("/issue", async (c) => {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }
 
+  // The figures cover the whole history of the wallet, so the period starts with
+  // its first trade. Without a usable answer the credential names no start.
+  const firstTradeAt = await fetchFirstTradeAt(address);
+
   const now = new Date().toISOString();
   const credential = {
     "@context": ["https://www.w3.org/2018/credentials/v1"],
@@ -267,7 +288,7 @@ vcPredictionRoute.post("/issue", async (c) => {
     credentialSubject: {
       id: did,
       wallet: wallet.address,
-      platform: wallet.platform,
+      platform: PLATFORM,
       predictionScore: wallet.prediction_score,
       scoreBreakdown: wallet.score_breakdown,
       trackRecord: {
@@ -276,7 +297,7 @@ vcPredictionRoute.post("/issue", async (c) => {
         netPnl: parseFloat(String(wallet.net_pnl)),
       },
       period: {
-        from: wallet.created_at,
+        ...(firstTradeAt && { from: firstTradeAt }),
         to: record.syncedAt,
       },
       authorizationEnvelope: resolveAAE('did:web:moltrust.ch', did, authorizationEnvelope, 90 * 86400),

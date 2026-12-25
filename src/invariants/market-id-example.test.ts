@@ -1,5 +1,6 @@
-// Invariant (docs/invariants/market-id-schema.md): the OpenAPI document names,
-// for every market id in a path, an example the route quotes a price for.
+// Invariant (docs/invariants/market-id-schema.md): the OpenAPI document and the
+// bazaar extension of the 402 name, for every market id in a path, an example the
+// route quotes a price for.
 //
 // Directories fill the path from the example. Without one they sent a value of
 // their own, got 400 and listed three paid routes as "Needs input". The example
@@ -24,7 +25,7 @@ const { Hono } = await import('hono');
 const { default: openapi } = await import('../routes/openapi.js');
 const { createX402Middleware } = await import('../middleware/x402.js');
 const { ID_PARAM_ROUTES } = await import('../middleware/x402-prices.js');
-const { EXAMPLE_CONDITION_ID, EXAMPLE_MARKET_ID } = await import('../services/x402-bazaar.js');
+const { EXAMPLE_CONDITION_ID, EXAMPLE_MARKET_ID, buildExtensions } = await import('../services/x402-bazaar.js');
 
 const app = new Hono();
 app.use('*', createX402Middleware());
@@ -103,5 +104,55 @@ describe('OpenAPI: the radar example follows the store', () => {
     expect(await radar()).toBe(EXAMPLE_CONDITION_ID);
     rmSync(STORE);
     expect(await radar()).toBe(EXAMPLE_CONDITION_ID);
+  });
+});
+
+/** What a catalogue copies from the 402 of a path: its bazaar entry, from the header. */
+async function challenged(path: string) {
+  const res = await app.request(path);
+  expect(res.status).toBe(402);
+  const { extensions } = JSON.parse(Buffer.from(res.headers.get('PAYMENT-REQUIRED')!, 'base64').toString());
+  return extensions.bazaar as {
+    routeTemplate: string;
+    info: { input: { pathParams: Record<string, string> }; output: { example: Record<string, unknown> } };
+  };
+}
+
+// A buyer copies the example from the 402. The bare template is what a crawler
+// asks for, and it reaches no lookup of the market on the way.
+describe('402: the bazaar example of a market id is one the route sells', () => {
+  it.each(Object.entries(ID_PARAM_ROUTES))('%s', async (key, { pattern }) => {
+    const prefix = key.split(' ')[1];
+    const { info } = await challenged(`${prefix}/:id`);
+    const [example] = Object.values(info.input.pathParams);
+    expect(example).toMatch(pattern);
+    expect((await app.request(`${prefix}/${example}`)).status).toBe(402);
+    // The answer shown next to it is about the same market.
+    expect(Object.values(info.output.example)).toContain(example);
+  });
+
+  it('GET /radar/market names another market once the first has left the store', async () => {
+    const shown = async (path: string) => {
+      const { info } = await challenged(path);
+      return [info.input.pathParams.id, info.output.example.conditionId];
+    };
+    expect(await shown('/radar/market/:id')).toEqual([id(1), id(1)]);
+    writeStore({ [id(2)]: { endDate: inDays(200), identifiedWallets: 5 } });
+    expect(await shown('/radar/market/:id')).toEqual([id(2), id(2)]);
+    expect(await shown(`/radar/market/${id(2)}`)).toEqual([id(2), id(2)]);
+    expect((await app.request(`/radar/market/${id(1)}`)).status).toBe(404);
+  });
+
+  // The catalogue entry is written from the settlement, which builds it anew.
+  it('GET /radar/market settles with the example the 402 showed', async () => {
+    const path = `/radar/market/${id(1)}`;
+    expect(buildExtensions('GET', path)!.bazaar).toEqual(await challenged(path));
+    expect((await challenged(path)).info.input.pathParams.id).toBe(id(1));
+  });
+
+  it('GET /radar/market still names an id of the right form when the store is gone', () => {
+    rmSync(STORE);
+    const { input } = buildExtensions('GET', '/radar/market/:id')!.bazaar.info;
+    expect(input.pathParams).toEqual({ id: EXAMPLE_CONDITION_ID });
   });
 });

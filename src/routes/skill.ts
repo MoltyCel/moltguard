@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { internalError } from '../lib/internal-error.js';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
-import { revocationOf, type Revocation } from '../services/revocation.js';
+import { REVOCATION_UNAVAILABLE, revocationOf, type Revocation } from '../services/revocation.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,
@@ -357,8 +357,16 @@ app.get('/skill/verify/did/:did', async (c) => {
   const did = decodeURIComponent(c.req.param('did'));
   const vcs = await getVCsByAuthor(did);
 
+  let authorRevoked: Revocation | null;
+  try {
+    authorRevoked = await revocationOf(did);
+  } catch {
+    return c.json(REVOCATION_UNAVAILABLE, 503);
+  }
+
   return c.json({
     authorDID: did,
+    authorRevoked,
     credentials: vcs,
     total: vcs.length,
   });

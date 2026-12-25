@@ -3,7 +3,7 @@
 Since 2026-12-23. When the caller sends no envelope of its own, every
 authorization envelope MoltGuard puts into a credential passes `validate()` from
 the installed `@moltrust/aae`, and its `validity` lasts as long as the
-credential.
+credential. The envelope is part of the signed payload.
 
 `resolveAAE()` (`src/lib/aae.ts`) keeps this for `constraints.duration.ttl`. The
 library accepts at most 604800 seconds (7 days), credentials run up to a year and
@@ -22,6 +22,10 @@ The test `src/invariants/issued-envelope-valid.test.ts` checks:
    this test fails and the constant is raised or removed.
 4. Every `resolveAAE(` call in the sources has an issuer in the test, and no
    other file calls `defaultAAE(` or `buildDefaultAAE(`.
+5. The payload of each issuer's JWS carries the same envelope as the response,
+   with the credential's subject as `validity.holderBinding` and MolTrust as
+   issuer. MoltGuard stores only skill credentials, so for the others the signed
+   payload is all a verifier has.
 
 ## Limits
 
@@ -33,6 +37,9 @@ order, days or hours without a time zone.
 
 Credentials signed before this change keep the `ttl` they were signed with. The
 envelope lookup answers 422 `invalid_envelope` for them.
+
+Travel credentials signed before 2026-12-23 carry the envelope next to the
+signature. It proves nothing, and `@moltrust/sdk` does not read it.
 
 ## Origin
 

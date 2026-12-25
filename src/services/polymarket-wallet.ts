@@ -39,6 +39,8 @@ export type WalletActivity =
   | { status: 'source_unavailable'; reason: string };
 
 const TIMEOUT_MS = 10_000;
+/** Shorter, because a paid request waits for it. */
+const FIRST_TRADE_TIMEOUT_MS = 5_000;
 
 const cache = new Map<string, { data: WalletActivity; ts: number }>();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
@@ -172,6 +174,27 @@ async function readWallet(address: string): Promise<WalletActivity> {
       markets: byMarket(trades),
     },
   };
+}
+
+/**
+ * When the wallet traded first: the start of the history its figures cover.
+ * Null without a usable answer. The caller then names no start.
+ */
+export async function fetchFirstTradeAt(walletAddress: string): Promise<string | null> {
+  const address = walletAddress.toLowerCase();
+  try {
+    const rows = await dataOf(await fetch(
+      `https://data-api.polymarket.com/v2/activity?user=${encodeURIComponent(address)}&type=TRADE&start=1&sort_direction=ASC&limit=1`,
+      { signal: AbortSignal.timeout(FIRST_TRADE_TIMEOUT_MS) },
+    ), 'activity');
+    if (!Array.isArray(rows) || rows.length !== 1) throw new UnexpectedAnswer('activity is not a list of one trade');
+    const trade = readTrade(rows[0]);
+    if (trade.wallet !== address) throw new UnexpectedAnswer('the first trade is of another wallet of the account');
+    return iso(trade.at);
+  } catch (err) {
+    console.error(`Polymarket first trade: ${err instanceof UnexpectedAnswer ? err.message : (err as Error).name}`);
+    return null;
+  }
 }
 
 export async function fetchWalletActivity(walletAddress: string): Promise<WalletActivity> {

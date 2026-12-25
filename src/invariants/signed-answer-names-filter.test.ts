@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { stripComments } from './verdict-revocation.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 process.env.MOLTGUARD_SIGNING_KEY = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' }) as string).toString('base64');
@@ -52,11 +53,6 @@ function sourceFiles(d: string): string[] {
     if (statSync(p).isDirectory()) return sourceFiles(p);
     return p.endsWith('.ts') && !p.endsWith('.test.ts') && !p.endsWith('.d.ts') ? [p] : [];
   });
-}
-
-/** Code only, so a mention in a comment does not count. */
-function stripComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 }
 
 type Unit = { name: string; body: string };
@@ -215,6 +211,13 @@ describe('the scan itself', () => {
       + `app.get('/y', async (c) => { const m = c.req.query("since"); return c.json(await outer({})); });`;
     expect(sites(file(direct))).toEqual(['src/routes/x.ts /x min']);
     expect(sites(file(helper))).toEqual(['src/routes/x.ts /y since']);
+  });
+
+  it('reports a handler behind a string that holds a slash and a star', () => {
+    const handler = `app.get('/x', async (c) => { const m = c.req.query('min'); return c.json(await createJWS({ m })); });`;
+    const scan = (src: string) => sites(file(stripComments(src)));
+    expect(scan(`const accept = '*/*';\n${handler}\n/** The next route. */`)).toEqual(['src/routes/x.ts /x min']);
+    expect(scan(`const accept = '*/*';\n// ${handler}\n/* ${handler} */`)).toEqual([]);
   });
 
   it('reports a parameter it cannot name', () => {

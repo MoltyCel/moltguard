@@ -53,9 +53,14 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         properties: {
           status: { type: 'string', enum: ['ok'] },
+          database: {
+            type: 'string',
+            enum: ['connected', 'unavailable'],
+            description: 'Whether the database answered a query within two seconds.',
+          },
           timestamp: { type: 'string', format: 'date-time' },
         },
-        required: ['status', 'timestamp'],
+        required: ['status', 'database', 'timestamp'],
       },
       ApiInfo: {
         type: 'object',
@@ -242,12 +247,19 @@ export const spec: OpenAPIV3_1.Document = {
           available: { type: 'boolean' },
         },
       },
+      RevocationNote: {
+        type: ['object', 'null'],
+        description: 'When and why the DID was revoked. Null when the registry holds no revocation for it',
+        required: ['at', 'reason'],
+        properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } },
+      },
       MolTrustProfile: {
         type: ['object', 'null'],
         properties: {
           did: { type: 'string' },
           displayName: { type: 'string' },
           verified: { type: 'boolean' },
+          revoked: { '$ref': '#/components/schemas/RevocationNote' },
           reputationScore: { type: 'number' },
           totalRatings: { type: 'integer' },
           hasCredentials: { type: 'boolean' },
@@ -430,7 +442,7 @@ export const spec: OpenAPIV3_1.Document = {
         description: 'Verification of an issued VerifiedSkillCredential by skillHash or DID.',
         properties: {
           verified: { type: 'boolean' },
-          authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked; verified is false then', additionalProperties: true },
+          authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked. In the answer for a skillHash verified is false then', additionalProperties: true },
           skillHash: { type: 'string' },
           credential: { type: ['object', 'null'], additionalProperties: true },
           anchor_tx: { type: ['string', 'null'] },
@@ -499,7 +511,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'personal_sign (EIP-191) by the wallet over "MolTrust prediction wallet v1\\naction: <link|issue>\\n'
               + 'address: <address lowercase>\\ndid: <did>\\nnonce: <proof.nonce>". EOA only.',
           },
-          platform: { type: 'string', default: 'polymarket' },
+          platform: { type: 'string', enum: ['polymarket'], default: 'polymarket', description: 'Track records are read from Polymarket only; any other value is refused' },
           authorizationEnvelope: { type: 'object', additionalProperties: true },
         },
       },
@@ -556,22 +568,142 @@ export const spec: OpenAPIV3_1.Document = {
       SalesguardRegResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, id: { type: 'string' } } },
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
         verified: { type: 'boolean', description: 'Product route: true only when the brand behind the record is proven. No brand proof exists yet, so a found record answers false with risk_level MEDIUM' },
-        risk_level: { type: 'string', enum: ['LOW', 'MEDIUM', 'HIGH'], description: 'Product route. HIGH: no record. MEDIUM: a record of an unproven brand' },
-        authorized: { type: 'boolean', description: 'Reseller route: an unexpired authorization by the named brand registrant exists. Read together with brand_verified' },
+        status: { type: 'string', enum: ['unknown'], description: 'Product route: set when there is no record of this product ID. That does not say whether the product is genuine' },
+        risk_level: { type: ['string', 'null'], enum: ['LOW', 'MEDIUM', null], description: 'Product route. MEDIUM: a record of an unproven brand. Null: no record, see status' },
+        authorized: { type: ['boolean', 'null'], description: 'Reseller route: at least one brand, or the brand asked for, has an unexpired authorization and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
+        authorizations: { type: 'array', description: 'Reseller route: one entry per brand, its newest authorization. With more than one entry, brand, reseller_name, authorized_skus and expires_at beside this field are null',
+          items: { type: 'object', properties: {
+            authorized: { type: 'boolean' },
+            brand: { type: 'object', properties: { name: { type: 'string' }, did: { type: 'string' } } },
+            brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
+            reseller_name: { type: 'string' },
+            authorized_skus: { type: 'array', items: { type: 'string' } },
+            expires_at: { type: ['string', 'null'], format: 'date-time' },
+            expired: { type: 'boolean' },
+          } } },
+        reseller_revoked: { type: ['object', 'null'], description: 'Reseller route: set when the DID of the reseller has been revoked',
+          properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } } },
         brand_verified: { type: 'boolean', description: 'Whether the registrant has proven that it owns the brand' },
         brand_verification_note: { type: 'string' },
       } },
-      PredictionWalletLink: { type: 'object', additionalProperties: true, properties: {
-        address: { type: 'string' },
-        linked_did: { type: ['string', 'null'] },
-        synced: { type: 'boolean', description: 'Whether this call stored a record read from Polymarket' },
-        syncStatus: { type: 'string', enum: ['ok', 'no_activity', 'shared_account', 'source_unavailable'], description: 'no_activity: no trades for this address. shared_account: Polymarket adds up several wallets of one account, so the result is not this wallet\'s. source_unavailable: no usable answer from Polymarket. In all three the stored record stays as it was' },
-        lastSynced: { type: ['string', 'null'], format: 'date-time', description: 'Last sync that stored a record' },
-      } },
-      PredictionWalletInfo: { type: 'object', additionalProperties: true, properties: { address: { type: 'string' }, linkedDid: { type: ['string','null'] } } },
-      PredictionLeaderboard: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, score: { type: 'number' }, rank: { type: 'integer' } } } },
-      PredictionIntegrity: { type: 'object', additionalProperties: true, properties: { marketId: { type: 'string' }, integrityScore: { type: 'integer' }, flags: { type: 'array', items: { type: 'string' } } } },
-      PredictionTrackCredential: { type: 'object', additionalProperties: true, description: 'Issued PredictionTrackCredential (W3C VC) — wallet-DID bridge with on-chain track record.' },
+      PredictionScoreBreakdown: { type: 'object', additionalProperties: true, description: 'Parts of predictionScore, each 0 to 100. Empty until the first sync that stored a record',
+        properties: {
+          roi: { type: 'integer', description: 'Result against volume' },
+          volume: { type: 'integer', description: 'USDC volume, logarithmic' },
+          sampleSize: { type: 'integer', description: 'Number of trades; 100 from 50 trades on' },
+          recency: { type: 'integer', description: 'Age of the last trade at the time of the sync' },
+        } },
+      PredictionWalletLink: { type: 'object', additionalProperties: true,
+        required: ['address', 'platform', 'linked_did', 'didRevoked', 'predictionScore', 'totalBets', 'lastSynced', 'synced', 'syncStatus'],
+        properties: {
+          address: { type: 'string', description: 'Wallet address in lower case' },
+          platform: { type: 'string', enum: ['polymarket'] },
+          linked_did: { type: ['string', 'null'] },
+          didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
+          predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
+          totalBets: { type: 'integer', description: 'Trades of the whole history' },
+          totalVolume: { type: 'number', description: 'USDC volume of the whole history. Only when synced is true' },
+          netPnl: { type: 'number', description: 'Result of the whole history in USDC. Only when synced is true' },
+          scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
+          synced: { type: 'boolean', description: 'Whether this call stored a record read from Polymarket' },
+          syncStatus: { type: 'string', enum: ['ok', 'no_activity', 'shared_account', 'source_unavailable'], description: 'no_activity: no trades for this address. shared_account: Polymarket adds up several wallets of one account, so the result is not this wallet\'s. source_unavailable: no usable answer from Polymarket. In all three the stored record stays as it was' },
+          lastSynced: { type: ['string', 'null'], format: 'date-time', description: 'Last sync that stored a record' },
+          message: { type: 'string', description: 'What syncStatus means for this call. Only when synced is false' },
+        } },
+      PredictionWalletInfo: { type: 'object', additionalProperties: true,
+        required: ['address', 'platform', 'linked_did', 'didRevoked', 'predictionScore', 'scoreBreakdown', 'totalBets', 'totalVolume', 'netPnl', 'lastSynced', 'recentEvents'],
+        properties: {
+          address: { type: 'string', description: 'Wallet address in lower case' },
+          platform: { type: 'string', enum: ['polymarket'] },
+          linked_did: { type: ['string', 'null'] },
+          didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
+          predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
+          scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
+          totalBets: { type: 'integer', description: 'Trades of the whole history' },
+          totalVolume: { type: 'number', description: 'USDC volume of the whole history' },
+          netPnl: { type: 'number', description: 'Result of the whole history in USDC' },
+          lastSynced: { type: ['string', 'null'], format: 'date-time', description: 'Last sync that stored a record' },
+          recentEvents: { type: 'array', maxItems: 10, description: 'One entry per market, newest first',
+            items: { type: 'object', required: ['marketId', 'question', 'outcome', 'position', 'amountIn', 'timestamp'], properties: {
+              marketId: { type: 'string', description: 'Polymarket condition id' },
+              question: { type: ['string', 'null'] },
+              outcome: { type: ['string', 'null'], description: 'Label of the side the wallet backs' },
+              position: { type: ['string', 'null'], description: 'The same side by its index: yes is the first outcome of the market, no the second' },
+              amountIn: { type: ['number', 'null'], description: 'USDC spent on this market' },
+              timestamp: { type: ['string', 'null'], format: 'date-time', description: 'Last trade on this market' },
+            } } },
+        } },
+      PredictionLeaderboard: { type: 'object', additionalProperties: true, required: ['entries', 'total'],
+        properties: {
+          entries: { type: 'array', description: 'Wallets with at least one trade, highest predictionScore first',
+            items: { type: 'object', additionalProperties: true,
+              required: ['rank', 'address', 'did', 'didRevoked', 'predictionScore', 'totalBets', 'totalVolume', 'netPnl', 'scoreBreakdown', 'lastSynced'],
+              properties: {
+                rank: { type: 'integer' },
+                address: { type: 'string' },
+                did: { type: ['string', 'null'], description: 'DID the wallet is bound to' },
+                didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
+                predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
+                totalBets: { type: 'integer' },
+                totalVolume: { type: 'number', description: 'USDC' },
+                netPnl: { type: 'number', description: 'USDC' },
+                scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
+                lastSynced: { type: ['string', 'null'], format: 'date-time' },
+              } } },
+          total: { type: 'integer', description: 'Number of entries in this answer' },
+        } },
+      PredictionIntegrity: { type: 'object', additionalProperties: true,
+        required: ['marketId', 'trackedWallets', 'verifiedWallets', 'averagePredictionScore', 'positionBreakdown', 'herdingDetected', 'topParticipants'],
+        properties: {
+          marketId: { type: 'string', description: 'The condition id from the path' },
+          trackedWallets: { type: 'integer', minimum: 0, maximum: 20, description: 'Wallets registered with MolTrust that traded on this market, at most the 20 with the highest predictionScore. The other fields are computed over these wallets. 0 when none is known' },
+          verifiedWallets: { type: 'integer', description: 'How many of them are bound to a DID that is not revoked' },
+          averagePredictionScore: { type: 'integer', minimum: 0, maximum: 100, description: '0 when trackedWallets is 0' },
+          positionBreakdown: { type: 'object', required: ['yes', 'no'], description: 'Wallets per side',
+            properties: { yes: { type: 'integer' }, no: { type: 'integer' } } },
+          herdingDetected: { type: 'boolean', description: 'More than 5 wallets, and more than 80 % of them on one side' },
+          topParticipants: { type: 'array', maxItems: 10, description: 'Highest predictionScore first',
+            items: { type: 'object', required: ['address', 'did', 'didRevoked', 'predictionScore', 'position', 'amountIn'], properties: {
+              address: { type: 'string' },
+              did: { type: ['string', 'null'] },
+              didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
+              predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
+              position: { type: ['string', 'null'], description: 'yes is the first outcome of the market, no the second' },
+              amountIn: { type: ['number', 'null'], description: 'USDC spent on this market' },
+            } } },
+        } },
+      PredictionTrackCredential: { type: 'object', additionalProperties: true, required: ['credential', 'jws'],
+        description: 'Issued PredictionTrackCredential (W3C VC) with its signature. The record comes from the Polymarket data API.',
+        properties: {
+          credential: { type: 'object', required: ['@context', 'type', 'issuer', 'issuanceDate', 'expirationDate', 'credentialSubject'],
+            properties: {
+              '@context': { type: 'array', items: { type: 'string' } },
+              type: { type: 'array', items: { type: 'string' } },
+              issuer: { type: 'string' },
+              issuanceDate: { type: 'string', format: 'date-time' },
+              expirationDate: { type: 'string', format: 'date-time', description: '90 days after issuance' },
+              credentialSubject: { type: 'object',
+                required: ['id', 'wallet', 'platform', 'predictionScore', 'scoreBreakdown', 'trackRecord', 'period', 'authorizationEnvelope'],
+                properties: {
+                  id: { type: 'string', description: 'The did from the request' },
+                  wallet: { type: 'string' },
+                  platform: { type: 'string', enum: ['polymarket'], description: 'Where the record comes from' },
+                  predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
+                  scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
+                  trackRecord: { type: 'object', required: ['totalBets', 'totalVolume', 'netPnl'], properties: {
+                    totalBets: { type: 'integer' },
+                    totalVolume: { type: 'number', description: 'USDC' },
+                    netPnl: { type: 'number', description: 'USDC' },
+                  } },
+                  period: { type: 'object', required: ['to'], description: 'The time trackRecord covers', properties: {
+                    from: { type: 'string', format: 'date-time', description: 'First trade of the wallet on Polymarket. Missing when Polymarket did not name it at issuance' },
+                    to: { type: 'string', format: 'date-time', description: 'Last sync of the record' },
+                  } },
+                  authorizationEnvelope: { type: 'object', additionalProperties: true },
+                } },
+            } },
+          jws: { type: 'string', description: 'JWS (EdDSA) over credential' },
+        } },
       RadarClusters: { type: 'object', additionalProperties: true, description: 'MoltRadar cluster feed. signature.value is a JWS over {generated, filters, count, markets}.',
         properties: {
           generated: { type: 'string', format: 'date-time' },
@@ -598,8 +730,8 @@ export const spec: OpenAPIV3_1.Document = {
           total: { type: 'integer', description: 'Number of entries in this answer' },
           _meta: { type: 'object', additionalProperties: true },
         } },
-      GraphScoreEdge: { type: 'object', additionalProperties: true, properties: { fromDid: { type: 'string' }, toDid: { type: 'string' }, score: { type: 'number' }, edgeType: { type: 'string' } } },
-      GraphNeighbours: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, neighbours: { type: 'array', items: { type: 'object', additionalProperties: true } } } },
+      GraphScoreEdge: { type: 'object', additionalProperties: true, properties: { from_did: { type: 'string' }, to_did: { type: 'string' }, from_did_revoked: { '$ref': '#/components/schemas/RevocationNote' }, to_did_revoked: { '$ref': '#/components/schemas/RevocationNote' }, score: { type: ['number', 'null'], description: 'Null without an interaction on record' } } },
+      GraphNeighbours: { type: 'object', additionalProperties: true, properties: { did: { type: 'string' }, neighbours: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { to_did: { type: 'string' }, to_did_revoked: { '$ref': '#/components/schemas/RevocationNote' } } } } } },
       GraphStats: { type: 'object', additionalProperties: true, properties: { totalNodes: { type: 'integer' }, totalEdges: { type: 'integer' }, avgDegree: { type: 'number' } } },
       FlagSummary: { type: 'object', additionalProperties: true, properties: { flagId: { type: 'string' }, severity: { type: 'string' }, target: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } } },
       FlagList: { type: 'array', items: { '$ref': '#/components/schemas/FlagSummary' } },
@@ -632,7 +764,8 @@ export const spec: OpenAPIV3_1.Document = {
       ActionStats: { type: 'object', additionalProperties: true, properties: { totalChecks: { type: 'integer' }, allowed: { type: 'integer' }, denied: { type: 'integer' } } },
       ActionEvents: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { eventId: { type: 'string' }, did: { type: 'string' }, action: { type: 'string' }, timestamp: { type: 'string', format: 'date-time' } } } },
       WalletAttestResult: { type: 'object', additionalProperties: true,
-        properties: { ok: { type: 'boolean' }, did: { type: 'string' }, address: { type: 'string' }, signature: { type: 'string' } } },
+        properties: { ok: { type: 'boolean' }, did: { type: 'string' }, address: { type: 'string' }, signature: { type: 'string' },
+          did_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Only in the answer of GET /api/wallet/attest/{did}' } } },
       HackathonRegisterResult: { type: 'object', additionalProperties: true,
         properties: { apiKey: { type: 'string', description: 'Hackathon API key. It does not replace an x402 payment.' }, expiresAt: { type: 'string', format: 'date-time' } } },
       HackathonStats: { type: 'object', additionalProperties: true,
@@ -756,7 +889,9 @@ export const spec: OpenAPIV3_1.Document = {
       get: {
         tags: ['transparency'],
         summary: 'Service liveness check',
-        description: 'Returns 200 OK if the MoltGuard service is up. No auth, no rate limit.',
+        description:
+          'Returns 200 OK if the MoltGuard service is up, also when its database does not answer; ' +
+          '`database` says which. No auth, no rate limit.',
         operationId: 'getHealth',
         responses: {
           '200': {
@@ -1030,7 +1165,10 @@ export const spec: OpenAPIV3_1.Document = {
         parameters: [
           { name: 'did', in: 'path', required: true, schema: { type: 'string' }, description: 'URL-encoded DID' },
         ],
-        responses: { '200': { description: 'Verification result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SkillVerifyResult' } } } } },
+        responses: {
+          '200': { description: 'Verification result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SkillVerifyResult' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        },
       },
     },
     '/skill/verify/{skillHash}': {
@@ -1242,9 +1380,18 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Authorized', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardRegResult' } } } } } },
     },
     '/salesguard/reseller/verify/{reseller_did}': {
-      get: { tags: ['salesguard'], summary: 'Verify a reseller is authorized for a brand/product', operationId: 'verifyReseller',
-        parameters: [{ name: 'reseller_did', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } } } },
+      get: { tags: ['salesguard'], summary: 'Verify which brands authorize a reseller', operationId: 'verifyReseller',
+        description: 'The newest authorization of a brand is what counts for that brand. authorizations has one entry per brand; '
+          + 'with brand set, the answer is about that brand only. Anyone can register a brand, so a caller that checks a seller for one brand should set it.',
+        parameters: [
+          { name: 'reseller_did', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'brand', in: 'query', required: false, schema: { type: 'string', minLength: 1, maxLength: 256 }, description: 'DID of a brand; answer for this brand only' },
+        ],
+        responses: {
+          '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } },
+          '400': { description: 'invalid_field: brand is empty or longer than 256 characters' },
+          '503': { description: 'revocation_status_unavailable: the registry could not be read, so there is no verdict' },
+        } },
     },
     '/salesguard/verify/{product_id}': {
       get: { tags: ['salesguard'], summary: 'Verify a product provenance', operationId: 'verifyProduct',
@@ -1253,7 +1400,8 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/prediction/integrity/{market_id}': {
       get: { tags: ['prediction-markets'], summary: 'Prediction-market integrity check (paid)',
-        description: 'Polymarket/Kalshi market integrity — outcome anomalies, oracle drift, statistical irregularities. Prefix-matched in x402-prices.',
+        description: 'What the wallets registered with MolTrust do on one Polymarket market: how many there are, how many are bound to a DID, '
+          + 'their average predictionScore, their sides, and whether they crowd on one of them.',
         operationId: 'getPredictionIntegrity',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '0.02', currency: 'USDC', chain: 'eip155:8453' } } as any),
@@ -1262,11 +1410,15 @@ export const spec: OpenAPIV3_1.Document = {
           '200': { description: 'Integrity result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionIntegrity' } } } },
           '400': { description: 'invalid_market_id: not a Polymarket condition id. No payment is requested' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
         } },
     },
     '/prediction/leaderboard': {
       get: { tags: ['prediction-markets'], summary: 'Prediction track leaderboard (free)', operationId: 'getPredictionLeaderboard',
-        responses: { '200': { description: 'Leaderboard', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionLeaderboard' } } } } } },
+        responses: {
+          '200': { description: 'Leaderboard', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionLeaderboard' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/prediction/wallet-link': {
       post: { tags: ['prediction-markets'], summary: 'Register a wallet; with did, bind it to that DID', operationId: 'linkPredictionWallet',
@@ -1276,13 +1428,18 @@ export const spec: OpenAPIV3_1.Document = {
         requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletProofRequest' } } } },
         responses: {
           '200': { description: 'Registered or linked', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletLink' } } } },
+          '400': { description: 'unsupported_platform: platform names another source than Polymarket; or address or did is malformed' },
           '401': { description: 'did sent without a valid walletSignature or proof' },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
         } },
     },
     '/prediction/wallet/{address}': {
-      get: { tags: ['prediction-markets'], summary: 'Look up wallet → DID linkage', operationId: 'getPredictionWallet',
+      get: { tags: ['prediction-markets'], summary: 'Track record, DID and last markets of a wallet', operationId: 'getPredictionWallet',
         parameters: [{ name: 'address', in: 'path', required: true, schema: { type: 'string', pattern: '^0x[a-fA-F0-9]{40}$' } }],
-        responses: { '200': { description: 'Wallet info', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletInfo' } } } } } },
+        responses: {
+          '200': { description: 'Wallet info', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletInfo' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/radar/clusters': {
       get: { tags: ['prediction-markets'], summary: 'Single-operator prediction-market clusters (signed)',
@@ -1329,6 +1486,7 @@ export const spec: OpenAPIV3_1.Document = {
         requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionWalletProofRequest' } } } },
         responses: {
           '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionTrackCredential' } } } },
+          '400': { description: 'unsupported_platform: platform names another source than Polymarket; or address or did is missing' },
           '401': { description: 'walletSignature or proof missing or invalid' },
           '403': { description: 'nonce issued for another DID' },
           '404': { description: 'prediction_data_missing: no track record for this wallet' },
@@ -1339,7 +1497,10 @@ export const spec: OpenAPIV3_1.Document = {
     '/api/graph/neighbours/{did}': {
       get: { tags: ['agent-graph'], summary: 'Get endorsement-graph neighbours for a DID', operationId: 'getGraphNeighbours',
         parameters: [{ name: 'did', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'Neighbours', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphNeighbours' } } } } } },
+        responses: {
+          '200': { description: 'Neighbours', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphNeighbours' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/api/graph/score/{fromDid}/{toDid}': {
       get: { tags: ['agent-graph'], summary: 'Compute graph-based trust score along an endorsement path', operationId: 'getGraphScore',
@@ -1347,7 +1508,10 @@ export const spec: OpenAPIV3_1.Document = {
           { name: 'fromDid', in: 'path', required: true, schema: { type: 'string' } },
           { name: 'toDid', in: 'path', required: true, schema: { type: 'string' } },
         ],
-        responses: { '200': { description: 'Score edge', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphScoreEdge' } } } } } },
+        responses: {
+          '200': { description: 'Score edge', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GraphScoreEdge' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/api/graph/stats': {
       get: { tags: ['agent-graph'], summary: 'Aggregate endorsement-graph statistics', operationId: 'getGraphStats',
@@ -1440,7 +1604,10 @@ export const spec: OpenAPIV3_1.Document = {
     '/api/wallet/attest/{did}': {
       get: { tags: ['attestation-and-hackathon'], summary: 'Look up wallet attestation by DID', operationId: 'getWalletAttestation',
         parameters: [{ name: 'did', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } } } },
+        responses: {
+          '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } },
+          '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
+        } },
     },
     '/hackathon/register': {
       post: { tags: ['attestation-and-hackathon'], summary: 'Register for hackathon (issues an API key)',

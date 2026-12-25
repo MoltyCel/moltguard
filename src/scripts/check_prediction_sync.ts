@@ -9,11 +9,13 @@
 //
 // One line per finding, then the number of findings. Exit 0 with none, 1 with some.
 import { pathToFileURL } from 'node:url';
-import { clearWalletActivityCache, fetchWalletActivity, type WalletActivity } from '../services/polymarket-wallet.js';
+import { clearWalletActivityCache, fetchFirstTradeAt, fetchWalletActivity, type WalletActivity } from '../services/polymarket-wallet.js';
 
 const REFERENCE_WALLET = '0x56687bf447db6ffa42ffe2204a05edaa20f55839';
 /** 16002 trades on 2026-12-23. They lie in the past, so the number cannot fall. */
 const MIN_BETS = 16_000;
+/** Its first trade, the start of the period in a credential. */
+const FIRST_TRADE_AT = '2024-10-14T15:15:52.000Z';
 
 /** What is missing in the answer for the reference wallet. */
 export function findings(activity: WalletActivity): string[] {
@@ -39,6 +41,8 @@ export async function check(pauseMs = 60_000): Promise<string[]> {
     if (attempt > 0) await new Promise((done) => setTimeout(done, pauseMs));
     clearWalletActivityCache();
     found = findings(await fetchWalletActivity(REFERENCE_WALLET));
+    const first = await fetchFirstTradeAt(REFERENCE_WALLET);
+    if (first !== FIRST_TRADE_AT) found.push(`the first trade is ${first}, expected ${FIRST_TRADE_AT}`);
     if (found.length === 0) break;
   }
   return found;

@@ -147,8 +147,12 @@ app.get('/salesguard/reseller/verify/:reseller_did', async (c) => {
     if (!resellerDid) {
       return c.json({ error: 'missing_field', message: 'reseller_did is required' }, 400);
     }
-    const result = await verifyReseller(resellerDid);
-    return c.json(result);
+    const brandDid = c.req.query('brand');
+    if (brandDid !== undefined && (brandDid.length === 0 || brandDid.length > 256)) {
+      return c.json({ error: 'invalid_field', message: 'brand must be the DID of a brand' }, 400);
+    }
+    const result = await verifyReseller(resellerDid, brandDid);
+    return c.json(result, result.authorized === null ? 503 : 200);
   } catch (e: any) {
     console.error('[Salesguard] reseller/verify error:', e);
     return c.json({ error: 'internal_error', message: 'Verification failed' }, 500);

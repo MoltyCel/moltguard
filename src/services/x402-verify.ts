@@ -80,46 +80,12 @@ const PENDING_PREFIX = 'pending:';
 const chain = CONFIG.isTestnet ? baseSepolia : base;
 const client = createPublicClient({ chain, transport: http(CONFIG.baseRpcUrl) });
 
-let replayTableReady: Promise<void> | null = null;
-
-/** Idempotent; the table is small and append-only. */
-function ensureReplayTable(): Promise<void> {
-  if (!replayTableReady) {
-    replayTableReady = query(`
-      CREATE TABLE IF NOT EXISTS x402_receipts (
-        tx_hash    TEXT PRIMARY KEY,
-        path       TEXT NOT NULL,
-        amount_usdc NUMERIC NOT NULL,
-        seen_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `)
-      .then(() =>
-        // An EIP-3009 nonce is single-use on-chain, so this table is not what
-        // makes a replay impossible. It stops the second attempt before it
-        // costs a facilitator call and a reverted settlement.
-        query(`
-      CREATE TABLE IF NOT EXISTS x402_authorizations (
-        nonce       TEXT PRIMARY KEY,
-        payer       TEXT,
-        path        TEXT NOT NULL,
-        amount_usdc NUMERIC NOT NULL,
-        tx_hash     TEXT,
-        seen_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `),
-      )
-      .then(() => undefined);
-  }
-  return replayTableReady;
-}
-
 /**
  * Reserve a transaction hash. Returns false if it was already spent.
  * Claiming before the chain lookup keeps two concurrent requests from both
  * passing on the same payment.
  */
 async function claimTxHash(txHash: string, path: string, amount: number): Promise<boolean> {
-  await ensureReplayTable();
   const result = await query(
     `INSERT INTO x402_receipts (tx_hash, path, amount_usdc)
      VALUES ($1, $2, $3)
@@ -289,7 +255,6 @@ async function recordPaymentEvent(
 
 /** Reserve an authorization nonce. False if it was already used. */
 async function claimNonce(nonce: string, path: string, amount: number): Promise<boolean> {
-  await ensureReplayTable();
   const result = await query(
     `INSERT INTO x402_authorizations (nonce, path, amount_usdc)
      VALUES ($1, $2, $3)
@@ -433,7 +398,6 @@ async function reopenSettlement(txHash: string, path: string, repeats: number): 
  * if no hold row exists, the update if it is still held or its answer was lost.
  */
 async function serveSettlement(txHash: string, path: string, amount: number): Promise<boolean> {
-  await ensureReplayTable();
   const result = await query(
     `INSERT INTO x402_receipts (tx_hash, path, amount_usdc)
      VALUES ($1, $2, $3)

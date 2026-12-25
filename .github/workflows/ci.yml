@@ -25,6 +25,22 @@ jobs:
   build:
     name: Build & Test
     runs-on: ubuntu-latest
+    # For src/invariants/db-role.test.ts: what a database role may do is decided
+    # by the server, so the test asks a real one. Same major version as in
+    # production. Port 5433, because services/db.ts reads 5432 on this host as
+    # the local socket. No password: the container is gone after the job.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -42,4 +58,6 @@ jobs:
         run: npm run build
 
       - name: Run tests (vitest)
+        env:
+          MOLTGUARD_TEST_PG: postgresql://postgres@127.0.0.1:5433/postgres
         run: npm test

@@ -1,6 +1,7 @@
 // Enforces docs/invariants/salesguard-brand-mark.md: whatever MoltGuard signs or
 // answers about a brand says whether the brand is proven, and an unproven brand
-// never gets a `verified: true` answer.
+// never gets a `verified: true` answer. A product without a record is unknown,
+// not risky.
 //
 // The first half drives the mounted routes the way an outside caller does:
 // register a brand without any proof, then use the key. The second half reads
@@ -10,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
+import { stripComments } from './verdict-revocation.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 process.env.MOLTGUARD_SIGNING_KEY = Buffer.from(
@@ -36,15 +38,20 @@ vi.mock('../services/salesguard-db.js', () => ({
   createReseller: async (brand_id: string, reseller_did: string, reseller_name: string,
     authorized_skus: string[], credential_hash: string, expires_at: string) =>
     put(tables.resellers, { brand_id, reseller_did, reseller_name, authorized_skus, credential_hash, expires_at }),
-  getReseller: async (did: string) => withBrand(tables.resellers.find((r) => r.reseller_did === did)),
+  getResellerAuthorizations: async (did: string) =>
+    tables.resellers.filter((r) => r.reseller_did === did).map(withBrand),
   getResellersByBrand: async () => [],
   // Read by the reseller route once it checks who registered a SKU.
   skusNotOwnedByBrand: async (brand_id: string, skus: string[]) =>
     skus.filter((s) => !tables.products.some((p) => p.product_id === s && p.brand_id === brand_id)),
 }));
 
+// The registry knows no revocation of the reseller.
+vi.mock('../services/revocation.js', () => ({ revocationOf: async () => null }));
+
 const { default: routes } = await import('../routes/salesguard.js');
 const { verifyJWS } = await import('../services/credential.js');
+const { spec } = await import('../openapi/spec.js');
 
 const BRAND = { name: 'Example Watches SA', domain: 'example-watches.example' };
 const RESELLER = 'did:web:reseller.example';
@@ -121,8 +128,36 @@ describe('a brand registered without proof', () => {
 
   it('control: an unknown product keeps its own answer', async () => {
     const body = await get('/salesguard/verify/NOPE');
-    expect(body).toMatchObject({ verified: false, risk_level: 'HIGH' });
+    expect(body.verified).toBe(false);
     expect(body).not.toHaveProperty('brand_verified');
+  });
+});
+
+// Point 4. Reported 2026-12-23: any ID without a record, "example" included, was
+// answered with risk HIGH and "This product may be counterfeit".
+describe('a product ID without a record', () => {
+  const IDS = ['NOPE', 'example', 'AIRMAX-90-WHITE-43', 'sku-1', '0', 'null', 'did:web:x.example', 'a b', 'ü', 'x'.repeat(300)];
+
+  it.each(IDS)('is unknown and gets no risk level: %s', async (id) => {
+    await registerProduct(); // SKU-1; the record of another product changes nothing
+    const body = await get(`/salesguard/verify/${encodeURIComponent(id)}`);
+    expect(body).toMatchObject({ product_id: id, verified: false, status: 'unknown', risk_level: null });
+    expect(body.message).toEqual(expect.any(String));
+    expect(body.message).not.toMatch(/counterfeit|fake|suspicious|\brisk\b/i);
+  });
+
+  it('control: a product with a record has a risk level and is not unknown', async () => {
+    await registerProduct();
+    const body = await get('/salesguard/verify/SKU-1');
+    expect(body).not.toHaveProperty('status');
+    expect(body.risk_level).toBe('MEDIUM');
+  });
+
+  it('is described the same way in the OpenAPI document', () => {
+    const p = (spec as any).components.schemas.SalesguardVerifyResult.properties;
+    expect(p.status?.enum).toEqual(['unknown']);
+    expect(p.risk_level.type).toEqual(['string', 'null']);
+    expect(p.risk_level.enum).toEqual(['LOW', 'MEDIUM', null]);
   });
 });
 
@@ -138,12 +173,11 @@ function sources(dir: string): string[] {
     return p.endsWith('.ts') && !p.endsWith('.test.ts') && !p.endsWith('.d.ts') ? [p] : [];
   });
 }
-const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 const count = (text: string, re: RegExp) => [...text.matchAll(re)].length;
 
 /** What is wrong with a file that reads brands; empty when nothing is. */
 function unmarked(text: string): string[] {
-  const c = code(text);
+  const c = stripComments(text);
   const out: string[] = [];
   const signers = count(c, /\bcreateJWS\(/g);
   if (count(c, /\.\.\.UNPROVEN_BRAND\b/g) < signers) out.push('signs a subject without ...UNPROVEN_BRAND');
@@ -156,15 +190,15 @@ describe('sources that handle a brand', () => {
   const files = sources(join(ROOT, 'src')).map((p) => ({ name: relative(ROOT, p), text: readFileSync(p, 'utf8') }));
 
   it('only the known files read the brand tables', () => {
-    const readers = files.filter((f) => /\b(FROM|JOIN|INTO|UPDATE)\s+(brands|products|resellers)\b/i.test(code(f.text)));
+    const readers = files.filter((f) => /\b(FROM|JOIN|INTO|UPDATE)\s+(brands|products|resellers)\b/i.test(stripComments(f.text)));
     expect(readers.map((f) => f.name)).toEqual(['src/services/salesguard-db.ts']);
-    const users = files.filter((f) => /salesguard-db\.js/.test(code(f.text))).map((f) => f.name).sort();
+    const users = files.filter((f) => /salesguard-db\.js/.test(stripComments(f.text))).map((f) => f.name).sort();
     expect(users).toEqual(['src/routes/salesguard.ts', SERVICE]);
   });
 
   it('each of them carries the mark wherever it signs', () => {
     const service = files.find((f) => f.name === SERVICE)!;
-    expect(count(code(service.text), /\bcreateJWS\(/g)).toBe(2);
+    expect(count(stripComments(service.text), /\bcreateJWS\(/g)).toBe(2);
     for (const name of [SERVICE, 'src/routes/salesguard.ts']) {
       expect(unmarked(files.find((f) => f.name === name)!.text), name).toEqual([]);
     }
@@ -177,5 +211,10 @@ describe('sources that handle a brand', () => {
     expect(unmarked('// ...UNPROVEN_BRAND\ncreateJWS({ brand })')).toHaveLength(1);
     expect(unmarked('return { verified: true }')).toHaveLength(1);
     expect(unmarked('return { brand_verified: true }')).toHaveLength(1);
+  });
+
+  it('sees an answer behind a string that holds a slash and a star', () => {
+    expect(unmarked("const accept = '*/*';\nreturn { verified: true };\n/** The next function. */")).toHaveLength(1);
+    expect(unmarked("const accept = '*/*';\n// verified: true\n/* verified: true */")).toEqual([]);
   });
 });

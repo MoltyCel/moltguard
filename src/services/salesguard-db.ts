@@ -82,17 +82,21 @@ export async function createReseller(
   return result.rows[0];
 }
 
-export async function getReseller(resellerDid: string) {
+/**
+ * The newest authorization of each brand for this reseller, or of `brandDid`
+ * only. No LIMIT: anyone can register a brand and enter a row for any DID, so a
+ * cut would let one brand hide another (docs/invariants/reseller-verify-per-brand.md).
+ */
+export async function getResellerAuthorizations(resellerDid: string, brandDid?: string) {
   const result = await query(
-    `SELECT r.*, b.name AS brand_name, b.did AS brand_did, b.domain AS brand_domain
+    `SELECT DISTINCT ON (b.did) r.*, b.name AS brand_name, b.did AS brand_did, b.domain AS brand_domain
      FROM resellers r
      JOIN brands b ON r.brand_id = b.id
-     WHERE r.reseller_did = $1
-     ORDER BY r.created_at DESC
-     LIMIT 1`,
-    [resellerDid]
+     WHERE r.reseller_did = $1 AND ($2::text IS NULL OR b.did = $2::text)
+     ORDER BY b.did, r.created_at DESC NULLS LAST, r.id`,
+    [resellerDid, brandDid ?? null]
   );
-  return result.rows[0] || null;
+  return result.rows;
 }
 
 export async function getResellersByBrand(brandId: string) {

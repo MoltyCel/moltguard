@@ -3,9 +3,10 @@ import { randomUUID, createHash } from 'node:crypto';
 import { signingKid } from '../crypto/credential-keys.js';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { revocationOf, type Revocation } from './revocation.js';
 import {
   createBrand, getBrandByApiKey, createProduct, getProduct,
-  createReseller, getReseller,
+  createReseller, getResellerAuthorizations,
 } from './salesguard-db.js';
 import {
   UNPROVEN_BRAND,
@@ -158,12 +159,16 @@ export async function authorizeReseller(
 export async function verifyProduct(productId: string) {
   const product = await getProduct(productId);
 
+  // No row means that nobody registered this ID. That is no finding about the
+  // product, so there is no risk level. The field stays, as null, for callers
+  // that read it unconditionally (docs/invariants/salesguard-brand-mark.md).
   if (!product) {
     return {
       product_id: productId,
       verified: false,
-      risk_level: 'HIGH',
-      message: 'No provenance record found. This product may be counterfeit.',
+      status: 'unknown',
+      risk_level: null,
+      message: 'No provenance record found for this product ID. This does not say whether the product is genuine.',
       _meta: { service: 'moltguard', module: 'mt-salesguard' },
     };
   }
@@ -191,33 +196,63 @@ export async function verifyProduct(productId: string) {
 
 // ── Verify Reseller ──
 
-export async function verifyReseller(resellerDid: string) {
-  const reseller = await getReseller(resellerDid);
+/**
+ * The answer is built per brand: the newest row of a brand is what that brand
+ * says today, and no other brand's row replaces it. The single fields (`brand`,
+ * `authorized_skus`, ...) speak for a brand only when it is the only one;
+ * otherwise they are null and the caller reads `authorizations` or names the
+ * brand (docs/invariants/reseller-verify-per-brand.md).
+ */
+export async function verifyReseller(resellerDid: string, brandDid?: string) {
+  const rows = await getResellerAuthorizations(resellerDid, brandDid);
 
-  if (!reseller) {
+  if (rows.length === 0) {
     return {
       reseller_did: resellerDid,
       authorized: false,
-      message: 'No authorization record found for this reseller.',
+      authorizations: [],
+      message: brandDid
+        ? 'No authorization record from this brand found for this reseller.'
+        : 'No authorization record found for this reseller.',
       _meta: { service: 'moltguard', module: 'mt-salesguard' },
     };
   }
 
+  // The authorization outlasts a revocation of the reseller's DID. No verdict
+  // when that cannot be read (docs/invariants/verdict-asks-revocation.md).
+  let revoked: Revocation | null;
+  try {
+    revoked = await revocationOf(resellerDid);
+  } catch {
+    return { reseller_did: resellerDid, authorized: null, error: 'revocation_status_unavailable' };
+  }
+
   const now = new Date();
-  const expired = reseller.expires_at && new Date(reseller.expires_at) < now;
+  const authorizations = rows.map((r) => {
+    const expired = !!r.expires_at && new Date(r.expires_at) < now;
+    return {
+      authorized: !expired && !revoked,
+      brand: { name: r.brand_name, did: r.brand_did },
+      brand_verified: BRAND_MARK.brand_verified,
+      reseller_name: r.reseller_name,
+      authorized_skus: r.authorized_skus,
+      expires_at: r.expires_at,
+      expired,
+    };
+  });
+  const only = authorizations.length === 1 ? authorizations[0] : null;
 
   return {
     reseller_did: resellerDid,
-    authorized: !expired,
-    brand: {
-      name: reseller.brand_name,
-      did: reseller.brand_did,
-    },
+    authorized: authorizations.some((a) => a.authorized),
+    reseller_revoked: revoked,
+    brand: only?.brand ?? null,
     ...BRAND_MARK,
-    reseller_name: reseller.reseller_name,
-    authorized_skus: reseller.authorized_skus,
-    expires_at: reseller.expires_at,
-    expired: !!expired,
+    reseller_name: only?.reseller_name ?? null,
+    authorized_skus: only?.authorized_skus ?? null,
+    expires_at: only?.expires_at ?? null,
+    expired: authorizations.every((a) => a.expired),
+    authorizations,
     _meta: { service: 'moltguard', module: 'mt-salesguard' },
   };
 }
