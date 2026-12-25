@@ -44,7 +44,14 @@ vi.mock('../services/x402-facilitator.js', () => ({
 const getTransactionReceipt = vi.fn();
 vi.mock('viem', async (importOriginal) => {
   const actual = await importOriginal<typeof import('viem')>();
-  return { ...actual, createPublicClient: () => ({ getTransactionReceipt }) };
+  return {
+    ...actual,
+    createPublicClient: () => ({
+      getTransactionReceipt,
+      // A direct transfer must be recent (TRANSFER_MAX_AGE_SECONDS): its block is a second old.
+      getBlock: async () => ({ timestamp: BigInt(Math.floor(Date.now() / 1000) - 1) }),
+    }),
+  };
 });
 
 const { createX402Middleware } = await import('./x402.js');
