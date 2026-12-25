@@ -14,6 +14,22 @@
 - `GET /skill/schema` no longer shows `anchorTx` in the credential subject. No
   credential carries it.
 
+## Unreleased — 2026-12-25 (ops DEFEKT-BLOCKSCOUT-403-1225)
+
+- A wallet gets a score or a finding only when its transactions, its balances
+  and its ERC-8004 registration could be read. Otherwise `GET /api/agent/score`,
+  `GET /api/agent/score-free`, `GET /api/agent/detail`, `GET /api/sybil/scan` and
+  `POST /api/credential/issue` answer 503 `wallet_data_unavailable` with
+  `Retry-After`. Nothing is charged for that answer, and the same payment can be
+  sent again.
+- Until 25 December, 22:54 UTC, the service went on with zeros when the
+  transactions could not be read. Active wallets could get the score 0, and the
+  Sybil scan could answer `HIGH RISK` with `zero_transactions`.
+- The transactions come from Ankr, before from Blockscout. `_meta.dataSource`
+  reads `ankr+rpc+moltrust`. Score formula and prices are unchanged.
+- `txCount` is exact up to 1000 transactions and a lower bound above. The score
+  counts transactions up to 500.
+
 ## Unreleased — 2026-12-25 (ops FIX-X402-UNKLAR-1225)
 
 For paid requests with a signed payment (x402 `exact`), on every priced route:
