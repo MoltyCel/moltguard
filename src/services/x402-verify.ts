@@ -845,7 +845,7 @@ async function verifyTransfer(
     return {
       ok: false,
       reason: 'chain_unavailable',
-      detail: `Could not read the block of the transaction from Base: ${err?.message ?? 'unknown error'}`,
+      detail: `Could not read the block of the transaction from Base. Reference: ${logInternal('x402 block read', err)}`,
     };
   }
   const age = Math.floor(Date.now() / 1000) - blockTime;
