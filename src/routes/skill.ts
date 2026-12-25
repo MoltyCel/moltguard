@@ -14,7 +14,7 @@ import {
   getVCByHash,
   getVCsByAuthor,
   checkAuditRateLimit,
-  anchorSkillVC,
+  anchorAtIssuance,
   storeVC,
   getAnchorInfo,
   CHECK_REGISTRY,
@@ -40,7 +40,7 @@ app.get('/skill/info', (c) => {
     service: 'MT Skill Verification',
     version: '1.0.0',
     auditorVersion: AUDITOR_VERSION,
-    description: 'Cryptographic trust infrastructure for AI agent skills. Audits SKILL.md for security risks and issues VerifiedSkillCredentials anchored on Base.',
+    description: 'Cryptographic trust infrastructure for AI agent skills. Audits SKILL.md for security risks and issues VerifiedSkillCredentials. Each one is anchored on Base after issuance, usually within minutes.',
     documentation: 'https://moltrust.ch/skills.html',
     endpoints: {
       free: [
@@ -49,6 +49,7 @@ app.get('/skill/info', (c) => {
         'GET /skill/audit?url=<github-url> — Security audit (5/hr/IP); github.com repository or raw.githubusercontent.com file URL only',
         'GET /skill/verify/:skillHash — Verify skill by hash',
         'GET /skill/verify/did/:did — All VCs for an author DID',
+        'GET /skill/anchor/:skillHash — Anchor transaction of a credential, null until it is mined',
       ],
       paid: [
         'POST /vc/skill/issue — Issue VerifiedSkillCredential ($5 USDC via x402)',
@@ -253,14 +254,11 @@ app.post('/vc/skill/issue', async (c) => {
       authorizationEnvelope,
     });
 
-    // Persist to DB (storeVC is now async)
-    await storeVC(vc);
+    // moltrust-api anchors what it finds in the table, so only a stored
+    // credential is told that its anchor follows.
+    const stored = await storeVC(vc);
 
-    // Anchor on Base L2. Awaited so the caller learns what happened: an anchored
-    // credential gets the mined transaction, any other outcome its reason.
-    const anchor = await anchorSkillVC(skillHash);
-
-    return c.json({ ...vc, anchor }, 201);
+    return c.json({ ...vc, anchor: anchorAtIssuance(skillHash, stored) }, 201);
   } catch (e: any) {
     if (e instanceof SkillFetchError) {
       return c.json({ error: e.code, message: e.message }, e.status);

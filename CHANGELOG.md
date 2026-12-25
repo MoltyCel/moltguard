@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — 2026-12-25 (ops FIX-SKILL-ANKER-SCHLUESSEL-1225)
+
+- `POST /vc/skill/issue` answers `anchor.status: "pending"`. The transaction on
+  Base is sent after issuance, usually within minutes, and
+  `GET /skill/anchor/{skillHash}` names it once it is mined. Until 24 December
+  the route sent it itself and answered `anchored` with the transaction. `failed`
+  means that the credential was not stored. `anchored`, `disabled` and `no_key` no longer
+  occur in this answer.
+- The OpenAPI schema of `GET /skill/anchor/{skillHash}` names the fields the route
+  returns: `anchor_tx` and `anchor_block`. Until now it named `tx`, `block` and
+  `network`. The route is unchanged.
+- `GET /skill/schema` no longer shows `anchorTx` in the credential subject. No
+  credential carries it.
+
 ## Unreleased — 2026-12-25 (ops FIX-AUSSTELLUNG-BEZAHLT-400-1225)
 
 - The paid issuance routes check the fields of a request before the payment is

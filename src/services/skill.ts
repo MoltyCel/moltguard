@@ -10,7 +10,6 @@ import { logInternal } from '../lib/internal-error.js';
 import { INTERNAL_API } from '../lib/internal-api.js';
 import { query } from './db.js';
 import { CONFIG } from '../config.js';
-import { envOrSecretsFile } from '../secretsFile.js';
 import { childEnv } from '../childEnv.js';
 import { SkillFetchError, githubRepo, parseSkillUrl, guardedGet } from './skillFetch.js';
 import { pathSegment } from '../lib/outbound-url.js';
@@ -858,7 +857,8 @@ export async function getEcosystemTrustScore(authorDid?: string): Promise<{
 
 // ── VC Store ──
 
-export async function storeVC(vc: VerifiedSkillCredential): Promise<void> {
+/** True when the credential is in the database. */
+export async function storeVC(vc: VerifiedSkillCredential): Promise<boolean> {
   const hash = vc.credentialSubject.skillHash;
   const did = vc.credentialSubject.id;
   // Also keep in-memory for fast reads
@@ -876,8 +876,10 @@ export async function storeVC(vc: VerifiedSkillCredential): Promise<void> {
        vc.credentialSubject.repositoryUrl, vc.credentialSubject.audit.score,
        JSON.stringify(vc.credentialSubject.audit.findings), JSON.stringify(vc)]
     );
+    return true;
   } catch (e: any) {
     console.error('skill_credentials DB write failed:', e.message);
+    return false;
   }
 }
 
@@ -942,7 +944,7 @@ export async function issueVerifiedSkillVC(params: {
   // An `anchorTx` stood here, built as sha256 over the request parameters and
   // sliced to 64 hex. It went into the signed credentialSubject, so our own
   // signature vouched for a transaction that was never sent. The real anchor is
-  // written later by anchorSkillVC() into skill_credentials.anchor_tx and is
+  // written later by moltrust-api into skill_credentials.anchor_tx and is
   // readable through getAnchorInfo(skillHash); at issuance time no transaction
   // exists yet, so the credential cannot carry one and no longer pretends to.
 
@@ -994,108 +996,26 @@ export async function issueVerifiedSkillVC(params: {
 
 // ── On-chain anchoring (Base L2) ──
 //
-// Signed in this process with viem. Until 2026-10-12 this ran
-// Foundry's cast as a child process with the key as an argument: it stood in the
-// argument list, readable in `ps` and /proc/<pid>/cmdline by any process of the
-// same user for as long as cast ran (ops backlog S4). The transaction itself is
-// unchanged: zero value to the zero address, calldata
-// "MolTrust/SkillVC/1 SHA256:<hash>" in UTF-8.
+// MoltGuard holds no wallet key. moltrust-api reads the credentials without an
+// anchor from skill_credentials, sends the transaction and writes anchor_tx and
+// anchor_block once it is mined (docs/invariants/skill-anchor-by-api.md).
 
-export const ANCHOR_TO = '0x0000000000000000000000000000000000000000' as const;
-
-export function anchorCalldata(skillHash: string): `0x${string}` {
-  const message = 'MolTrust/SkillVC/1 SHA256:' + skillHash.replace('sha256:', '');
-  return ('0x' + Buffer.from(message, 'utf8').toString('hex')) as `0x${string}`;
+/** What the buyer is told at issuance. There is no transaction yet, so none is named. */
+export interface AnchorResult {
+  status: 'pending' | 'failed';
+  tx: null;
+  reason: string;
 }
 
-/** Sends one anchor transaction and waits for its receipt. Replaceable in tests. */
-export type AnchorSender = (data: `0x${string}`, key: `0x${string}`) =>
-  Promise<{ tx: string; block: string }>;
-
-const viemSender: AnchorSender = async (data, key) => {
-  const { createWalletClient, createPublicClient, http } = await import('viem');
-  const { privateKeyToAccount } = await import('viem/accounts');
-  const { base, baseSepolia } = await import('viem/chains');
-  const chain = CONFIG.isTestnet ? baseSepolia : base;
-  const transport = http(CONFIG.baseRpcUrl);
-  const wallet = createWalletClient({ account: privateKeyToAccount(key), chain, transport });
-  const hash = await wallet.sendTransaction({ to: ANCHOR_TO, value: 0n, data });
-  const receipt = await createPublicClient({ chain, transport })
-    .waitForTransactionReceipt({ hash, timeout: 30_000 });
-  return { tx: hash, block: receipt.blockNumber.toString() };
-};
-
-let anchorSender: AnchorSender = viemSender;
-
-/** Test seam: swap the sender, get the previous one back. */
-export function setAnchorSender(next: AnchorSender): AnchorSender {
-  const prev = anchorSender;
-  anchorSender = next;
-  return prev;
-}
-
-function writeKey(): `0x${string}` | null {
-  const raw = envOrSecretsFile('BASE_WRITE_KEY');
-  if (!raw) return null;
-  const k = raw.startsWith('0x') ? raw : '0x' + raw;
-  return /^0x[0-9a-fA-F]{64}$/.test(k) ? (k as `0x${string}`) : null;
-}
-
-// The anchor is off unless SKILL_ANCHOR_ENABLED says otherwise. Turning it on
-// spends the productive signer for every paid skill credential, so it is a
-// decision of its own (ops S4), not a side effect of deploying this code.
-export function anchorEnabled(): boolean {
-  return /^(1|true|yes|on)$/i.test((process.env.SKILL_ANCHOR_ENABLED ?? '').trim());
-}
-
-/**
- * What happened to the anchor, for the caller. Only `anchored` carries a
- * transaction hash, and only one that was sent and mined; every other status
- * says why there is none.
- */
-export type AnchorResult =
-  | { status: 'anchored'; tx: string; block: string; recorded: boolean }
-  | { status: 'disabled' | 'no_key' | 'failed'; tx: null; reason: string };
-
-// For the log only. The message, never the error object: viem errors can carry
-// request details. Anything shaped like a key or a hash is cut out of it.
-function safeReason(e: any): string {
-  return String(e?.shortMessage ?? e?.message ?? e)
-    .replace(/(0x)?[0-9a-fA-F]{64}/g, '<redacted>')
-    .slice(0, 200);
-}
-
-export async function anchorSkillVC(skillHash: string): Promise<AnchorResult> {
-  if (!anchorEnabled()) {
-    console.warn('Skill VC not anchored: anchoring is switched off (SKILL_ANCHOR_ENABLED)');
-    return { status: 'disabled', tx: null, reason: 'on-chain anchoring is switched off on this server' };
+export function anchorAtIssuance(skillHash: string, stored: boolean): AnchorResult {
+  if (!stored) {
+    return { status: 'failed', tx: null, reason: 'the credential was not stored, so it will not be anchored' };
   }
-  const key = writeKey();
-  if (!key) {
-    console.warn('Skill VC not anchored: BASE_WRITE_KEY not set or malformed');
-    return { status: 'no_key', tx: null, reason: 'no signing key is configured for anchoring' };
-  }
-  let sent: { tx: string; block: string };
-  try {
-    sent = await anchorSender(anchorCalldata(skillHash), key);
-  } catch (e: any) {
-    const id = logInternal('skill anchor', safeReason(e));
-    return { status: 'failed', tx: null, reason: 'anchor transaction failed. Reference: ' + id };
-  }
-  // The transaction exists from here on. A failed bookkeeping write does not
-  // make it a failed anchor; it is reported as anchored but not recorded.
-  let recorded = true;
-  try {
-    await query(
-      'UPDATE skill_credentials SET anchor_tx = $1, anchor_block = $2 WHERE skill_hash = $3',
-      [sent.tx, sent.block, skillHash]
-    );
-  } catch (e: any) {
-    recorded = false;
-    console.error('Skill VC anchored but not recorded:', sent.tx, safeReason(e));
-  }
-  console.log('Skill VC anchored: ' + sent.tx + ' block ' + sent.block);
-  return { status: 'anchored', tx: sent.tx, block: sent.block, recorded };
+  return {
+    status: 'pending',
+    tx: null,
+    reason: `the anchor transaction follows, usually within minutes; read it with GET /skill/anchor/${skillHash}`,
+  };
 }
 
 export async function getAnchorInfo(skillHash: string): Promise<{anchor_tx: string | null; anchor_block: string | null}> {
