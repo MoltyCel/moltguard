@@ -1,8 +1,9 @@
 // Hackathon self-service API key system
-// 72h temporary keys that bypass x402 paywall
+// 72h temporary keys; they do not replace an x402 payment
 import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
+import { clientKey, getClientIp } from '../middleware/clientIp.js';
 import { query } from '../services/db.js';
 
 const app = new Hono();
@@ -15,14 +16,14 @@ function secretsMatch(a: string, b: string): boolean {
   return timingSafeEqual(left, right);
 }
 
-// Rate limit: track IPs
+// Rate limit per client (docs/invariants/hackathon-register-limit.md)
 const ipLimits = new Map<string, { count: number; resetAt: number }>();
 
-function checkRateLimit(ip: string): boolean {
+function checkRateLimit(client: string): boolean {
   const now = Date.now();
-  const entry = ipLimits.get(ip);
+  const entry = ipLimits.get(client);
   if (!entry || now > entry.resetAt) {
-    ipLimits.set(ip, { count: 1, resetAt: now + 3600_000 });
+    ipLimits.set(client, { count: 1, resetAt: now + 3600_000 });
     return true;
   }
   if (entry.count >= 3) return false;
@@ -49,11 +50,7 @@ app.post('/hackathon/register', async (c) => {
     }, 410);
   }
 
-  const ip = c.req.header('x-real-ip')
-    || c.req.header('x-forwarded-for')?.split(',').pop()?.trim()
-    || 'unknown';
-
-  if (!checkRateLimit(ip)) {
+  if (!checkRateLimit(clientKey(getClientIp(c)))) {
     return c.json({ error: 'Rate limited — max 3 keys per hour per IP.' }, 429);
   }
 
