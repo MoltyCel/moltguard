@@ -4,6 +4,7 @@ import {
   idParamProblem, ID_PARAM_ROUTES,
 } from './x402-prices.js';
 import { radarMarketExists, polymarketMarketExists } from './x402-id-exists.js';
+import { hasRoute, isPricedRoutePath, noRoute } from './x402-route.js';
 import { staleRadarStore } from '../lib/radar-fresh.js';
 import {
   verifyPayment, preparePayment, SETTLEMENT_IN_PROGRESS, type VerifyOutcome,
@@ -51,6 +52,8 @@ declare module 'hono' {
   interface ContextVariableMap {
     /** Set on a request paid on-chain: the address the payment came from, or null if unknown. */
     x402_payer: string | null;
+    /** Set before this middleware where only one wallet may pay (issuance-proof.ts). */
+    x402_expected_payer: string;
   }
 }
 
@@ -210,6 +213,7 @@ export function createX402Middleware(): MiddlewareHandler {
       // OPTIONS is exempt: the CORS preflight carries no payment header by
       // definition and answering it with 402 breaks browser clients.
       if (method !== 'OPTIONS' && isUnderPricedPrefix(path)) {
+        if (!isPricedRoutePath(c.req.path) && !hasRoute(c, method)) return noRoute(c, false);
         return c.json({
           error: 'Payment Required',
           detail: 'no price is published for this path — use a documented endpoint',
@@ -256,6 +260,10 @@ export function createX402Middleware(): MiddlewareHandler {
         documentation: 'https://api.moltrust.ch/.well-known/x402.json',
       }, 400);
     }
+    // The price is looked up for the tidied path, the router takes the path as it
+    // was sent. Where no handler answers, there is nothing to sell
+    // (docs/invariants/priced-path-has-route.md).
+    if (!hasRoute(c, method)) return noRoute(c, paymentPresented);
     if (idCheck === 'ok') {
       const id = path.slice(path.lastIndexOf('/') + 1);
       let known: boolean | null = true;
@@ -647,7 +655,8 @@ export function createX402Middleware(): MiddlewareHandler {
       }
       failure = { reason: prepared.reason, detail: prepared.detail };
     } else if (paymentHeader) {
-      const outcome = await verifyPayment(paymentHeader, price, path, paymentAddress(), method);
+      const outcome = await verifyPayment(
+        paymentHeader, price, path, paymentAddress(), method, c.get('x402_expected_payer'));
       if (outcome.ok) {
         c.set('x402_protocol_version', protocolVersion);
         c.set('x402_tx_hash', outcome.txHash);

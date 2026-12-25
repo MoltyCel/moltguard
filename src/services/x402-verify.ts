@@ -723,6 +723,10 @@ export async function verifyPayment(
   // Only the bazaar extension needs this, and only on the settlement path. It
   // defaults so the existing callers and tests keep their four arguments.
   method: string = 'GET',
+  // The one wallet a direct transfer may come from. A transfer from another one
+  // is refused and its hash released, so its sender can still use it. The payer
+  // of an authorization is checked before this call, see authorizationPayer().
+  expectedPayer?: string,
 ): Promise<VerifyOutcome> {
   const receipt = parseReceiptHeader(header);
   if (!receipt) {
@@ -740,7 +744,19 @@ export async function verifyPayment(
     return settleAuthorization(receipt, expectedPrice, path, recipient, method);
   }
 
-  return verifyTransfer(receipt, expectedPrice, path, recipient);
+  return verifyTransfer(receipt, expectedPrice, path, recipient, expectedPayer);
+}
+
+/**
+ * The wallet an EIP-3009 authorization in this header takes the money from, or
+ * null for a direct transfer or an unreadable header. Unverified: a false value
+ * fails the signature check at settlement.
+ */
+export function authorizationPayer(header: string): string | null {
+  const receipt = parseReceiptHeader(header);
+  if (!receipt || !isAuthorizationPayload(receipt)) return null;
+  const { authorization } = receipt.payload as { authorization?: { from?: unknown } | null };
+  return typeof authorization?.from === 'string' ? authorization.from : null;
 }
 
 /**
@@ -752,6 +768,7 @@ async function verifyTransfer(
   expectedPrice: number,
   path: string,
   recipient: string,
+  expectedPayer?: string,
 ): Promise<VerifyOutcome> {
   const rawHash = String(receipt.txHash ?? receipt.transactionHash ?? '');
   if (!/^0x[a-fA-F0-9]{64}$/.test(rawHash)) {
@@ -829,6 +846,16 @@ async function verifyTransfer(
         detail: 'The transfer was not sent by the payer the receipt names.',
       };
     }
+  }
+
+  if (expectedPayer !== undefined && settlement.payer?.toLowerCase() !== expectedPayer.toLowerCase()) {
+    await releaseTxHash(rawHash);
+    return {
+      ok: false,
+      reason: 'payer_mismatch',
+      detail: 'The transfer must come from the address in the request body. It was not used: '
+        + 'repeat the request with the address that sent it.',
+    };
   }
 
   // The transfer must be recent: its block time within TRANSFER_MAX_AGE_SECONDS.
