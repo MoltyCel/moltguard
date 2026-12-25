@@ -21,7 +21,7 @@ let registryDown = false;
 let lookups = 0;
 
 const wallet = (address: string, linked_did: string | null) => ({
-  address, platform: 'polymarket', linked_did, total_bets: 10, total_volume: '100', net_pnl: '5', prediction_score: 40,
+  address, platform: 'polymarket', linked_did, linked_at: linked_did && new Date('2026-12-20T00:00:00Z'), total_bets: 10, total_volume: '100', net_pnl: '5', prediction_score: 40,
   score_breakdown: { roi: 40, volume: 40, sampleSize: 40, recency: 40 }, last_synced: new Date(), created_at: new Date(),
   position: 'yes', amount_in: '1',
 });

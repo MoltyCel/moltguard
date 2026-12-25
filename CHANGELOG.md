@@ -56,6 +56,17 @@
   travel one also `travelers`. Both routes require them and refused the example
   as it stood. The routes are unchanged.
 
+## Unreleased — 2026-12-25 (ops FIX-PREDICTION-ALTBINDUNG-1225)
+
+- `GET /prediction/wallet/{address}`, `GET /prediction/integrity/{market_id}` and
+  `POST /prediction/wallet-link` name the DID of a wallet only when the binding
+  was proven by the wallet and by the DID. Until 2026-12-16 a binding was stored
+  without a proof. One made before 2026-12-17 now shows as `null`, and
+  `verifiedWallets` does not count it. Score, trades and the wallet itself are
+  served as before.
+- To get the DID back, bind the wallet again with
+  `POST /prediction/wallet-link` and both proofs.
+
 ## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
 
 - `GET /salesguard/verify/{product_id}` answers `status: "unknown"` and
