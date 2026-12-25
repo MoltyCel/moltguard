@@ -42,6 +42,7 @@ vi.mock('../services/db.js', () => ({
       const row = wallets.get(params[0]);
       if (!row) return { rows: [], rowCount: 0 };
       row.linked_did = params[1];
+      row.linked_at = new Date();
       return { rows: [row], rowCount: 1 };
     }
     if (text.startsWith('SELECT * FROM prediction_wallets WHERE address')) {

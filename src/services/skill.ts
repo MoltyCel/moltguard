@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createJWS } from './credential.js';
 import { resolveAAE } from '../lib/aae.js';
+import { SKILL_CREDENTIAL_DAYS } from '../lib/issuance-request.js';
 import { signingKid } from '../crypto/credential-keys.js';
 import { logInternal } from '../lib/internal-error.js';
 import { INTERNAL_API } from '../lib/internal-api.js';
@@ -21,7 +22,7 @@ import type {
 } from '../schemas/VerifiedSkillCredential.js';
 
 export const AUDITOR_VERSION = '1.2.0';
-const VC_EXPIRY_DAYS = 90;
+const VC_EXPIRY_DAYS = SKILL_CREDENTIAL_DAYS;
 const AUDIT_RATE_LIMIT = 5; // per hour per IP
 const GITHUB_TIMEOUT = 10_000;
 const MAX_SKILL_SIZE = 100_000; // 100KB

@@ -14,6 +14,22 @@
 - `GET /skill/schema` no longer shows `anchorTx` in the credential subject. No
   credential carries it.
 
+## Unreleased — 2026-12-25 (ops FIX-AUSSTELLUNG-BEZAHLT-400-1225)
+
+- The paid issuance routes check the fields of a request before the payment is
+  settled. A paid request with a missing or unusable field gets 400 with
+  `charged: false`: `POST /vc/skill/issue`, `POST /vc/buyer-agent/issue`,
+  `POST /vc/travel-agent/issue`, `POST /vc/prediction/issue` and
+  `POST /api/credential/issue`. An unpaid request gets 402, as before.
+- An `authorizationEnvelope` that asks for more than we grant gets 400
+  `envelope_refused` on the four `/vc/*/issue` routes and is not charged.
+- `POST /api/credential/issue` refuses a payment authorization from a wallet
+  other than `address` with 403 `payer_mismatch`, before it is settled.
+- A path that the price list covers but no route answers, such as
+  `/api/credential/issue/` with a slash at the end, gets 404 without a price.
+  Behind an address or a market id an extra segment gets 400, also without a
+  price.
+
 ## Unreleased — 2026-12-25 (ops DEFEKT-WALLET-ATTEST-RPC-1225)
 
 - `POST /api/wallet/attest` answers 503 `balance_unavailable` when the USDC
@@ -41,7 +57,8 @@
   Otherwise the answer is 402 with `transfer_too_old` or `payer_mismatch`. The
   x402 `exact` scheme is unchanged.
 - `POST /api/credential/issue` issues only for the address that paid. Another
-  address is refused with 403 `payer_mismatch`, after the payment was settled.
+  address is refused with 403 `payer_mismatch` (for when, see
+  FIX-AUSSTELLUNG-BEZAHLT-400-1225 above).
 - `POST /salesguard/reseller/authorize` accepts only product IDs the brand has
   registered itself (403 `sku_not_owned`). `expires_at` is a date-time with an
   offset, at most 730 days ahead. A past one still ends an authorization.
@@ -69,6 +86,17 @@
 - The example requests for the buyer and the travel agent carry `proof`, the
   travel one also `travelers`. Both routes require them and refused the example
   as it stood. The routes are unchanged.
+
+## Unreleased — 2026-12-25 (ops FIX-PREDICTION-ALTBINDUNG-1225)
+
+- `GET /prediction/wallet/{address}`, `GET /prediction/integrity/{market_id}` and
+  `POST /prediction/wallet-link` name the DID of a wallet only when the binding
+  was proven by the wallet and by the DID. Until 2026-12-16 a binding was stored
+  without a proof. One made before 2026-12-17 now shows as `null`, and
+  `verifiedWallets` does not count it. Score, trades and the wallet itself are
+  served as before.
+- To get the DID back, bind the wallet again with
+  `POST /prediction/wallet-link` and both proofs.
 
 ## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
 

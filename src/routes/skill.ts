@@ -1,6 +1,7 @@
 // MT Skill Verification routes — audit, issue, verify endpoints
 import { Hono } from 'hono';
 import { internalError } from '../lib/internal-error.js';
+import { skillIssueRequest } from '../lib/issuance-request.js';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
 import { REVOCATION_UNAVAILABLE, revocationOf, type Revocation } from '../services/revocation.js';
@@ -162,20 +163,12 @@ app.get('/skill/audit', async (c) => {
 
 // Paid (x402): issue a VerifiedSkillCredential
 app.post('/vc/skill/issue', async (c) => {
-  const body = await c.req.json().catch(() => ({} as any));
-  const { authorDID, repositoryUrl, authorizationEnvelope, proof } = body;
-
-  if (!authorDID || typeof authorDID !== 'string') {
-    return c.json({ error: 'missing_field', message: 'authorDID is required (a DID registered at MolTrust with a public key)' }, 400);
-  }
-  if (!repositoryUrl || typeof repositoryUrl !== 'string') {
-    return c.json({ error: 'missing_field', message: 'repositoryUrl is required (GitHub URL)' }, 400);
-  }
-  try {
-    parseSkillUrl(repositoryUrl);
-  } catch {
-    return c.json({ error: 'invalid_url', message: SKILL_URL_RULE }, 400);
-  }
+  // A paid request has passed the same checks before x402 settled it
+  // (middleware/issuance-proof.ts). A new check on the body goes into
+  // skillIssueRequest(), not in here: here it would run after the payment.
+  const request = skillIssueRequest(await c.req.json().catch(() => null));
+  if (!request.ok) return c.json(request.problem, 400);
+  const { authorDID, repositoryUrl, authorizationEnvelope, proof } = request.value;
 
   // authorDID comes from the body and becomes the credential subject, signed
   // with MoltGuard's key. The caller proves it holds the key registered for

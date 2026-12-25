@@ -4,13 +4,15 @@ import {
   idParamProblem, ID_PARAM_ROUTES,
 } from './x402-prices.js';
 import { radarMarketExists, polymarketMarketExists } from './x402-id-exists.js';
+import { hasRoute, isPricedRoutePath, noRoute } from './x402-route.js';
 import { staleRadarStore } from '../lib/radar-fresh.js';
 import {
-  verifyPayment, preparePayment, SETTLEMENT_IN_PROGRESS, type VerifyOutcome,
+  verifyPayment, preparePayment, SETTLEMENT_IN_PROGRESS, SETTLEMENT_UNKNOWN, type Delivery, type VerifyOutcome,
 } from '../services/x402-verify.js';
-import { reopenIfLost } from './x402-delivery.js';
+import { answerRepeat, answerToKeep } from './x402-repeat.js';
+import { PAYMENT_IDENTIFIER_OFFER } from '../services/x402-request.js';
 import {
-  SETTLE_AFTER_ANSWER, EMPTY_HIT_VAR, buildReceiptCore, finalizeReceipt, encodeReceiptHeader,
+  SETTLE_AFTER_ANSWER, EMPTY_HIT_VAR, buildReceiptCore, finalizeReceipt, encodeReceiptHeader, type ReceiptCore,
 } from '../services/x402-receipt.js';
 import { buildPaymentRequirements, buildResourceInfo } from '../services/x402-authorization.js';
 import { buildExtensions } from '../services/x402-bazaar.js';
@@ -32,7 +34,8 @@ import { logInternal } from '../lib/internal-error.js';
 import { HEADER_PROOF } from './moltrust-gate.js';
 
 /** Why a payment did not unlock the request; `txHash` when it was settled anyway. */
-type PaymentFailure = { reason: string; detail: string; txHash?: string };
+type PaymentFailure = { reason: string; detail: string; txHash?: string; collectUntil?: string };
+type PaidOutcome = Extract<VerifyOutcome, { ok: true }>;
 
 /** Routes that mint a signed credential — never covered by a plan or a free call. */
 const CREDENTIAL_ISSUANCE = [
@@ -51,6 +54,8 @@ declare module 'hono' {
   interface ContextVariableMap {
     /** Set on a request paid on-chain: the address the payment came from, or null if unknown. */
     x402_payer: string | null;
+    /** Set before this middleware where only one wallet may pay (issuance-proof.ts). */
+    x402_expected_payer: string;
   }
 }
 
@@ -210,6 +215,7 @@ export function createX402Middleware(): MiddlewareHandler {
       // OPTIONS is exempt: the CORS preflight carries no payment header by
       // definition and answering it with 402 breaks browser clients.
       if (method !== 'OPTIONS' && isUnderPricedPrefix(path)) {
+        if (!isPricedRoutePath(c.req.path) && !hasRoute(c, method)) return noRoute(c, false);
         return c.json({
           error: 'Payment Required',
           detail: 'no price is published for this path — use a documented endpoint',
@@ -228,6 +234,12 @@ export function createX402Middleware(): MiddlewareHandler {
     const addressCheck = addressParamProblem(matchPriceKey(method, path), path);
     const paymentPresented = !isHead
       && Boolean(c.req.header('PAYMENT-SIGNATURE') || c.req.header('X-PAYMENT'));
+    // A payment that has been here before is answered from what is known about
+    // it. The checks below are for a request that has not been paid for yet.
+    if (paymentPresented) {
+      const repeat = await answerRepeat(c, method, path, matchPriceKey(method, path)!);
+      if (repeat) return repeat;
+    }
     if (addressCheck === 'invalid' || (addressCheck === 'template' && paymentPresented)) {
       const segment = path.slice(path.lastIndexOf('/') + 1);
       return c.json({
@@ -256,6 +268,10 @@ export function createX402Middleware(): MiddlewareHandler {
         documentation: 'https://api.moltrust.ch/.well-known/x402.json',
       }, 400);
     }
+    // The price is looked up for the tidied path, the router takes the path as it
+    // was sent. Where no handler answers, there is nothing to sell
+    // (docs/invariants/priced-path-has-route.md).
+    if (!hasRoute(c, method)) return noRoute(c, paymentPresented);
     if (idCheck === 'ok') {
       const id = path.slice(path.lastIndexOf('/') + 1);
       let known: boolean | null = true;
@@ -488,10 +504,9 @@ export function createX402Middleware(): MiddlewareHandler {
         // but a facilitator only catalogues what the challenge advertised —
         // omit this and the endpoint stays unfindable however often it is
         // paid for.
-        ...(() => {
-          const extensions = buildExtensions(method, path);
-          return extensions ? { extensions } : {};
-        })(),
+        // `payment-identifier` is offered here only: what the facilitator gets
+        // is built from buildExtensions() alone.
+        extensions: { ...buildExtensions(method, path), ...PAYMENT_IDENTIFIER_OFFER },
       }, isCredentialIssuance(path));
 
       // What the gate decided, next to the price it produced, and on
@@ -503,6 +518,7 @@ export function createX402Middleware(): MiddlewareHandler {
 
       const help = attestationLink(gate?.reason);
       return {
+        status: 402 as const,
         headers: {
           'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(payload)).toString('base64'),
           ...(help ? { Link: help } : {}),
@@ -516,6 +532,7 @@ export function createX402Middleware(): MiddlewareHandler {
           // The transaction that already paid for this request. Present only
           // when money has moved; do not pay again, repeat the request.
           ...(failure?.txHash ? { paymentTransaction: failure.txHash } : {}),
+          ...(failure?.collectUntil ? { collectUntil: failure.collectUntil } : {}),
           ...(block ? { moltrustGate: block } : {}),
           // Free calls left for this caller, when they reset, and the free
           // attestation that earns the discount. Body only, like moltrustGate.
@@ -531,11 +548,25 @@ export function createX402Middleware(): MiddlewareHandler {
       };
     };
 
+    // Nobody knows yet whether the money moved. A 402 would invite the buyer to
+    // sign another payment, so this answer carries no offer
+    // (docs/invariants/settlement-outcome-unknown.md).
+    const outcomeUnknown = (failure: PaymentFailure) => {
+      logGate(false);
+      return {
+        status: 503 as const,
+        headers: { 'Retry-After': '10', 'X-MolTrust-Charged': 'unknown' },
+        body: { error: SETTLEMENT_UNKNOWN, message: failure.detail },
+      };
+    };
+    const refusal = (failure: PaymentFailure | null) =>
+      (failure?.reason === SETTLEMENT_UNKNOWN ? outcomeUnknown(failure) : paymentRequired(failure));
+
     // The settlement receipt, as both specs define it: base64 JSON of the
     // SettleResponse, in PAYMENT-RESPONSE for v2 and X-PAYMENT-RESPONSE for v1.
     // Without it a buyer has paid and cannot say which transaction paid for
     // what it received.
-    const settlementHeader = (outcome: Extract<VerifyOutcome, { ok: true }>): [string, string] => [
+    const settlementHeader = (outcome: PaidOutcome): [string, string] => [
       protocolVersion === 'v1' ? 'X-PAYMENT-RESPONSE' : 'PAYMENT-RESPONSE',
       Buffer.from(JSON.stringify({
         success: true,
@@ -545,15 +576,95 @@ export function createX402Middleware(): MiddlewareHandler {
       })).toString('base64'),
     ];
 
+    const paid = (outcome: PaidOutcome) => {
+      c.set('x402_protocol_version', protocolVersion);
+      c.set('x402_tx_hash', outcome.txHash);
+      // The address the payment came from, for a handler that binds its
+      // subject to the payer (POST /api/credential/issue).
+      c.set('x402_payer', outcome.payer);
+    };
+
+    /** What the handler of a settle-after-answer route answered, and the receipt it is good for. */
+    const readAnswer = async (): Promise<{ json: unknown; core: ReceiptCore | null }> => {
+      let json: unknown;
+      try {
+        json = JSON.parse(await c.res.clone().text());
+      } catch {
+        json = null;
+      }
+      return { json, core: buildReceiptCore(priceKey!, { path, body: await c.req.text() }, json) };
+    };
+
+    /** The answer is rewritten once, with the receipt at the top level of the body and in a header. */
+    const attachReceipt = (outcome: PaidOutcome, json: unknown, core: ReceiptCore) => {
+      const receipt = finalizeReceipt(core, { tx: outcome.txHash, block: outcome.block, network: CONFIG.network });
+      const { status } = c.res;
+      const headers = new Headers(c.res.headers);
+      headers.delete('content-length');
+      headers.set(...settlementHeader(outcome));
+      headers.set('X-MolTrust-Receipt', encodeReceiptHeader(receipt));
+      headers.set('X-MolTrust-Charged', 'yes');
+      c.res = undefined;
+      c.res = new Response(JSON.stringify({ ...(json as Record<string, unknown>), receipt }), { status, headers });
+    };
+
+    /**
+     * Store the finished answer before it is sent. From here on it does not
+     * matter whether it arrives. Without a 2xx there is nothing to keep, and the
+     * payment stays open for the next repeat.
+     */
+    const keep = async (delivery: Delivery | undefined) => {
+      if (!delivery) return;
+      try {
+        const answer = await answerToKeep(c.res);
+        if (answer) await delivery.keep(answer);
+        else await delivery.giveUp();
+      } catch (err) {
+        // The answer still goes out. A repeat runs the handler again.
+        logInternal('x402 answer store', err);
+        await delivery.giveUp();
+      }
+    };
+
+    /** Once the money is here: run the handler and keep what it answers. Returns why not, if not. */
+    const answerPaid = async (outcome: VerifyOutcome): Promise<PaymentFailure | null> => {
+      if (outcome.ok) {
+        const { delivery } = outcome;
+        if (delivery && !(await delivery.begin())) {
+          return {
+            reason: 'authorization_replayed',
+            detail: `The request paid for in ${outcome.txHash} has failed too often and is not tried again.`,
+          };
+        }
+        paid(outcome);
+        c.header(...settlementHeader(outcome));
+        logGate(false);
+        try {
+          await next();
+        } catch (err) {
+          await delivery?.giveUp();
+          throw err;
+        }
+        if (SETTLE_AFTER_ANSWER.has(priceKey!) && c.res.ok) {
+          const { json, core } = await readAnswer();
+          if (core) attachReceipt(outcome, json, core);
+        }
+        await keep(delivery);
+        return null;
+      }
+      return outcome;
+    };
+
     let failure: PaymentFailure | null = null;
     const priceKey = matchPriceKey(method, path);
+    const body = paymentHeader && method !== 'GET' ? await c.req.text() : '';
     if (paymentHeader && priceKey !== null && SETTLE_AFTER_ANSWER.has(priceKey)) {
       // Settle after a successful answer (X402-DOOR, round 1). The handler runs
       // on a prechecked payment, and the money only moves once it has answered
       // 2xx with real data. Hono has not sent anything yet when next() returns,
       // so a failed settlement can still replace the answer with a 402.
-      const prepared = await preparePayment(paymentHeader, price, path, paymentAddress(), method);
-      if (prepared.ok) {
+      const prepared = await preparePayment(paymentHeader, price, path, paymentAddress(), method, body);
+      if (prepared.ok && !prepared.submitted) {
         // The headers the response had before the handler ran (CORS and the
         // like). A replacement 402 starts from these, so nothing the handler
         // added travels with it.
@@ -585,13 +696,7 @@ export function createX402Middleware(): MiddlewareHandler {
           await notCharged('empty');
           return;
         }
-        let body: unknown;
-        try {
-          body = JSON.parse(await answer.clone().text());
-        } catch {
-          body = null;
-        }
-        const core = buildReceiptCore(priceKey, { path, body: await c.req.text() }, body);
+        const { json, core } = await readAnswer();
         if (!core) {
           // A 2xx without what a real answer of this endpoint always carries
           // is treated like an empty hit.
@@ -603,69 +708,43 @@ export function createX402Middleware(): MiddlewareHandler {
         try {
           outcome = await prepared.commit();
         } catch (err) {
-          await prepared.release();
+          // Whether the money moved is not known here, so no release and no offer.
           const id = logInternal('x402 settlement', err);
-          outcome = { ok: false, reason: 'settlement_failed', detail: `The payment could not be settled. Reference: ${id}` };
+          outcome = {
+            ok: false, reason: SETTLEMENT_UNKNOWN,
+            detail: `The settlement was interrupted. Repeat the same request with the same payment header. Reference: ${id}`,
+          };
         }
         if (outcome.ok) {
-          c.set('x402_protocol_version', protocolVersion);
-          c.set('x402_tx_hash', outcome.txHash);
-          c.set('x402_payer', outcome.payer);
-          const receipt = finalizeReceipt(core, {
-            tx: outcome.txHash,
-            block: outcome.block,
-            network: CONFIG.network,
-          });
-          // The answer is rewritten once, with the receipt added at the top
-          // level of the body and in a header.
-          const headers = new Headers(answer.headers);
-          headers.delete('content-length');
-          headers.set(...settlementHeader(outcome));
-          headers.set('X-MolTrust-Receipt', encodeReceiptHeader(receipt));
-          headers.set('X-MolTrust-Charged', 'yes');
-          c.res = undefined;
-          c.res = new Response(JSON.stringify({ ...(body as Record<string, unknown>), receipt }), {
-            status: answer.status,
-            headers,
-          });
-          await reopenIfLost(c, outcome.reopen);
+          paid(outcome);
+          attachReceipt(outcome, json, core);
+          await keep(outcome.delivery);
           logGate(false);
           return;
         }
 
         // Settlement failed after the handler answered: the answer is
-        // discarded unread and the caller gets the ordinary 402.
-        const { headers: challengeHeaders, body: challenge } = paymentRequired(
-          { reason: outcome.reason, detail: outcome.detail, txHash: outcome.txHash });
+        // discarded unread and the caller gets the refusal.
+        const { status, headers: challengeHeaders, body: challenge } = refusal(outcome);
         const headers = new Headers(baseHeaders);
         headers.delete('content-length');
         headers.set('Content-Type', 'application/json');
         for (const [k, v] of Object.entries(challengeHeaders)) headers.set(k, v);
         c.res = undefined;
-        c.res = new Response(JSON.stringify(challenge), { status: 402, headers });
+        c.res = new Response(JSON.stringify(challenge), { status, headers });
         return;
       }
-      failure = { reason: prepared.reason, detail: prepared.detail };
+      failure = prepared.ok ? await answerPaid(await prepared.commit()) : prepared;
+      if (!failure) return;
     } else if (paymentHeader) {
-      const outcome = await verifyPayment(paymentHeader, price, path, paymentAddress(), method);
-      if (outcome.ok) {
-        c.set('x402_protocol_version', protocolVersion);
-        c.set('x402_tx_hash', outcome.txHash);
-        // The address the payment came from, for a handler that binds its
-        // subject to the payer (POST /api/credential/issue).
-        c.set('x402_payer', outcome.payer);
-        c.header(...settlementHeader(outcome));
-        logGate(false);
-        // Nobody is there to read the answer: leave the work, and with it a
-        // single-use holder proof, to the request that collects it.
-        if (await reopenIfLost(c, outcome.reopen)) return new Response(null, { status: 499 });
-        return next();
-      }
-      failure = { reason: outcome.reason, detail: outcome.detail, txHash: outcome.txHash };
+      const outcome = await verifyPayment(
+        paymentHeader, price, path, paymentAddress(), method, c.get('x402_expected_payer'), body);
+      failure = await answerPaid(outcome);
+      if (!failure) return;
     }
 
-    const { headers: challengeHeaders, body: challenge } = paymentRequired(failure);
+    const { status, headers: challengeHeaders, body: challenge } = refusal(failure);
     for (const [k, v] of Object.entries(challengeHeaders)) c.header(k, v);
-    return c.json(challenge, 402);
+    return c.json(challenge, status);
   };
 }

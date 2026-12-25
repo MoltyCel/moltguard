@@ -609,7 +609,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
           platform: { type: 'string', enum: ['polymarket'] },
-          linked_did: { type: ['string', 'null'] },
+          linked_did: { type: ['string', 'null'], description: 'DID the wallet is bound to. Null without a binding, and for one made before 2026-12-17, when no proof was asked for' },
           didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
           totalBets: { type: 'integer', description: 'Trades of the whole history' },
@@ -626,7 +626,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
           platform: { type: 'string', enum: ['polymarket'] },
-          linked_did: { type: ['string', 'null'] },
+          linked_did: { type: ['string', 'null'], description: 'DID the wallet is bound to. Null without a binding, and for one made before 2026-12-17, when no proof was asked for' },
           didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
           scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
@@ -668,7 +668,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           marketId: { type: 'string', description: 'The condition id from the path' },
           trackedWallets: { type: 'integer', minimum: 0, maximum: 20, description: 'Wallets registered with MolTrust that traded on this market, at most the 20 with the highest predictionScore. The other fields are computed over these wallets. 0 when none is known' },
-          verifiedWallets: { type: 'integer', description: 'How many of them are bound to a DID that is not revoked' },
+          verifiedWallets: { type: 'integer', description: 'How many of them are bound, with proof of wallet and DID, to a DID that is not revoked. Bindings from before 2026-12-17 carry no proof and do not count' },
           averagePredictionScore: { type: 'integer', minimum: 0, maximum: 100, description: '0 when trackedWallets is 0' },
           positionBreakdown: { type: 'object', required: ['yes', 'no'], description: 'Wallets per side',
             properties: { yes: { type: 'integer' }, no: { type: 'integer' } } },
@@ -676,7 +676,7 @@ export const spec: OpenAPIV3_1.Document = {
           topParticipants: { type: 'array', maxItems: 10, description: 'Highest predictionScore first',
             items: { type: 'object', required: ['address', 'did', 'didRevoked', 'predictionScore', 'position', 'amountIn'], properties: {
               address: { type: 'string' },
-              did: { type: ['string', 'null'] },
+              did: { type: ['string', 'null'], description: 'Null without a proven binding' },
               didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
               predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
               position: { type: ['string', 'null'], description: 'yes is the first outcome of the market, no the second' },

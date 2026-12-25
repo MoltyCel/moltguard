@@ -21,7 +21,7 @@ let resellerRows = 0;
 
 const query = vi.fn(async (text: string, params: any[] = []) => {
   if (text.includes('FROM brands WHERE api_key')) {
-    const b = brands.find((x) => x.api_key === params[0]);
+    const b = brands.find((x) => params[0].includes(x.api_key));
     return { rows: b ? [b] : [], rowCount: b ? 1 : 0 };
   }
   if (text.includes('FROM products WHERE brand_id')) {

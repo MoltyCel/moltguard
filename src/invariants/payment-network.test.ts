@@ -31,7 +31,7 @@ const SEPOLIA: Terms = {
 const settle = vi.fn();
 const getTransactionReceipt = vi.fn();
 vi.mock('../services/db.js', () => ({
-  query: async (text: string) => ({ rows: [], rowCount: /^\s*INSERT/.test(text) ? 1 : 0 }),
+  query: async (text: string) => ({ rows: [], rowCount: /^\s*(INSERT|UPDATE)/.test(text) ? 1 : 0 }),
   default: {},
 }));
 vi.mock('../services/x402-facilitator.js', () => ({ settle: (...args: unknown[]) => settle(...args) }));

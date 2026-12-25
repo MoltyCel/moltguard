@@ -1,11 +1,11 @@
-// Holder binding checked before a paid issuance request is settled.
+// Request and holder binding checked before a paid issuance request is settled.
 //
-// The issuance routes refuse a request without proof that the caller holds the
-// key registered for the subject DID (requireHolderBinding in the handler). The
-// x402 middleware settles these routes before the handler runs, so a paid
-// request without valid proof would be charged and then refused. This
-// middleware runs in front of x402 and answers such a request first, so nothing
-// is settled.
+// The issuance routes refuse a body they cannot use, and a request without proof
+// that the caller holds the key registered for the subject DID
+// (requireHolderBinding in the handler). The x402 middleware settles these routes
+// before the handler runs, so such a request would be charged and then refused.
+// This middleware runs in front of x402 and answers it first, so nothing is
+// settled.
 //
 // It runs only when a payment header is present. An unpaid request keeps its
 // 402: crawlers read the price from that answer and send no body.
@@ -15,19 +15,24 @@
 // only decides whether the request is worth settling.
 import { createPublicKey, verify } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
-import { assessmentEnvelopeProblem } from '../lib/assessment-request.js';
+import {
+  assessmentAddress, assessmentEnvelopeProblem, INVALID_ADDRESS, PAYER_MISMATCH,
+} from '../lib/assessment-request.js';
 import { holderProofText, MOLTRUST_AUDIENCE, type RoutePurpose } from '../lib/holder-proof.js';
 import { logInternal } from '../lib/internal-error.js';
+import { ISSUANCE_REQUESTS } from '../lib/issuance-request.js';
 import { holderProofHowTo, nonceOnly } from '../services/challenge.js';
 import { query } from '../services/db.js';
 import { checkTrackRecord } from '../services/prediction-freshness.js';
-import { refusePlatform } from '../services/prediction-platform.js';
 import { DID_REVOKED, revocationOf } from '../services/revocation.js';
 import { verifyPredictionWalletSignature } from '../services/wallet-proof.js';
+import { authorizationPayer } from '../services/x402-verify.js';
 import { normalizePath } from './x402-prices.js';
+import { answerRepeat } from './x402-repeat.js';
+import { hasRoute } from './x402-route.js';
 
 /** Issuance route → body field that names the credential subject. */
-export const ISSUANCE_SUBJECT_FIELD: Readonly<Partial<Record<RoutePurpose, string>>> = {
+export const ISSUANCE_SUBJECT_FIELD: Readonly<Record<keyof typeof ISSUANCE_REQUESTS, string>> = {
   '/vc/skill/issue': 'authorDID',
   '/vc/prediction/issue': 'did',
   '/vc/buyer-agent/issue': 'agentDID',
@@ -98,9 +103,9 @@ export async function checkHolderProof(did: string, proof: unknown, purpose: Rou
   return { ok: true };
 }
 
-function refuse(c: any, error: string, message: string, status: number, reason = 'holder_binding') {
+function refuse(c: any, error: string, message: string, status: number, reason = 'holder_binding', more = {}) {
   c.header('X-MolTrust-Charged', `no; reason=${reason}`);
-  return c.json({ error, message, charged: false }, status as any);
+  return c.json({ error, message, ...more, charged: false }, status as any);
 }
 
 export function issuanceProofPrecheck(): MiddlewareHandler {
@@ -114,33 +119,46 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
     } catch {
       return next();
     }
-    // No holder to prove here, but a refusal that has to come before settlement.
+    if (!hasRoute(c, 'POST')) return next(); // x402 answers 404
+    // A repeat comes first: the request before it may have used the proof up.
+    if (path === '/api/credential/issue' || path in ISSUANCE_REQUESTS) {
+      const repeat = await answerRepeat(c, 'POST', path, `POST ${path}`);
+      if (repeat) return repeat;
+    }
+    // No holder to prove here, but refusals that have to come before settlement
+    // (docs/invariants/credential-refused-before-charge.md).
     if (path === '/api/credential/issue') {
-      const problem = assessmentEnvelopeProblem(await c.req.json().catch(() => null));
-      if (problem) return refuse(c, problem.error, `${problem.message} Nothing was charged.`, 400, problem.error);
+      const no = (p: { error: string; message: string }, status: number) =>
+        refuse(c, p.error, `${p.message} Nothing was charged.`, status, p.error);
+      const request = await c.req.json().catch(() => null);
+      const address = assessmentAddress(request);
+      if (!address) return no(INVALID_ADDRESS, 400);
+      const problem = assessmentEnvelopeProblem(request);
+      if (problem) return no(problem, 400);
+      // An authorization names the wallet it moves the money from. The sender of
+      // a direct transfer is only known once the chain has been read, so that
+      // comparison is left to verifyPayment().
+      const payer = authorizationPayer(c.req.header('PAYMENT-SIGNATURE') || c.req.header('X-PAYMENT') || '');
+      if (payer !== null && payer.toLowerCase() !== address.toLowerCase()) return no(PAYER_MISMATCH, 403);
+      c.set('x402_expected_payer', address);
       return next();
     }
 
-    const purpose = path as RoutePurpose; // only the paths in the table go on
-    const field = ISSUANCE_SUBJECT_FIELD[purpose];
-    if (!field) return next();
+    if (!(path in ISSUANCE_REQUESTS)) return next();
+    const purpose = path as keyof typeof ISSUANCE_REQUESTS;
 
-    const body = await c.req.json().catch(() => null);
-    const b = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
-    const did = b[field];
-    if (typeof did !== 'string' || !did) {
-      return refuse(c, 'missing_field', `${field} is required: the credential is issued to this DID. Nothing was charged.`, 400);
+    // Everything the body alone decides comes first, with the function the
+    // handler uses (docs/invariants/issuance-refused-before-charge.md).
+    const request = ISSUANCE_REQUESTS[purpose](await c.req.json().catch(() => null));
+    if (!request.ok) {
+      const { error, message, field } = request.problem;
+      return refuse(c, error, `${message.replace(/\.$/, '')}. Nothing was charged.`, 400, error, field ? { field } : {});
     }
+    const b = request.value as Record<string, any>;
+    const did = b[ISSUANCE_SUBJECT_FIELD[purpose]] as string;
 
-    if (path === '/vc/prediction/issue') {
-      const address = b.address;
-      if (typeof address !== 'string' || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
-        return refuse(c, 'missing_field', 'address required (0x followed by 40 hex characters). Nothing was charged.', 400);
-      }
-      const refused = refusePlatform(b.platform);
-      if (refused) return refuse(c, refused.error, `${refused.message} Nothing was charged.`, 400, 'platform');
-      const nonce = (b.proof as { nonce?: unknown } | undefined)?.nonce;
-      const wallet = await verifyPredictionWalletSignature('issue', address, did, nonce, b.walletSignature);
+    if (purpose === '/vc/prediction/issue') {
+      const wallet = await verifyPredictionWalletSignature('issue', b.address, did, b.proof?.nonce, b.walletSignature);
       if (!wallet.ok) return refuse(c, wallet.error, `${wallet.detail} Nothing was charged.`, wallet.status);
     }
 
@@ -153,11 +171,11 @@ export function issuanceProofPrecheck(): MiddlewareHandler {
     if (!check.ok) return refuse(c, check.error, `${check.detail} Nothing was charged.`, check.status);
 
     // The handler refuses a missing or old track record, and it runs after settlement.
-    if (path === '/vc/prediction/issue') {
+    if (purpose === '/vc/prediction/issue') {
       let record;
       try {
         const { rows } = await query('SELECT prediction_score, last_synced FROM prediction_wallets WHERE address = $1',
-          [(b.address as string).toLowerCase()]);
+          [b.address.toLowerCase()]);
         record = checkTrackRecord(rows[0]);
       } catch {
         return refuse(c, 'prediction_data_unavailable', 'The track record could not be read right now. Nothing was charged; try again later.', 503, 'prediction_data');

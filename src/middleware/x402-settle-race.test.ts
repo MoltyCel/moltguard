@@ -31,7 +31,10 @@ vi.hoisted(() => {
 });
 
 // --- in-memory x402_authorizations / x402_receipts ---------------------------
-type AuthRow = { nonce: string; payer: string | null; path: string; tx_hash: string | null };
+type AuthRow = {
+  nonce: string; payer: string | null; path: string; tx_hash: string | null; fingerprint: string;
+  leased: boolean; answer: string | null;
+};
 const authorizations = new Map<string, AuthRow>();
 const receipts = new Map<string, { path: string }>();
 
@@ -39,16 +42,21 @@ async function fakeQuery(text: string, params: any[] = []) {
   const sql = text.replace(/\s+/g, ' ');
   if (sql.includes('CREATE TABLE')) return { rows: [], rowCount: 0 };
   if (sql.startsWith('INSERT INTO x402_authorizations')) {
-    const [nonce, path] = params;
+    const [nonce, path, , payerAddress, , , , fingerprint] = params;
     if (authorizations.has(nonce)) return { rows: [], rowCount: 0 };
-    authorizations.set(nonce, { nonce, path, payer: null, tx_hash: null });
+    authorizations.set(nonce, { nonce, path, payer: payerAddress, tx_hash: null, fingerprint, leased: true, answer: null });
     return { rows: [], rowCount: 1 };
   }
   if (sql.startsWith('UPDATE x402_authorizations')) {
     const row = authorizations.get(params[0]);
     if (!row) return { rows: [], rowCount: 0 };
-    row.payer = params[1];
-    row.tx_hash = params[2];
+    if (sql.includes('answer = $2')) Object.assign(row, { answer: params[1], leased: false });
+    else if (sql.includes('tx_hash = $3')) row.tx_hash = params[2];
+    else if (sql.includes('SET lease_until = NOW() WHERE')) row.leased = false;
+    else if (sql.includes('SET lease_until')) {
+      if (row.leased) return { rows: [], rowCount: 0 };
+      row.leased = true;
+    }
     return { rows: [], rowCount: 1 };
   }
   if (sql.startsWith('DELETE FROM x402_authorizations')) {
@@ -61,8 +69,7 @@ async function fakeQuery(text: string, params: any[] = []) {
   if (sql.startsWith('SELECT a.tx_hash')) {
     const row = authorizations.get(params[0]);
     if (!row) return { rows: [], rowCount: 0 };
-    const r = row.tx_hash ? receipts.get(row.tx_hash.toLowerCase()) : undefined;
-    return { rows: [{ ...row, receipt_path: r?.path ?? null }], rowCount: 1 };
+    return { rows: [{ ...row, amount_usdc: '0.01', submitted_at: '1', collectable: row.tx_hash !== null }], rowCount: 1 };
   }
   if (sql.startsWith('INSERT INTO x402_receipts')) {
     const [hash, path] = params;
@@ -262,10 +269,12 @@ describe('receipt wait runs out', () => {
     expect(body.receipt.settlement.tx).toBe(SETTLED_TX);
     expect(settleMock).toHaveBeenCalledTimes(1);
 
-    // One answer per payment: a third presentation is a replay.
+    // One answer per payment: a third presentation gets the same one.
+    const runs = handlerRuns;
     const third = await call(header);
-    expect(third.status).toBe(402);
-    expect((await third.json()).paymentError).toBe('authorization_replayed');
+    expect(third.status).toBe(200);
+    expect(await third.json()).toEqual(body);
+    expect(handlerRuns).toBe(runs);
     expect(settleMock).toHaveBeenCalledTimes(1);
   });
 

@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Hono } from 'hono';
+import { storedForm } from '../lib/api-key-store.js';
 
 vi.hoisted(() => {
   process.env.X402_ENABLED = 'true';
@@ -23,8 +24,8 @@ const statements: string[] = [];
 const query = async (text: string, params: unknown[] = []) => {
   statements.push(text);
   if (text.includes('INSERT INTO hackathon_keys')) issued.add(String(params[0]));
-  // The key is live: a lookup by key finds it, as the table would.
-  if (/hackathon_keys[\s\S]*api_key = \$1/.test(text) && issued.has(String(params[0]))) {
+  // The key is live: a lookup by its digest finds it, as the table would.
+  if (/hackathon_keys[\s\S]*api_key = /.test(text) && [params[0]].flat().some((p) => issued.has(String(p)))) {
     return { rows: [{ id: 1 }], rowCount: 1 };
   }
   return { rows: [], rowCount: 0 };
@@ -81,7 +82,7 @@ describe('a self-issued hackathon key does not replace a payment', () => {
     });
     expect(res.status).toBe(201);
     key = ((await res.json()) as { api_key: string }).api_key;
-    expect(issued.has(key)).toBe(true);
+    expect(issued.has(storedForm(key))).toBe(true);
     statements.length = 0;
   });
 
