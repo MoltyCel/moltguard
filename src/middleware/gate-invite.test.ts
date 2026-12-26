@@ -10,7 +10,7 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import {
   gateBlock, inviteFor, parseOperatorDid,
-  REGISTER_URL, CHALLENGE_URL, INVITE_SOURCE,
+  REGISTER_URL, CHALLENGE_URL, TRIAL_URL, INVITE_SOURCE, INVITE_TEXT, OFFERS,
 } from './gate-invite.js';
 import type { Decision, DenialReason } from './moltrust-gate.js';
 
@@ -74,6 +74,29 @@ describe('gateBlock', () => {
   });
 });
 
+describe('the three offers', () => {
+  it('names them in the order and with the routes of the source in moltrust-api', () => {
+    expect(OFFERS.map((o) => [o.id, o.name, o.steps.map((s) => s.replace('https://api.moltrust.ch', ''))])).toEqual([
+      ['check', 'Check', ['GET /identity/verify/{did}', 'GET /skill/trust-score/{did}']],
+      ['identity', 'Identity', ['GET /identity/register-challenge', 'POST /identity/register-pop']],
+      ['trial', 'Trial access', ['POST /identity/register-usage']],
+    ]);
+  });
+
+  it('goes to a caller without an attestation, also without an operator, and to no other', () => {
+    expect(gateBlock(decision('attestation_missing'), null).offers).toEqual(OFFERS);
+    for (const reason of OTHER_REASONS) {
+      expect(gateBlock(decision(reason), OPERATOR), reason).not.toHaveProperty('offers');
+    }
+  });
+
+  it('the invite says what register-pop asks for and names the trial', () => {
+    for (const part of ['proof of work', 'public_key goes in hex', 'signature in base64url', TRIAL_URL]) {
+      expect(INVITE_TEXT).toContain(part);
+    }
+  });
+});
+
 // --- Through the middleware ------------------------------------------------
 
 vi.mock('../services/db.js', () => ({ query: vi.fn().mockResolvedValue({ rows: [] }) }));
@@ -132,6 +155,7 @@ describe('the 402, end to end', () => {
     expect(body.moltrustGate.invite.referrer_did).toBe(OPERATOR);
     expect(body.moltrustGate.invite.register_url).toBe(REGISTER_URL);
     expect(typeof body.moltrustGate.invite.text).toBe('string');
+    expect(body.moltrustGate.offers).toEqual(OFFERS);
     expect(gateStats.invited).toBe(1);
     await flush();
     expect(invitedParam(query)).toEqual([true]);
