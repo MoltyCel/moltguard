@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — 2026-12-26 (ops DEFEKT-OUTCOME-TRACKER-1223)
+
+- `GET /api/flags/track-record` answers `settled_flags`, the number of flags
+  whose market has settled, and `computed_at`. It gives no hit rate. The fields
+  `flag_score`, `total_flags`, `confirmed`, `partial`, `inconclusive` and
+  `incorrect` are gone.
+- `GET /api/flags` and `GET /api/flags/{flagId}` no longer answer `verdict`,
+  `price_movement_pct` and `flag_score_contribution`. The list now answers
+  `settlement_outcome` next to `settled_at`, as the single flag already did.
+  Both are null while no outcome is stored for the flag.
+- The OpenAPI schema `FlagTrackRecord` names the fields the route returns. Until
+  now it named three fields the route never returned.
+
 ## Unreleased — 2026-12-25 (ops FIX-SKILL-ANKER-SCHLUESSEL-1225)
 
 - `POST /vc/skill/issue` answers `anchor.status: "pending"`. The transaction on
