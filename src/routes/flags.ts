@@ -22,7 +22,7 @@ app.get('/api/flags', async (c) => {
       SELECT f.flag_id, f.market_id, f.market_question, f.market_url,
              f.anomaly_type, f.anomaly_score, f.price_at_flag,
              f.status, f.created_at,
-             o.verdict, o.price_movement_pct, o.flag_score_contribution, o.settled_at
+             o.settlement_outcome, o.settled_at
       FROM flag_records f
       LEFT JOIN outcome_records o ON f.flag_id = o.flag_id
       ${where}
@@ -44,37 +44,17 @@ app.get('/api/flags', async (c) => {
   }
 });
 
-// GET /api/flags/track-record — aggregated FlagScore
+// GET /api/flags/track-record — number of flags whose market has settled.
+//
+// No hit rate and no verdict (Lars, 24.12.2026, ops DEFEKT-OUTCOME-TRACKER-1223).
+// The old formula compared the price at the flag with the final price, which
+// says nothing about the flag. A rate comes back with a measure that has a
+// comparison group.
 app.get('/api/flags/track-record', async (c) => {
   const client = await pool.connect();
   try {
-    const { rows } = await client.query(`
-      SELECT verdict, COUNT(*)::int as count, AVG(flag_score_contribution) as avg_score
-      FROM outcome_records
-      GROUP BY verdict
-    `);
-
-    const counts: Record<string, number> = {};
-    for (const r of rows) counts[r.verdict] = r.count;
-
-    const total = Object.values(counts).reduce((a, b) => a + b, 0);
-    const confirmed = counts['CONFIRMED'] || 0;
-    const partial = counts['PARTIAL'] || 0;
-    const inconclusive = counts['INCONCLUSIVE'] || 0;
-    const incorrect = counts['INCORRECT'] || 0;
-
-    const numerator = confirmed * 1.0 + partial * 0.5 + inconclusive * 0.25;
-    const flagScore = total > 0 ? Math.round((numerator / total) * 1000) / 1000 : null;
-
-    return c.json({
-      flag_score: flagScore,
-      total_flags: total,
-      confirmed,
-      partial,
-      inconclusive,
-      incorrect,
-      computed_at: new Date().toISOString()
-    });
+    const { rows } = await client.query('SELECT COUNT(*)::int AS settled FROM outcome_records');
+    return c.json({ settled_flags: rows[0].settled, computed_at: new Date().toISOString() });
   } finally {
     client.release();
   }
@@ -87,7 +67,6 @@ app.get('/api/flags/:flagId', async (c) => {
   try {
     const { rows } = await client.query(`
       SELECT f.*, o.settled_at, o.settlement_outcome, o.price_at_settlement,
-             o.price_movement_pct, o.verdict, o.flag_score_contribution,
              o.on_chain_anchor, o.outcome_tweet_id
       FROM flag_records f
       LEFT JOIN outcome_records o ON f.flag_id = o.flag_id
