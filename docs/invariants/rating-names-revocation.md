@@ -66,6 +66,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/routes/salesguard.ts | GET /salesguard/reseller/verify/:reseller_did | exempt | a verdict, for verdict-asks-revocation.md |
 | src/routes/salesguard.ts | POST /salesguard/reseller/authorize | exempt | the brand's own entry, shows no rating |
 | src/routes/aae.ts | GET /envelope | exempt | refuses a revoked holder, see envelope-lookup-bound.md |
+| src/routes/aae.ts | GET /evaluate | exempt | refuses a revoked holder, see envelope-lookup-bound.md |
 | src/routes/aae.ts | GET /info | exempt | static text |
 | src/routes/governance.ts | POST /governance/validate-capabilities | exempt | switched off on 2026-10-05 |
 | src/routes/shopping.ts | POST /shopping/verify | exempt | switched off on 2026-10-05 |

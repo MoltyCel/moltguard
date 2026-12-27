@@ -86,10 +86,10 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/routes/credential.ts | POST /api/credential/issue | registry | resolveByAgentId( | signs the same score |
 | src/routes/skill.ts | GET /skill/audit | registry | getEcosystemTrustScore( | score of the author from /skill/trust-score, which gives none for a revoked DID |
 | src/routes/molcheck.ts | POST /api/molcheck/check | registry | runMolCheck( | the verdict on the mandate is that of /enforce/check |
-| src/routes/governance.ts | POST /governance/validate-capabilities | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
+| src/routes/governance.ts | POST /governance/validate-capabilities | disabled | - | switched off on 2026-10-05; asks for the holder of a credential through `envelopeHeldBy`, but not for a DID without one, and needs that before it is switched on again |
 | src/routes/shopping.ts | POST /shopping/verify | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/routes/travel.ts | POST /travel/verify | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
-| src/routes/aae.ts | GET /evaluate | exempt | - | reads `authorization_envelope`, a column nothing writes, so it finds no envelope to judge; needs the lookup once it reads one |
+| src/routes/aae.ts | GET /evaluate | asks | didRevoked( | whether the envelope of a credential allows an action; asks for its holder |
 | src/routes/salesguard.ts | GET /salesguard/verify/:product_id | exempt | - | never answers `verified: true`, see salesguard-brand-mark.md |
 | src/routes/transparency.ts | GET /transparency/verify/:hash | exempt | - | the proofs are MoltGuard's own, written by the harness |
 
@@ -140,6 +140,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/services/envelope-lookup.ts | findCredential | FROM credentials | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
 | src/services/envelope-lookup.ts | findSkillCredential | FROM skill_credentials | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
 | src/services/envelope-lookup.ts | findSkillCredential | verifyJWS( | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
+| src/services/envelope-lookup.ts | envelopeHeldBy | FROM skill_credentials | exempt | - | reads the hashes only; each credential goes through `lookupEnvelope`, which asks |
 | src/services/skill.ts | getVCByHash | FROM skill_credentials | reader | - | returns the row; every caller has its own row |
 | src/services/skill.ts | getVCsByAuthor | FROM skill_credentials | reader | - | returns the rows; every caller has its own row |
 | src/services/skill.ts | credentialExistsForHash | FROM skill_credentials | reader | - | returns yes or no; every caller has its own row |
@@ -152,9 +153,6 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/routes/skill.ts | GET /skill/vet-free/:skillHash | credentialExistsForHash( | exempt | - | says that a credential exists and points to /skill/verify for the verdict |
 | src/routes/skill.ts | GET /skill/verify/did/:did | getVCsByAuthor( | exempt | - | lists the stored credentials of a DID and gives no verdict on them |
 | src/services/salesguard.ts | verifyProduct | getProduct( | exempt | - | never answers `verified: true`, see salesguard-brand-mark.md |
-| src/routes/aae.ts | GET /evaluate | FROM credentials | exempt | - | the column it reads is written by nothing; needs the lookup once it reads an envelope |
-| src/routes/aae.ts | GET /evaluate | FROM skill_credentials | exempt | - | the column it reads is written by nothing; needs the lookup once it reads an envelope |
 | src/services/credential.ts | verifyAttestation | verifyJWS( | exempt | - | authorization attestation, not a credential; no route calls it |
-| src/routes/governance.ts | fetchAAE | FROM credentials | disabled | src/routes/governance.ts | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/services/shopping.ts | verifyShoppingTransaction | verifyJWS( | disabled | src/routes/shopping.ts | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/services/travel.ts | verifyTravelTransaction | verifyJWS( | disabled | src/routes/travel.ts | switched off on 2026-10-05; needs the lookup before it is switched on again |
