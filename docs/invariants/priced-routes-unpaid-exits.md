@@ -12,8 +12,11 @@ order:
 | `coverage.covered` | key of a paid plan | fair use per agent and month |
 | `quota.status === 'covered'` | key with a receipt quota | the quota of the account |
 | `free.status === 'granted'` | proven identity | free calls per month, cap per network and day |
-| `prepared.ok` | payer, settled after the answer | paid |
 | `outcome.ok` | payer | paid |
+| `prepared.ok && !prepared.submitted` | payer, settled after the answer | paid |
+
+A payment that has been answered before does not come this far: its repeat gets
+the kept answer (`paid-answer-lost.md`).
 
 An exit for a caller who does not pay needs a counter with a limit. If the
 counter cannot be read, the call is priced. A key that anyone can issue to

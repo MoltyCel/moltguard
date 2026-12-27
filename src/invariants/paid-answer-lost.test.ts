@@ -1,479 +1,380 @@
-// Invariant (docs/invariants/paid-answer-lost.md): a payer whose connection
-// closed before any of the paid answer was written gets that answer with the
-// same authorization, once, and is not charged again. An answer that was
-// written is never given out a second time.
+// Invariant (docs/invariants/paid-answer-lost.md): one payment buys one answer to
+// one request. The answer is kept for an hour, and the same payment with the same
+// request gets it again, unchanged. With another request it gets 409.
 //
-// x402-conformance R20b found the first half broken: the buyer hung up while
-// the facilitator was settling, sent the same payment again and got 402
-// authorization_replayed (ops DEFEKT-X402-ANTWORT-VERLOREN-1223). R2 is the
-// second half.
-//
-// The real middleware and verifier run behind a real HTTP server, because a
-// lost connection exists nowhere else. Facilitator and chain are stubbed, the
-// two replay tables are kept in memory, authorizations carry real signatures
-// by throwaway keys.
-import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
-import http from 'node:http';
-import net from 'node:net';
+// x402-conformance R20b: the buyer hangs up while the facilitator is settling (ops
+// DEFEKT-X402-ANTWORT-VERLOREN-1223).
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { serve } from '@hono/node-server';
-import { privateKeyToAccount } from 'viem/accounts';
+import {
+  ADMIN_URL, chain, crashHere, db, facilitator, newBuyer, nonceOf, paidAnswer, pass, pay, paymentId,
+  preparePaidService, resetPaidService, send, stopPaidService, targetsOf, tick, type Reply, type Target,
+} from './paid-service.test.js';
 
-const WALLET = '0x00000000000000000000000000000000000Ab123';
-const ADDRESS = '0x1111111111111111111111111111111111111111';
-const CONDITION = `0x${'1'.repeat(64)}`;
-const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
-const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-// Test-only keys, hold nothing on any chain.
-const payer = privateKeyToAccount(('0x' + '52'.repeat(32)) as `0x${string}`);
-const stranger = privateKeyToAccount(('0x' + '53'.repeat(32)) as `0x${string}`);
-
-// The limits stand here as numbers on purpose: changing them in the code is a
-// decision about how long a payment stays open, and has to show up here.
-const WINDOW_SECONDS = 600;
-const MAX_REPEATS = 5;
-
-vi.hoisted(() => {
-  process.env.X402_ENABLED = 'true';
-  process.env.BASE_ADDR = '0x00000000000000000000000000000000000Ab123';
-  process.env.MOLTRUST_JWKS_PATH = '/nonexistent/jwks.json';
-  process.env.MOLTRUST_GATE_OPERATOR_DID = 'did:moltrust:214298170282752d';
-});
-
-// --- in-memory x402_authorizations / x402_receipts ---------------------------
-type AuthRow = { payer: string | null; path: string; tx_hash: string | null; seen: number };
-const authorizations = new Map<string, AuthRow>();
-const receipts = new Map<string, { path: string; seen: number }>();
-/** Seconds the database clock is ahead of the time the rows were written. */
-let later = 0;
-const dbNow = () => Date.now() / 1000 + later;
-const interval = (sql: string) => Number(/INTERVAL '(\d+) seconds'/.exec(sql)?.[1] ?? Infinity);
-
-async function fakeQuery(text: string, params: any[] = []) {
-  const sql = text.replace(/\s+/g, ' ').trim();
-  const hit = (n: number, rows: unknown[] = []) => ({ rows, rowCount: n });
-  if (sql.startsWith('INSERT INTO x402_authorizations')) {
-    const [nonce, path] = params;
-    if (authorizations.has(nonce)) return hit(0);
-    authorizations.set(nonce, { path, payer: null, tx_hash: null, seen: dbNow() });
-    return hit(1);
-  }
-  if (sql.startsWith('UPDATE x402_authorizations')) {
-    const row = authorizations.get(params[0]);
-    if (!row) return hit(0);
-    row.payer = params[1];
-    row.tx_hash = params[2];
-    return hit(1);
-  }
-  if (sql.startsWith('DELETE FROM x402_authorizations')) {
-    const row = authorizations.get(params[0]);
-    if (!row || (sql.includes('tx_hash IS NULL') && row.tx_hash !== null)) return hit(0);
-    authorizations.delete(params[0]);
-    return hit(1);
-  }
-  if (sql.startsWith('SELECT a.tx_hash')) {
-    const row = authorizations.get(params[0]);
-    if (!row) return hit(0);
-    const r = row.tx_hash ? receipts.get(row.tx_hash.toLowerCase()) : undefined;
-    return hit(1, [{ ...row, receipt_path: r?.path ?? null, in_flight: row.seen > dbNow() - interval(sql) }]);
-  }
-  if (sql.startsWith('INSERT INTO x402_receipts')) {
-    const [hash, path] = params;
-    const existing = receipts.get(hash);
-    if (!existing) {
-      receipts.set(hash, { path, seen: dbNow() });
-      return hit(1);
-    }
-    const open = [...sql.matchAll(/LIKE '([^%']+)%'/g)].some(([, prefix]) => existing.path.startsWith(prefix));
-    if (!sql.includes('DO UPDATE') || !open) return hit(0);
-    existing.path = path;
-    return hit(1);
-  }
-  if (sql.startsWith('UPDATE x402_receipts')) {
-    const row = receipts.get(params[0]);
-    if (!row || row.path !== params[1] || !(row.seen > dbNow() - interval(sql))) return hit(0);
-    row.path = params[2];
-    return hit(1);
-  }
-  if (sql.startsWith('DELETE FROM x402_receipts')) return hit(receipts.delete(params[0]) ? 1 : 0);
-  // payment_events, gate log, free tier: not under test.
-  return hit(0);
-}
-vi.mock('../services/db.js', () => ({
-  query: (text: string, params?: unknown[]) => fakeQuery(text, params as any[]),
-  default: {},
-}));
-
-/** Called while the facilitator is settling, before it answers. */
-let duringSettle: () => Promise<void> = async () => {};
-/** Transactions the chain knows, with the value each moved. */
-const mined = new Map<string, bigint>();
-const settle = vi.fn(async (payload: any) => {
-  await duringSettle();
-  const tx = `0x${randomBytes(32).toString('hex')}`;
-  mined.set(tx, BigInt(payload.payload.authorization.value));
-  return { ok: true, txHash: tx, payer: payer.address.toLowerCase() };
-});
-vi.mock('../services/x402-facilitator.js', () => ({ settle: (payload: unknown) => settle(payload) }));
-
-const pad = (addr: string) => `0x${'0'.repeat(24)}${addr.slice(2).toLowerCase()}`;
-vi.mock('viem', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('viem')>();
-  const getTransactionReceipt = async ({ hash }: { hash: string }) => ({
-    status: 'success',
-    blockNumber: 70_499_771n,
-    logs: [{
-      address: USDC,
-      topics: [TRANSFER_TOPIC, pad(payer.address), pad(WALLET)],
-      data: `0x${(mined.get(hash) ?? 0n).toString(16).padStart(64, '0')}`,
-    }],
-  });
-  return { ...actual, createPublicClient: () => ({ getTransactionReceipt }) };
-});
 vi.mock('../middleware/x402-id-exists.js', () => ({
   radarMarketExists: async () => true,
   polymarketMarketExists: async () => true,
 }));
 
+await preparePaidService('moltguard_answer_test');
 const { createX402Middleware } = await import('../middleware/x402.js');
+const { issuanceProofPrecheck } = await import('../middleware/issuance-proof.js');
 const { X402_PRICES } = await import('../middleware/x402-prices.js');
+const { holderProofText, MOLTRUST_AUDIENCE } = await import('../lib/holder-proof.js');
+const { __testing } = await import('../services/x402-verify.js');
+const pool = (await import('../services/db.js')).default;
+__testing.setReceiptWait(300, 20);
 
-// --- the server ---------------------------------------------------------------
-/** Good for the receipt of both settle-after-answer routes. */
-const ANSWER = {
-  answer: 'paid',
-  score: 37,
-  breakdown: { walletAge: 15 },
-  _meta: { version: '1.1.0', chain: 'base-70499700' },
-  verdict: 'PERMIT',
-  record: { core_digest: `sha256:${'a'.repeat(64)}`, core: { enforce_version: '1' } },
-};
-let handlerRuns = 0;
-/** What the handler does before it answers. */
+// The limits stand here as numbers on purpose: changing them in the code is a
+// decision about how long an answer is kept, and has to show up here.
+const WINDOW_SECONDS = 3600;
+const MAX_RUNS = 6;
+
+/** How often the handler ran. */
+let runs = 0;
 let duringHandler: () => Promise<void> = async () => {};
-const answer = (c: Context): Response => c.json(ANSWER);
-let respond = answer;
-const app = new Hono();
-app.use('*', createX402Middleware());
-app.all('*', async (c) => {
-  handlerRuns += 1;
+const answerOnce = (c: Context): Response => c.json(paidAnswer(runs), 200, { 'X-Own': 'kept' });
+let respond = answerOnce;
+const handler = async (c: Context) => {
+  runs += 1;
   await duringHandler();
   return respond(c);
-});
-
-let server: ReturnType<typeof serve>;
-let port = 0;
-beforeAll(async () => {
-  await new Promise<void>((up) => {
-    server = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) => {
-      port = info.port;
-      up();
-    });
-  });
-});
-afterAll(() => new Promise<void>((down) => { server.close(() => down()); }));
-
-beforeEach(() => {
-  authorizations.clear();
-  receipts.clear();
-  mined.clear();
-  settle.mockClear();
-  handlerRuns = 0;
-  later = 0;
-  duringSettle = async () => {};
-  duringHandler = async () => {};
-  respond = answer;
-});
-
-// --- the buyer ----------------------------------------------------------------
-type Target = { method: string; path: string; price: number };
-const SUFFIX: Record<string, string> = {
-  'GET /api/agent/score': `/${ADDRESS}`,
-  'GET /api/agent/detail': `/${ADDRESS}`,
-  'GET /api/sybil/scan': `/${ADDRESS}`,
-  'GET /api/market/check': '/1339767',
-  'GET /prediction/integrity': `/${CONDITION}`,
-  'GET /radar/market': `/${CONDITION}`,
 };
-const ROUTES: [string, Target][] = Object.entries(X402_PRICES).map(([key, price]) => {
-  const [method, path] = key.split(' ');
-  return [key, { method, path: `${path}${SUFFIX[key] ?? ''}`, price }];
+const app = new Hono();
+app.use('*', createX402Middleware());
+app.all('*', (c) => handler(c));
+
+// The order of src/index.ts, for the routes that take a holder proof. The handler
+// uses the proof up, as requireHolderBinding does.
+const issuing = new Hono();
+issuing.use('*', issuanceProofPrecheck());
+issuing.use('*', createX402Middleware());
+issuing.all('*', async (c) => {
+  const { proof } = await c.req.json();
+  await db.query('UPDATE vc_challenges SET used = true WHERE nonce = $1', [proof.nonce]);
+  return handler(c);
 });
-const target = (key: string) => ROUTES.find(([k]) => k === key)![1];
+
+const servers: ReturnType<typeof serve>[] = [];
+let port = 0;
+let issuingPort = 0;
+const listen = (a: Hono) => new Promise<number>((up) => {
+  servers.push(serve({ fetch: a.fetch, port: 0, hostname: '127.0.0.1' }, (i: AddressInfo) => up(i.port)));
+});
+const buy = async (to: Target, header: string, at = port) => (await send(at, to, header).reply)!;
+
+const ROUTES = Object.entries(X402_PRICES);
+const targets = (key: string) => targetsOf(key, X402_PRICES[key]);
 /** One route that settles before its handler runs, one that settles after. */
-const SCAN = target('GET /api/sybil/scan');
-const SCORE = target('GET /api/agent/score');
+const SCAN = 'GET /api/sybil/scan';
+const SCORE = 'GET /api/agent/score';
 
-async function payment(
-  { price }: Target,
-  { signer = payer, from = signer.address as string, nonce = `0x${randomBytes(32).toString('hex')}` } = {},
-): Promise<string> {
-  const value = BigInt(Math.round(price * 1e6));
-  const validBefore = BigInt(Math.floor(Date.now() / 1000) + 3600);
-  const signature = await signer.signTypedData({
-    domain: { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: USDC },
-    types: {
-      TransferWithAuthorization: [
-        { name: 'from', type: 'address' }, { name: 'to', type: 'address' },
-        { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' },
-        { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' },
-      ],
-    },
-    primaryType: 'TransferWithAuthorization',
-    message: {
-      from: from.toLowerCase() as `0x${string}`, to: WALLET.toLowerCase() as `0x${string}`, value,
-      validAfter: 0n, validBefore, nonce: nonce as `0x${string}`,
-    },
+const same = (a: Reply, b: Reply) => {
+  expect(b.status).toBe(a.status);
+  expect(b.text).toBe(a.text);
+  for (const h of ['content-type', 'payment-response', 'x-moltrust-receipt', 'x-moltrust-charged', 'x-own']) {
+    expect(b.headers[h], h).toBe(a.headers[h]);
+  }
+};
+
+describe.skipIf(!ADMIN_URL)('a paid answer', () => {
+  beforeAll(async () => {
+    port = await listen(app);
+    issuingPort = await listen(issuing);
   });
-  return Buffer.from(JSON.stringify({
-    x402Version: 2,
-    accepted: { scheme: 'exact', network: 'eip155:8453', asset: USDC },
-    payload: {
-      signature,
-      authorization: {
-        from, to: WALLET, value: String(value), validAfter: '0', validBefore: String(validBefore), nonce,
-      },
-    },
-  })).toString('base64');
-}
-const nonceOf = (header: string): string =>
-  JSON.parse(Buffer.from(header, 'base64').toString('utf-8')).payload.authorization.nonce;
-
-type Reply = { status: number; headers: http.IncomingHttpHeaders; body: any };
-function send(to: Target, header: string): { request: http.ClientRequest; reply: Promise<Reply | null> } {
-  const request = http.request({
-    host: '127.0.0.1', port, method: to.method, path: to.path, agent: false,
-    headers: { 'PAYMENT-SIGNATURE': header, 'content-type': 'application/json' },
+  afterAll(async () => {
+    servers.forEach((s) => s.close());
+    await pool.end();
+    await stopPaidService();
   });
-  const reply = new Promise<Reply | null>((done) => {
-    request.on('error', () => done(null));
-    request.on('response', (res) => {
-      let text = '';
-      res.on('data', (part) => { text += part; });
-      res.on('error', () => done(null));
-      res.on('end', () => done({ status: res.statusCode ?? 0, headers: res.headers, body: JSON.parse(text) }));
-    });
-  });
-  request.end(to.method === 'POST' ? '{"mandate":{},"transaction":{}}' : undefined);
-  return { request, reply };
-}
-const buy = (to: Target, header: string) => send(to, header).reply;
-
-const tick = (ms: number) => new Promise((done) => setTimeout(done, ms));
-/** Wait until the server has noticed the closed connection and finished. */
-async function quiet() {
-  await vi.waitFor(async () => {
-    const open = await new Promise<number>((done, fail) =>
-      server.getConnections((err: Error | null, n: number) => (err ? fail(err) : done(n))));
-    expect(open).toBe(0);
-  }, { timeout: 3_000, interval: 5 });
-  await tick(30);
-}
-
-/** Pay, and hang up while the facilitator is settling. */
-async function payAndHangUp(to: Target, header: string): Promise<void> {
-  let settled = () => {};
-  const answered = new Promise<void>((done) => { settled = done; });
-  const { request, reply } = send(to, header);
-  duringSettle = async () => {
-    request.destroy();
-    await quiet();
-    settled();
-  };
-  expect(await reply).toBeNull();
-  await answered;
-  duringSettle = async () => {};
-  await tick(30);
-}
-
-const paidTx = () => [...mined.keys()];
-
-describe('the connection closes while the payment is being settled', () => {
-  it('covers every priced route', () => {
-    expect(ROUTES.length).toBe(Object.keys(X402_PRICES).length);
-    expect(ROUTES.length).toBeGreaterThan(0);
-  });
-
-  it.each(ROUTES)('%s: the same payment gets the answer, once, for one settlement', async (_key, to) => {
-    const header = await payment(to);
-    await payAndHangUp(to, header);
-    expect(settle).toHaveBeenCalledTimes(1);
-
-    const second = await buy(to, header);
-    expect(second?.status).toBe(200);
-    expect(second?.body.answer).toBe('paid');
-    const settlement = JSON.parse(Buffer.from(String(second?.headers['payment-response']), 'base64').toString());
-    expect(settlement.transaction).toBe(paidTx()[0]);
-
-    const third = await buy(to, header);
-    expect(third?.status).toBe(402);
-    expect(third?.body.paymentError).toBe('authorization_replayed');
-    expect(settle).toHaveBeenCalledTimes(1);
-  });
-
-  it('a route that settles first does not run its handler for nobody', async () => {
-    await payAndHangUp(SCAN, await payment(SCAN));
-    expect(handlerRuns).toBe(0);
-  });
-
-  it('a repeat that arrives before the settlement is through is told to wait, not that the payment is spent', async () => {
-    const header = await payment(SCAN);
-    let early: Reply | null = null;
-    const { request, reply } = send(SCAN, header);
-    let settled = () => {};
-    const answered = new Promise<void>((done) => { settled = done; });
-    duringSettle = async () => {
-      request.destroy();
-      early = await buy(SCAN, header);
-      await quiet();
-      settled();
-    };
-    await reply;
-    await answered;
-    await tick(30);
-    expect(early!.status).toBe(402);
-    expect(early!.body.paymentError).toBe('settlement_in_progress');
-    expect(early!.headers['retry-after']).toBe('5');
-
-    expect((await buy(SCAN, header))?.status).toBe(200);
-    expect(settle).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('the connection closes while the handler is working', () => {
-  it('the same payment gets the answer', async () => {
-    const header = await payment(SCAN);
-    const { request, reply } = send(SCAN, header);
-    duringHandler = async () => {
-      request.destroy();
-      await quiet();
-    };
-    expect(await reply).toBeNull();
-    await tick(60);
+  beforeEach(async () => {
+    await resetPaidService();
+    runs = 0;
     duringHandler = async () => {};
-    expect((await buy(SCAN, header))?.status).toBe(200);
-    expect((await buy(SCAN, header))?.status).toBe(402);
-    expect(settle).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('an answer that was written is not given out again', () => {
-  it.each(ROUTES)('%s: the second presentation is refused', async (_key, to) => {
-    const header = await payment(to);
-    expect((await buy(to, header))?.status).toBe(200);
-    const again = await buy(to, header);
-    expect(again?.status).toBe(402);
-    expect(again?.body.paymentError).toBe('authorization_replayed');
-    expect(handlerRuns).toBe(1);
-    expect(settle).toHaveBeenCalledTimes(1);
+    respond = answerOnce;
   });
 
-  it('nor after the caller hung up in the middle of it', async () => {
-    const header = await payment(SCAN);
-    let stop = () => {};
-    respond = (c) => c.body(new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode('{"answer":"paid"'));
-        stop = () => { try { controller.close(); } catch { /* cancelled */ } };
-      },
-    }), 200, { 'content-type': 'application/json' });
-    const { request } = send(SCAN, header);
-    await new Promise<void>((done) => {
-      request.on('response', (res) => res.once('data', () => { request.destroy(); done(); }));
+  describe('gets lost on the way', () => {
+    it.each(ROUTES)('%s: written and lost, the same payment gets it again, unchanged', async (key, price) => {
+      const buyer = newBuyer();
+      const { request } = targetsOf(key, price);
+      const header = await pay(buyer, price);
+      const first = await buy(request, header);
+      expect(first.status).toBe(200);
+      same(first, await buy(request, header));
+      same(first, await buy(request, header));
+      expect(runs).toBe(1);
+      expect(chain.charges(buyer)).toBe(1);
+      expect(facilitator.calls).toBe(1);
     });
-    await quiet();
-    stop();
-    respond = answer;
-    expect((await buy(SCAN, header))?.body.paymentError).toBe('authorization_replayed');
+
+    it.each(ROUTES)('%s: the connection closes during the settlement', async (key, price) => {
+      const buyer = newBuyer();
+      const { request } = targetsOf(key, price);
+      const header = await pay(buyer, price);
+      const first = send(port, request, header);
+      facilitator.during = async () => { first.request.destroy(); await tick(20); };
+      expect(await first.reply).toBeNull();
+      facilitator.during = async () => {};
+      let second = await buy(request, header);
+      for (let i = 0; i < 50 && second.body.paymentError === 'settlement_in_progress'; i += 1) {
+        await tick(20);
+        second = await buy(request, header);
+      }
+      expect(second.status).toBe(200);
+      expect(runs).toBe(1);
+      expect(chain.charges(buyer)).toBe(1);
+    });
+
+    it('in the middle of being written', async () => {
+      const { request } = targets(SCAN);
+      const header = await pay(newBuyer(), 0.02);
+      const { request: socket, reply } = send(port, request, header);
+      duringHandler = async () => { socket.destroy(); await tick(20); };
+      expect(await reply).toBeNull();
+      await tick(100);
+      expect((await buy(request, header)).body.run).toBe(1);
+      expect(runs).toBe(1);
+    });
+
+    it('the process died after the settlement', async () => {
+      const buyer = newBuyer();
+      const { request } = targets(SCAN);
+      const header = await pay(buyer, 0.02);
+      let restore = async () => {};
+      duringHandler = async () => { restore = await crashHere(); };
+      expect((await buy(request, header)).status).toBe(200);
+      duringHandler = async () => {};
+      await restore();
+      await pass(121);
+      expect((await buy(request, header)).status).toBe(200);
+      expect(chain.charges(buyer)).toBe(1);
+    });
   });
 
-  it('a caller who only closes its sending side cannot both read the answer and get it again', async () => {
-    const header = await payment(SCAN);
-    let received = '';
-    const socket = net.connect({ host: '127.0.0.1', port, allowHalfOpen: true });
-    const closed = new Promise<void>((done) => { socket.on('close', () => done()); });
-    socket.on('data', (part) => { received += part; });
-    socket.on('error', () => {});
-    socket.on('end', () => socket.end());
-    duringSettle = async () => {
-      socket.end();
-      await tick(50);
-    };
-    socket.write(`GET ${SCAN.path} HTTP/1.1\r\nHost: x\r\nPAYMENT-SIGNATURE: ${header}\r\n\r\n`);
-    await closed;
-    await tick(60);
-    duringSettle = async () => {};
-    const again = await buy(SCAN, header);
-    expect(Number(received.includes('"paid"')) + Number(again?.status === 200)).toBe(1);
-  });
-});
-
-describe('who can collect a lost answer, and for how long', () => {
-  it('not another signer of the same nonce, not a forged signature, not another path', async () => {
-    const header = await payment(SCAN);
-    await payAndHangUp(SCAN, header);
-    const nonce = nonceOf(header);
-    const held = receipts.get(paidTx()[0])?.path;
-
-    const other = await buy(SCAN, await payment(SCAN, { signer: stranger, nonce }));
-    expect(other?.body.paymentError).toBe('authorization_replayed');
-    const forged = await buy(SCAN, await payment(SCAN, { signer: stranger, from: payer.address, nonce }));
-    expect(forged?.body.paymentError).toBe('invalid_signature');
-    const elsewhere = { ...SCAN, path: SCAN.path.replace(/1$/, '2') };
-    expect((await buy(elsewhere, header))?.body.paymentError).toBe('authorization_replayed');
-
-    // None of them ran the handler or used up a repeat.
-    expect(handlerRuns).toBe(0);
-    expect(receipts.get(paidTx()[0])?.path).toBe(held);
-    expect((await buy(SCAN, header))?.status).toBe(200);
-  });
-
-  it(`${WINDOW_SECONDS} s after the settlement the payment is spent`, async () => {
-    const kept = await payment(SCAN);
-    await payAndHangUp(SCAN, kept);
-    later = WINDOW_SECONDS - 10;
-    expect((await buy(SCAN, kept))?.status).toBe(200);
-
-    later = 0;
-    const late = await payment(SCAN);
-    await payAndHangUp(SCAN, late);
-    later = WINDOW_SECONDS + 1;
-    expect((await buy(SCAN, late))?.body.paymentError).toBe('authorization_replayed');
-  });
-
-  it(`a caller who keeps hanging up gets ${MAX_REPEATS} repeats, and one payment is settled`, async () => {
-    const header = await payment(SCORE);
-    await payAndHangUp(SCORE, header);
-    for (let i = 0; i < MAX_REPEATS + 3; i += 1) {
-      const { request, reply } = send(SCORE, header);
-      duringHandler = async () => {
-        request.destroy();
-        await quiet();
-      };
-      await reply;
-      await tick(60);
+  it.each([SCAN, SCORE])('%s: while the first request runs, the second is told to wait', async (key) => {
+    const buyer = newBuyer();
+    const { request } = targets(key);
+    const header = await pay(buyer, X402_PRICES[key]);
+    const early: Reply[] = [];
+    const ask = async () => { early.push(await buy(request, header)); };
+    facilitator.during = ask;
+    duringHandler = ask;
+    const first = await buy(request, header);
+    expect(first.status).toBe(200);
+    expect(early).toHaveLength(2);
+    for (const r of early) {
+      expect(r.body.paymentError).toBe('settlement_in_progress');
+      expect(r.headers['retry-after']).toBe('5');
     }
     duringHandler = async () => {};
-    expect(handlerRuns).toBe(1 + MAX_REPEATS);
-    expect((await buy(SCORE, header))?.body.paymentError).toBe('authorization_replayed');
-    expect(settle).toHaveBeenCalledTimes(1);
+    same(first, await buy(request, header));
+    expect(runs).toBe(1);
   });
 
-  it('of parallel repeats one is answered', async () => {
-    const header = await payment(SCAN);
-    await payAndHangUp(SCAN, header);
-    const replies = await Promise.all(Array.from({ length: 8 }, () => buy(SCAN, header)));
-    expect(replies.filter((r) => r?.status === 200)).toHaveLength(1);
-    expect(settle).toHaveBeenCalledTimes(1);
+  it.each(ROUTES)('%s: with a changed request the same payment gets 409', async (key, price) => {
+    const buyer = newBuyer();
+    const { request, changed } = targetsOf(key, price);
+    const header = await pay(buyer, price);
+    const first = await buy(request, header);
+    const other = await buy(changed, header);
+    expect(other.status).toBe(409);
+    expect(other.body).toMatchObject({ error: 'payment_conflict', charged: false });
+    expect(other.headers['x-moltrust-charged']).toBe('no; reason=payment_conflict');
+    expect(other.text).not.toContain('"paid"');
+    expect(runs).toBe(1);
+    expect(chain.charges(buyer)).toBe(1);
+    same(first, await buy(request, header));
   });
 
-  it('an authorization whose first request died before the settlement does not stay "in progress"', async () => {
-    const header = await payment(SCAN);
-    authorizations.set(nonceOf(header), { path: SCAN.path, payer: null, tx_hash: null, seen: dbNow() });
-    expect((await buy(SCAN, header))?.body.paymentError).toBe('settlement_in_progress');
-    later = 121;
-    expect((await buy(SCAN, header))?.body.paymentError).toBe('authorization_replayed');
+  it.each(ROUTES)('%s: also when the first answer was never made', async (key, price) => {
+    const buyer = newBuyer();
+    const { request, changed } = targetsOf(key, price);
+    const header = await pay(buyer, price);
+    chain.node = 'noReceipts';
+    expect((await buy(request, header)).body.paymentError).toBe('settlement_pending');
+    chain.node = 'up';
+    const before = runs;
+    expect((await buy(changed, header)).status).toBe(409);
+    expect(runs).toBe(before);
+    expect((await buy(request, header)).status).toBe(200);
+    expect(chain.charges(buyer)).toBe(1);
+  });
+
+  it('a body written differently is the same request', async () => {
+    const to: Target = { method: 'POST', path: '/api/molcheck/check', price: 0.01, body: '{"mandate":{},"transaction":{"a":1,"b":2}}' };
+    const header = await pay(newBuyer(), 0.01);
+    const first = await buy(to, header);
+    same(first, await buy({ ...to, body: '{ "transaction": {"b": 2, "a": 1}, "mandate": {} }' }, header));
+  });
+
+  it('a settled payment can be collected after the authorization has expired, and the 402 says until when', async () => {
+    const buyers = await Promise.all(ROUTES.map(async ([key, price]) => {
+      const buyer = newBuyer();
+      return { key, buyer, to: targetsOf(key, price).request, header: await pay(buyer, price, { validSeconds: 63 }) };
+    }));
+    chain.node = 'noReceipts';
+    const before = Date.now();
+    for (const r of await Promise.all(buyers.map((b) => buy(b.to, b.header)))) {
+      expect(r.status).toBe(402);
+      expect(r.body.paymentError).toBe('settlement_pending');
+      const until = Date.parse(r.body.collectUntil);
+      expect(until - before).toBeGreaterThan((WINDOW_SECONDS - 30) * 1000);
+      expect(until - before).toBeLessThan((WINDOW_SECONDS + 30) * 1000);
+      expect(r.body.paymentErrorDetail).toContain(r.body.collectUntil);
+    }
+    chain.node = 'up';
+    await tick(Math.max(0, before + 4_000 - Date.now())); // less than 60 s are left
+    for (const { key, buyer, to, header } of buyers) {
+      expect((await buy(to, header)).status, key).toBe(200);
+      expect(chain.charges(buyer), key).toBe(1);
+    }
+    // One that was never seen is refused as before.
+    const late = await buy(targets(SCAN).request, await pay(newBuyer(), 0.02, { validSeconds: 50 }));
+    expect(late.body.paymentError).toBe('authorization_expired');
+  }, 20_000);
+
+  it(`is kept for ${WINDOW_SECONDS} s after the settlement and then deleted`, async () => {
+    const { request } = targets(SCAN);
+    const header = await pay(newBuyer(), 0.02);
+    const first = await buy(request, header);
+    await pass(WINDOW_SECONDS - 10);
+    same(first, await buy(request, header));
+    await pass(20);
+    const late = await buy(request, header);
+    expect(late.status).toBe(402);
+    expect(late.body.paymentError).toBe('authorization_replayed');
+    expect(runs).toBe(1);
+    // The next payment cleans up. The nonce stays, so the old one stays spent.
+    await buy(targets(SCAN).request, await pay(newBuyer(), 0.02));
+    const { rows } = await db.query('SELECT answer IS NULL AS gone FROM x402_authorizations WHERE nonce = $1', [nonceOf(header)]);
+    expect(rows).toEqual([{ gone: true }]);
+  });
+
+  it('a payment served before answers were kept stays spent', async () => {
+    const buyer = newBuyer();
+    const { request } = targets(SCAN);
+    const header = await pay(buyer, 0.02);
+    const tx = chain.mine(buyer.address, 20_000n, nonceOf(header));
+    await db.query('INSERT INTO x402_authorizations (nonce, payer, path, amount_usdc, tx_hash) VALUES ($1, $2, $3, 0.02, $4)',
+      [nonceOf(header), buyer.address.toLowerCase(), request.path, tx]);
+    await db.query('INSERT INTO x402_receipts (tx_hash, path, amount_usdc) VALUES ($1, $2, 0.02)', [tx, request.path]);
+    expect((await buy(request, header)).body.paymentError).toBe('authorization_replayed');
+    expect(runs).toBe(0);
+  });
+
+  it('of parallel repeats each gets the one answer', async () => {
+    const { request } = targets(SCAN);
+    const header = await pay(newBuyer(), 0.02);
+    const first = await buy(request, header);
+    for (const r of await Promise.all(Array.from({ length: 8 }, () => buy(request, header)))) same(first, r);
+    expect(runs).toBe(1);
+  });
+
+  it(`a handler that fails after the charge can be asked again, ${MAX_RUNS} times in all`, async () => {
+    const buyer = newBuyer();
+    const { request } = targets(SCAN);
+    const header = await pay(buyer, 0.02);
+    respond = (c) => c.json({ error: 'upstream' }, 502);
+    expect((await buy(request, header)).status).toBe(502);
+    respond = answerOnce;
+    expect((await buy(request, header)).status).toBe(200);
+    expect(chain.charges(buyer)).toBe(1);
+
+    const other = await pay(buyer, 0.02);
+    respond = (c) => c.json({ error: 'upstream' }, 502);
+    runs = 0;
+    for (let i = 0; i < MAX_RUNS; i += 1) expect((await buy(request, other)).status).toBe(502);
+    expect((await buy(request, other)).body.paymentError).toBe('authorization_replayed');
+    expect(runs).toBe(MAX_RUNS);
+  });
+
+  it('goes to nobody else: another signer of the nonce, a forged signature', async () => {
+    const buyer = newBuyer();
+    const stranger = newBuyer();
+    const { request } = targets(SCAN);
+    const header = await pay(buyer, 0.02);
+    await buy(request, header);
+    const nonce = nonceOf(header);
+    const other = await buy(request, await pay(stranger, 0.02, { nonce }));
+    expect(other.body.paymentError).toBe('authorization_replayed');
+    const forged = await buy(request, await pay(stranger, 0.02, { nonce, from: buyer.address }));
+    expect(forged.body.paymentError).toBe('invalid_signature');
+    expect(runs).toBe(1);
+  });
+
+  // A credential goes only to a caller who also shows something that only the first
+  // request carried.
+  describe('on an issuance route', () => {
+    const keys = generateKeyPairSync('ed25519');
+    const did = 'did:moltrust:00000000000000aa';
+    const PATH = '/vc/buyer-agent/issue';
+    beforeAll(async () => {
+      const hex = keys.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
+      await db.query('INSERT INTO agents (did, public_key_hex) VALUES ($1, $2)', [did, hex]);
+    });
+    const request = async (): Promise<Target> => {
+      const nonce = randomBytes(32).toString('hex');
+      await db.query(`INSERT INTO vc_challenges (nonce, did, expires_at) VALUES ($1, $2, now() + interval '5 minutes')`, [nonce, did]);
+      const text = holderProofText({ purpose: PATH, audience: MOLTRUST_AUDIENCE }, did, nonce);
+      const proof = { nonce, signatureB64url: sign(null, Buffer.from(text), keys.privateKey).toString('base64url') };
+      return { method: 'POST', path: PATH, price: 5, body: JSON.stringify({ agentDID: did, humanDID: did, spendLimit: 300, proof }) };
+    };
+
+    it('the same request gets the credential again, although its proof is used up', async () => {
+      const buyer = newBuyer();
+      const to = await request();
+      const header = await pay(buyer, 5);
+      const first = await buy(to, header, issuingPort);
+      expect(first.status).toBe(200);
+      same(first, await buy(to, header, issuingPort));
+      expect(runs).toBe(1);
+      expect(chain.charges(buyer)).toBe(1);
+    });
+
+    it('the connection closes while the handler works', async () => {
+      const buyer = newBuyer();
+      const to = await request();
+      const header = await pay(buyer, 5);
+      const { request: socket, reply } = send(issuingPort, to, header);
+      duringHandler = async () => { socket.destroy(); await tick(20); };
+      expect(await reply).toBeNull();
+      await tick(100);
+      expect((await buy(to, header, issuingPort)).status).toBe(200);
+      expect(runs).toBe(1);
+      expect(chain.charges(buyer)).toBe(1);
+    });
+
+    it('the payment alone is not enough: without the first proof it takes the payment identifier', async () => {
+      const buyer = newBuyer();
+      const id = paymentId();
+      const to = await request();
+      const header = await pay(buyer, 5, { id });
+      const first = await buy(to, header, issuingPort);
+      const { proof, ...content } = JSON.parse(to.body!);
+      expect(proof).toBeTruthy();
+      const copied = JSON.parse(Buffer.from(header, 'base64').toString());
+      delete copied.extensions;
+      const bare = Buffer.from(JSON.stringify(copied)).toString('base64');
+      const without = await buy({ ...to, body: JSON.stringify(content) }, bare, issuingPort);
+      expect(without.status).toBe(409);
+      expect(without.body).toMatchObject({ error: 'payment_proof_mismatch', charged: false });
+      expect(without.text).not.toContain('"paid"');
+      same(first, await buy({ ...to, body: JSON.stringify(content) }, header, issuingPort));
+      expect(runs).toBe(1);
+    });
+
+    it('a fresh proof collects what a crash left behind', async () => {
+      const buyer = newBuyer();
+      const header = await pay(buyer, 5);
+      respond = (c) => c.json({ error: 'upstream' }, 502);
+      expect((await buy(await request(), header, issuingPort)).status).toBe(502);
+      respond = answerOnce;
+      expect((await buy(await request(), header, issuingPort)).status).toBe(200);
+      expect(chain.charges(buyer)).toBe(1);
+    });
   });
 });

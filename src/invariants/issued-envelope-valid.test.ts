@@ -14,11 +14,6 @@ vi.mock('../services/db.js', () => ({
   default: { connect: vi.fn() },
   query: vi.fn(async () => ({ rows: [] })),
 }));
-vi.mock('../services/scoring.js', () => ({
-  calculateAgentScore: vi.fn(async () => ({
-    score: 50, signals: { sybilScore: 0, erc8004Registered: false, moltrustVerified: false },
-  })),
-}));
 vi.mock('../services/salesguard-db.js', () => ({
   createBrand: vi.fn(), getBrandByApiKey: vi.fn(), createProduct: vi.fn(), getProduct: vi.fn(),
   createReseller: vi.fn(), getReseller: vi.fn(),
@@ -36,7 +31,6 @@ vi.mock('../services/prediction-db.js', () => ({
 
 const { validate, defaultAAE } = await import('@moltrust/aae');
 const { MAX_TTL, resolveAAE } = (await import('../lib/aae.js')) as any;
-const { issueCredential } = await import('../services/credential.js');
 const { registerProduct, authorizeReseller } = await import('../services/salesguard.js');
 const { issueBuyerAgentVC } = await import('../services/shopping.js');
 const { issueTravelAgentVC } = await import('../services/travel.js');
@@ -74,9 +68,6 @@ const reseller = (days: number) => async () =>
 
 /** One entry per resolveAAE( call in the sources, by file. */
 const ISSUERS: Record<string, Array<Record<string, () => Promise<Issued>>>> = {
-  'src/services/credential.ts': [{
-    'agent trust': async () => issued(7, await issueCredential(WALLET as any), `did:pkh:eip155:8453:${WALLET}`),
-  }],
   'src/services/skill.ts': [{
     skill: async () => issued(90, await issueVerifiedSkillVC({
       authorDID: DID, skillName: 's', skillVersion: '1', skillHash: 'sha256:' + 'a'.repeat(64),

@@ -1,8 +1,10 @@
 // Hackathon self-service API key system
-// 72h temporary keys that bypass x402 paywall
+// 72h temporary keys; they do not replace an x402 payment
 import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
+import { storedForm } from '../lib/api-key-store.js';
+import { clientKey, getClientIp } from '../middleware/clientIp.js';
 import { query } from '../services/db.js';
 
 const app = new Hono();
@@ -15,14 +17,14 @@ function secretsMatch(a: string, b: string): boolean {
   return timingSafeEqual(left, right);
 }
 
-// Rate limit: track IPs
+// Rate limit per client (docs/invariants/hackathon-register-limit.md)
 const ipLimits = new Map<string, { count: number; resetAt: number }>();
 
-function checkRateLimit(ip: string): boolean {
+function checkRateLimit(client: string): boolean {
   const now = Date.now();
-  const entry = ipLimits.get(ip);
+  const entry = ipLimits.get(client);
   if (!entry || now > entry.resetAt) {
-    ipLimits.set(ip, { count: 1, resetAt: now + 3600_000 });
+    ipLimits.set(client, { count: 1, resetAt: now + 3600_000 });
     return true;
   }
   if (entry.count >= 3) return false;
@@ -30,13 +32,26 @@ function checkRateLimit(ip: string): boolean {
   return true;
 }
 
+/**
+ * Self-service registration belongs to a time-boxed event. It is off unless
+ * HACKATHON_REGISTRATION_ENABLED is set to 1/true/yes/on for that event.
+ * Keys issued earlier keep their own 72-hour expiry.
+ */
+export function hackathonRegistrationEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = String(env.HACKATHON_REGISTRATION_ENABLED ?? '').trim().toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on';
+}
+
 // POST /hackathon/register — get a 72h API key
 app.post('/hackathon/register', async (c) => {
-  const ip = c.req.header('x-real-ip')
-    || c.req.header('x-forwarded-for')?.split(',').pop()?.trim()
-    || 'unknown';
+  if (!hackathonRegistrationEnabled()) {
+    return c.json({
+      error: 'registration_closed',
+      message: 'Hackathon key registration is closed.',
+    }, 410);
+  }
 
-  if (!checkRateLimit(ip)) {
+  if (!checkRateLimit(clientKey(getClientIp(c)))) {
     return c.json({ error: 'Rate limited — max 3 keys per hour per IP.' }, 429);
   }
 
@@ -54,7 +69,7 @@ app.post('/hackathon/register', async (c) => {
 
   // Check for existing active key
   const existing = await query(
-    `SELECT api_key, expires_at FROM hackathon_keys
+    `SELECT expires_at FROM hackathon_keys
      WHERE email = $1 AND active = TRUE AND expires_at > NOW()
      ORDER BY created_at DESC LIMIT 1`,
     [email]
@@ -74,13 +89,14 @@ app.post('/hackathon/register', async (c) => {
     }, 409);
   }
 
-  // Generate new key
+  // The key is in this answer only; the row holds its digest
+  // (docs/invariants/stored-keys-digest.md).
   const key = 'mt_hack_' + crypto.randomBytes(16).toString('hex');
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
 
   await query(
     `INSERT INTO hackathon_keys (api_key, email, expires_at) VALUES ($1, $2, $3)`,
-    [key, email, expiresAt]
+    [storedForm(key), email, expiresAt]
   );
 
   return c.json({

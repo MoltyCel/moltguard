@@ -55,9 +55,10 @@ export const X402_PRICES: Record<string, number> = {
  * once — a second pass would let %2561 arrive as %61 and then as `a`, which is
  * the same mismatch one layer further in.
  *
- * Duplicate slashes collapse and a trailing slash is dropped, because
- * /api/agent/score/ and //api/agent/score reach the same handler and must
- * reach the same price.
+ * Duplicate slashes collapse and a trailing slash is dropped, so that no spelling
+ * of a priced path is taken for a free one. The router is stricter and answers
+ * /api/agent/score/ with 404; x402.ts asks it before it quotes the price
+ * (docs/invariants/priced-path-has-route.md).
  */
 export function normalizePath(rawPathname: string): string {
   const decoded = decodeURIComponent(rawPathname);

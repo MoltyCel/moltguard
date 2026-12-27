@@ -36,9 +36,25 @@ export interface BaseAuthorization {
   maxTransactionsPerDay: number;
 }
 
+/** What is known about `principalDID`. Same shape as HumanDIDVerification in BuyerAgentCredential.ts. */
+export interface PrincipalDIDVerification {
+  verified: boolean;
+  /** How it was established. `null` while nothing establishes it. */
+  method: string | null;
+  note: string;
+}
+
+export const UNVERIFIED_PRINCIPAL: PrincipalDIDVerification = {
+  verified: false,
+  method: null,
+  note: 'principalDID, the delegation chain and the travelers are asserted by the '
+      + 'caller; no signature from the principal was presented or required at issuance',
+};
+
 export interface AuthorizedAgentCredentialSubject {
   id: string;
   principalDID: string;
+  principalDIDVerification: PrincipalDIDVerification;
   delegationChain?: string[];
   authorization: BaseAuthorization;
   trustLevel: TrustLevel;

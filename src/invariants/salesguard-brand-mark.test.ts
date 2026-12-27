@@ -1,6 +1,7 @@
 // Enforces docs/invariants/salesguard-brand-mark.md: whatever MoltGuard signs or
 // answers about a brand says whether the brand is proven, and an unproven brand
-// never gets a `verified: true` answer.
+// never gets a `verified: true` answer. A product without a record is unknown,
+// not risky.
 //
 // The first half drives the mounted routes the way an outside caller does:
 // register a brand without any proof, then use the key. The second half reads
@@ -50,6 +51,7 @@ vi.mock('../services/revocation.js', () => ({ revocationOf: async () => null }))
 
 const { default: routes } = await import('../routes/salesguard.js');
 const { verifyJWS } = await import('../services/credential.js');
+const { spec } = await import('../openapi/spec.js');
 
 const BRAND = { name: 'Example Watches SA', domain: 'example-watches.example' };
 const RESELLER = 'did:web:reseller.example';
@@ -126,8 +128,36 @@ describe('a brand registered without proof', () => {
 
   it('control: an unknown product keeps its own answer', async () => {
     const body = await get('/salesguard/verify/NOPE');
-    expect(body).toMatchObject({ verified: false, risk_level: 'HIGH' });
+    expect(body.verified).toBe(false);
     expect(body).not.toHaveProperty('brand_verified');
+  });
+});
+
+// Point 4. Reported 2026-12-23: any ID without a record, "example" included, was
+// answered with risk HIGH and "This product may be counterfeit".
+describe('a product ID without a record', () => {
+  const IDS = ['NOPE', 'example', 'AIRMAX-90-WHITE-43', 'sku-1', '0', 'null', 'did:web:x.example', 'a b', 'ü', 'x'.repeat(300)];
+
+  it.each(IDS)('is unknown and gets no risk level: %s', async (id) => {
+    await registerProduct(); // SKU-1; the record of another product changes nothing
+    const body = await get(`/salesguard/verify/${encodeURIComponent(id)}`);
+    expect(body).toMatchObject({ product_id: id, verified: false, status: 'unknown', risk_level: null });
+    expect(body.message).toEqual(expect.any(String));
+    expect(body.message).not.toMatch(/counterfeit|fake|suspicious|\brisk\b/i);
+  });
+
+  it('control: a product with a record has a risk level and is not unknown', async () => {
+    await registerProduct();
+    const body = await get('/salesguard/verify/SKU-1');
+    expect(body).not.toHaveProperty('status');
+    expect(body.risk_level).toBe('MEDIUM');
+  });
+
+  it('is described the same way in the OpenAPI document', () => {
+    const p = (spec as any).components.schemas.SalesguardVerifyResult.properties;
+    expect(p.status?.enum).toEqual(['unknown']);
+    expect(p.risk_level.type).toEqual(['string', 'null']);
+    expect(p.risk_level.enum).toEqual(['LOW', 'MEDIUM', null]);
   });
 });
 

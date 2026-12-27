@@ -13,7 +13,10 @@ Therefore:
    `brand_verification_note`.
 3. `GET /salesguard/verify/{product_id}` answers `verified: true` and
    `risk_level: LOW` only for a proven brand. A record of an unproven brand is
-   `verified: false`, `risk_level: MEDIUM`. No record is `HIGH`, as before.
+   `verified: false`, `risk_level: MEDIUM`.
+4. A product ID without a record answers `verified: false`, `status: unknown`,
+   `risk_level: null` (since 2026-12-25). The missing record shows that nobody
+   registered the ID. The answer draws no conclusion about the product from it.
 
 The values come from one constant, `UNPROVEN_BRAND` in
 `src/schemas/SalesguardCredentials.ts`. There is no proof of a brand yet, so it
@@ -22,7 +25,7 @@ that adds a proof (DNS record or a file on the domain) replaces the constant
 with the stored result and updates this file and its test.
 
 The test `src/invariants/salesguard-brand-mark.test.ts` registers a brand
-without proof through the mounted routes and checks points 1 to 3. It also reads
+without proof through the mounted routes and checks points 1 to 4. It also reads
 the sources: only `salesguard-db.ts` queries the brand tables, only the
 SalesGuard service and routes use it, each `createJWS(` there comes with the
 mark, and neither file contains a literal `verified: true`.
@@ -44,3 +47,7 @@ Internal finding, 2026-12-23 (ops DIFF-SICHTUNG-1216). A caller without an
 account registered a brand under someone else's name and domain, received a
 signed product provenance credential and a signed reseller authorization naming
 that brand, and the public check answered `verified: true`, `risk_level: LOW`.
+
+Point 4: internal finding, 2026-12-23 (ops FIX-SALESGUARD-TEXT-1223). The route
+answered any unregistered ID with `risk_level: HIGH` and "This product may be
+counterfeit".
