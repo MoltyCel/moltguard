@@ -32,12 +32,14 @@ export interface SybilReport {
   };
 }
 
+/** Throws WalletUnavailable when the wallet or its funder cannot be read (docs/invariants/wallet-history-read.md). */
 export async function sybilScan(address: Address): Promise<SybilReport> {
-  const [walletData, usdcBalance, clusterData] = await Promise.all([
+  const [walletData, usdcBalance] = await Promise.all([
     getWalletData(address),
     getUsdcBalance(address),
-    traceFundingCluster(address),
   ]);
+  // After the wallet, whose history it takes from the cache.
+  const clusterData = await traceFundingCluster(address);
 
   const ageDays = walletData.ageSeconds ? walletData.ageSeconds / 86400 : 0;
   const usdcNum = parseFloat(usdcBalance);
@@ -56,7 +58,7 @@ export async function sybilScan(address: Address): Promise<SybilReport> {
   // Suspicious funding pattern
   if (ageDays < 7 && usdcNum > 100) { score += 0.2; patterns.push('high_usdc_new_wallet'); }
 
-  // Real counterparty diversity (from Basescan, not estimated)
+  // Real counterparty diversity (from the history, not estimated)
   const lowDiversity = walletData.uniqueCounterparties < 3 && walletData.txCount > 2;
   if (lowDiversity) { score += 0.15; patterns.push('low_counterparty_diversity'); }
 
@@ -120,7 +122,7 @@ export async function sybilScan(address: Address): Promise<SybilReport> {
       version: '1.1.0',
       timestamp: new Date().toISOString(),
       pricingTier: 'sybil',
-      dataSource: 'basescan+rpc',
+      dataSource: 'ankr+rpc',
     },
   };
 }

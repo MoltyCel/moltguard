@@ -29,9 +29,3 @@ export function secretsFileValue(name: string, path: string = secretsFilePath())
   }
   return value || null;
 }
-
-/** Environment first, then the secrets file. Null when set nowhere. */
-export function envOrSecretsFile(name: string): string | null {
-  const fromEnv = (process.env[name] ?? '').trim();
-  return fromEnv || secretsFileValue(name);
-}

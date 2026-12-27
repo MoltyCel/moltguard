@@ -61,7 +61,8 @@ const DID = 'did:moltrust:holder0000000001';
 const OTHER = 'did:moltrust:other00000000001';
 const HASH = 'sha256:' + 'a'.repeat(64);
 const ROW_ID = '0b6f3f0e-7f3a-4c86-9a55-0d8a3f1c2b4d';
-const BY_ID: Array<[string, string]> = [['row number', '7'], ['skill hash', HASH], ['skill row id', ROW_ID]];
+const BY_ID: Array<[string, string]> = [['skill hash', HASH], ['skill row id', ROW_ID]];
+const ANY_ID: Array<[string, string]> = [['row number', '7'], ...BY_ID];
 
 const envelopeFor = (did: string) =>
   JSON.parse(JSON.stringify(resolveAAE(ISSUER, did, undefined, 3600)));
@@ -105,7 +106,6 @@ beforeEach(async () => {
       subject_did: DID,
       revoked: false,
       expires_at: new Date(Date.now() + 3600e3),
-      authorization_envelope: envelopeFor(DID),
     },
   };
   db.skills = [await skillRow(DID, envelopeFor(DID))];
@@ -124,7 +124,7 @@ describe('GET /vc/aae/envelope answers the holder', () => {
 });
 
 describe('GET /vc/aae/envelope refuses with a reason and without the envelope', () => {
-  it.each(BY_ID)('credential of another DID, by %s', async (_label, id) => {
+  it.each(ANY_ID)('credential of another DID, by %s', async (_label, id) => {
     await refused(await get(id, OTHER), 403, 'holder_mismatch');
   });
 
@@ -145,7 +145,7 @@ describe('GET /vc/aae/envelope refuses with a reason and without the envelope', 
     await refused(await get('7', DID), 410, 'credential_revoked');
   });
 
-  it.each(BY_ID)('revoked holder DID, by %s', async (_label, id) => {
+  it.each(ANY_ID)('revoked holder DID, by %s', async (_label, id) => {
     db.revokedDids[DID] = '2026-12-01T00:00:00Z';
     await refused(await get(id, DID), 410, 'holder_revoked');
   });
@@ -171,28 +171,34 @@ describe('GET /vc/aae/envelope refuses with a reason and without the envelope', 
   });
 
   it('envelope bound to another holder inside a credential of this DID', async () => {
-    db.credentials[7].authorization_envelope = envelopeFor(OTHER);
-    await refused(await get('7', DID), 403, 'holder_mismatch');
     db.skills = [await skillRow(DID, envelopeFor(OTHER))];
     await refused(await get(HASH, DID), 403, 'holder_mismatch');
   });
 
-  it('no envelope', async () => {
-    db.credentials[7].authorization_envelope = null;
+  // Nothing fills credentials.authorization_envelope, so a value in it was not
+  // put there by an issuer.
+  it('no envelope: a row of `credentials`, whatever its column holds', async () => {
+    await refused(await get('7', DID), 404, 'no_envelope');
+    db.credentials[7].authorization_envelope = envelopeFor(DID);
     await refused(await get('7', DID), 404, 'no_envelope');
   });
 
+  it('no envelope: a skill credential signed without one', async () => {
+    db.skills = [await skillRow(DID, undefined)];
+    await refused(await get(HASH, DID), 404, 'no_envelope');
+  });
+
   it('malformed envelope', async () => {
-    db.credentials[7].authorization_envelope = { validity: { holderBinding: DID } };
-    await refused(await get('7', DID), 422, 'invalid_envelope');
+    db.skills = [await skillRow(DID, { validity: { holderBinding: DID } })];
+    await refused(await get(HASH, DID), 422, 'invalid_envelope');
   });
 
   it('envelope not yet valid', async () => {
     const env = envelopeFor(DID);
     env.validity.issuedAt = new Date(Date.now() + 3600e3).toISOString();
     env.validity.expiresAt = new Date(Date.now() + 7200e3).toISOString();
-    db.credentials[7].authorization_envelope = env;
-    await refused(await get('7', DID), 410, 'inactive_envelope');
+    db.skills = [await skillRow(DID, env)];
+    await refused(await get(HASH, DID), 410, 'inactive_envelope');
   });
 
   it('missing parameters', async () => {

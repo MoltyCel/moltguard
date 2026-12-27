@@ -211,14 +211,15 @@ export async function requireHolderBinding(
 
 // ── Register Public Key (closed) ──
 
-export type KeyRegistrationRefusal = {
-  error: string;
-  status: 400 | 403 | 404 | 410;
-  detail: string;
-  /** The call that does what was asked for, where there is one. */
-  use?: string;
-};
+/**
+ * 403 and 410 concern a registered DID. For those there is a call that does what
+ * was asked for, and the refusal has to name it in `use`.
+ */
+export type KeyRegistrationRefusal =
+  | { error: string; status: 400 | 404; detail: string; use?: undefined }
+  | { error: string; status: 403 | 410; detail: string; use: string };
 
+const FIRST_KEY = 'POST https://api.moltrust.ch/identity/first-key';
 const ROTATE_KEY = 'POST https://api.moltrust.ch/identity/rotate-key';
 
 /**
@@ -230,7 +231,8 @@ const ROTATE_KEY = 'POST https://api.moltrust.ch/identity/rotate-key';
  *
  * First-time registration is closed (E1). An agent with no key on record has
  * nothing to prove possession of, so there is no way to tell the owner from
- * anyone else at this endpoint.
+ * anyone else at this endpoint. /identity/first-key in moltrust-api asks for the
+ * API key of the DID.
  */
 export async function keyRegistrationRefusal(
   did: string,
@@ -259,8 +261,10 @@ export async function keyRegistrationRefusal(
       error: 'first_registration_locked',
       status: 403,
       detail:
-        'First-time key registration is not available at this endpoint (E1). ' +
-        'Register the key through the owner channel that authenticates the DID.',
+        `This endpoint registers no first key. Use ${FIRST_KEY} with the API key of the ` +
+        'agent and a signature by the new key over a challenge from ' +
+        'GET https://api.moltrust.ch/identity/register-challenge.',
+      use: FIRST_KEY,
     };
   }
 

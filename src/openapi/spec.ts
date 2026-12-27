@@ -10,6 +10,12 @@ import type { OpenAPIV3_1 } from 'openapi-types';
 import { signingKid } from '../crypto/credential-keys.js';
 import { AUTHENTICATION, HOLDER_PROOF_FORMAT, howToSign, MOLTRUST_AUDIENCE, NONCE_ONLY_UNTIL } from '../lib/holder-proof.js';
 
+// Of every route that rates a wallet (docs/invariants/wallet-history-read.md).
+const WALLET_UNAVAILABLE = {
+  description: 'wallet_data_unavailable: the history or the balances of the wallet could not be read from Base, so there is '
+    + 'no score and no finding. Not charged; a payment presented with the request can be sent again',
+};
+
 export const spec: OpenAPIV3_1.Document = {
   openapi: '3.1.0',
   info: {
@@ -186,7 +192,7 @@ export const spec: OpenAPIV3_1.Document = {
           service: { type: 'string', enum: ['moltguard'] },
           version: { type: 'string' },
           chain: { type: 'string', example: 'base-<block-number>' },
-          dataSource: { type: 'string', example: 'blockscout+rpc+moltrust' },
+          dataSource: { type: 'string', example: 'ankr+rpc+moltrust' },
           timestamp: { type: 'string', format: 'date-time' },
           pricingTier: { type: 'string', enum: ['paid', 'free-limited', 'sample'] },
           note: { type: 'string' },
@@ -228,8 +234,8 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         properties: {
           balance: { type: 'string', description: 'ETH balance, decimal string' },
-          txCount: { type: 'integer' },
-          uniqueCounterparties: { type: 'integer' },
+          txCount: { type: 'integer', description: 'Exact up to 1000, a lower bound above' },
+          uniqueCounterparties: { type: 'integer', description: 'Among the oldest 100 and the newest 200 transactions' },
           ageSeconds: { type: 'integer' },
           firstTxTimestamp: { type: 'integer', description: 'Unix epoch seconds' },
           recentTxCount30d: { type: 'integer' },
@@ -446,19 +452,17 @@ export const spec: OpenAPIV3_1.Document = {
           authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked. In the answer for a skillHash verified is false then', additionalProperties: true },
           skillHash: { type: 'string' },
           credential: { type: ['object', 'null'], additionalProperties: true },
-          anchor_tx: { type: ['string', 'null'] },
           issuanceDate: { type: ['string', 'null'], format: 'date-time' },
         },
       },
       SkillAnchorResult: {
         type: 'object',
-        description: 'On-chain anchor lookup for a skillHash.',
+        description: 'On-chain anchor lookup for a skillHash. The transaction is on Base mainnet, its calldata is "MolTrust/SkillVC/1 SHA256:<64 hex of the skill hash>".',
         properties: {
           skillHash: { type: 'string' },
-          anchored: { type: 'boolean' },
-          tx: { type: ['string', 'null'] },
-          block: { type: ['integer', 'null'] },
-          network: { type: 'string', example: 'base' },
+          anchored: { type: 'boolean', description: 'false as long as no transaction is mined, and for a hash without a credential' },
+          anchor_tx: { type: ['string', 'null'], description: 'Transaction hash' },
+          anchor_block: { type: ['string', 'null'], description: 'Block number, as a string' },
         },
       },
       AuditChecks: {
@@ -479,6 +483,17 @@ export const spec: OpenAPIV3_1.Document = {
         type: 'object',
         description: 'Issued W3C VC — VerifiedSkillCredential type.',
         additionalProperties: true,
+        properties: {
+          anchor: {
+            type: 'object',
+            description: 'Next to the credential, not part of what is signed. pending: the credential is stored and its anchor transaction follows, usually within minutes; read it with GET /skill/anchor/{skillHash}. failed: the credential was not stored and will not be anchored.',
+            properties: {
+              status: { type: 'string', enum: ['pending', 'failed'] },
+              tx: { type: 'null', description: 'Always null: at issuance there is no transaction yet' },
+              reason: { type: 'string' },
+            },
+          },
+        },
       },
       HolderProof: {
         type: 'object',
@@ -634,7 +649,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
           platform: { type: 'string', enum: ['polymarket'] },
-          linked_did: { type: ['string', 'null'] },
+          linked_did: { type: ['string', 'null'], description: 'DID the wallet is bound to. Null without a binding, and for one made before 2026-12-17, when no proof was asked for' },
           didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
           totalBets: { type: 'integer', description: 'Trades of the whole history' },
@@ -651,7 +666,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           address: { type: 'string', description: 'Wallet address in lower case' },
           platform: { type: 'string', enum: ['polymarket'] },
-          linked_did: { type: ['string', 'null'] },
+          linked_did: { type: ['string', 'null'], description: 'DID the wallet is bound to. Null without a binding, and for one made before 2026-12-17, when no proof was asked for' },
           didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
           predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
           scoreBreakdown: { '$ref': '#/components/schemas/PredictionScoreBreakdown' },
@@ -671,7 +686,7 @@ export const spec: OpenAPIV3_1.Document = {
         } },
       PredictionLeaderboard: { type: 'object', additionalProperties: true, required: ['entries', 'total'],
         properties: {
-          entries: { type: 'array', description: 'Wallets with at least one trade, highest predictionScore first',
+          entries: { type: 'array', description: 'Wallets with at least one trade, highest predictionScore first. A wallet bound to a DID is listed only when the binding was proven by the wallet and by the DID',
             items: { type: 'object', additionalProperties: true,
               required: ['rank', 'address', 'did', 'didRevoked', 'predictionScore', 'totalBets', 'totalVolume', 'netPnl', 'scoreBreakdown', 'lastSynced'],
               properties: {
@@ -693,7 +708,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           marketId: { type: 'string', description: 'The condition id from the path' },
           trackedWallets: { type: 'integer', minimum: 0, maximum: 20, description: 'Wallets registered with MolTrust that traded on this market, at most the 20 with the highest predictionScore. The other fields are computed over these wallets. 0 when none is known' },
-          verifiedWallets: { type: 'integer', description: 'How many of them are bound to a DID that is not revoked' },
+          verifiedWallets: { type: 'integer', description: 'How many of them are bound, with proof of wallet and DID, to a DID that is not revoked. Bindings from before 2026-12-17 carry no proof and do not count' },
           averagePredictionScore: { type: 'integer', minimum: 0, maximum: 100, description: '0 when trackedWallets is 0' },
           positionBreakdown: { type: 'object', required: ['yes', 'no'], description: 'Wallets per side',
             properties: { yes: { type: 'integer' }, no: { type: 'integer' } } },
@@ -701,7 +716,7 @@ export const spec: OpenAPIV3_1.Document = {
           topParticipants: { type: 'array', maxItems: 10, description: 'Highest predictionScore first',
             items: { type: 'object', required: ['address', 'did', 'didRevoked', 'predictionScore', 'position', 'amountIn'], properties: {
               address: { type: 'string' },
-              did: { type: ['string', 'null'] },
+              did: { type: ['string', 'null'], description: 'Null without a proven binding' },
               didRevoked: { '$ref': '#/components/schemas/RevocationNote' },
               predictionScore: { type: 'integer', minimum: 0, maximum: 100 },
               position: { type: ['string', 'null'], description: 'yes is the first outcome of the market, no the second' },
@@ -771,7 +786,7 @@ export const spec: OpenAPIV3_1.Document = {
       GraphStats: { type: 'object', additionalProperties: true, properties: { totalNodes: { type: 'integer' }, totalEdges: { type: 'integer' }, avgDegree: { type: 'number' } } },
       FlagSummary: { type: 'object', additionalProperties: true, properties: { flagId: { type: 'string' }, severity: { type: 'string' }, target: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' } } },
       FlagList: { type: 'array', items: { '$ref': '#/components/schemas/FlagSummary' } },
-      FlagTrackRecord: { type: 'object', additionalProperties: true, properties: { totalFlags: { type: 'integer' }, resolvedCount: { type: 'integer' }, openCount: { type: 'integer' } } },
+      FlagTrackRecord: { type: 'object', additionalProperties: true, properties: { settled_flags: { type: 'integer', description: 'Flags whose market has settled' }, computed_at: { type: 'string', format: 'date-time' } } },
       FlagRecordResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, flagId: { type: 'string' } } },
       AAEEvalResult: { type: 'object', additionalProperties: true, description: 'AAE permission evaluation verdict.',
         properties: { decision: { type: 'string', enum: ['permit','deny','indeterminate'] }, reasons: { type: 'array', items: { type: 'string' } }, constraints: { type: 'object', additionalProperties: true } } },
@@ -799,9 +814,30 @@ export const spec: OpenAPIV3_1.Document = {
         properties: { allowed: { type: 'boolean' }, riskScore: { type: 'integer' }, reasons: { type: 'array', items: { type: 'string' } } } },
       ActionStats: { type: 'object', additionalProperties: true, properties: { totalChecks: { type: 'integer' }, allowed: { type: 'integer' }, denied: { type: 'integer' } } },
       ActionEvents: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { eventId: { type: 'string' }, did: { type: 'string' }, action: { type: 'string' }, timestamp: { type: 'string', format: 'date-time' } } } },
-      WalletAttestResult: { type: 'object', additionalProperties: true,
-        properties: { ok: { type: 'boolean' }, did: { type: 'string' }, address: { type: 'string' }, signature: { type: 'string' },
-          did_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Only in the answer of GET /api/wallet/attest/{did}' } } },
+      WalletAttestation: { type: 'object', additionalProperties: true, description: 'USDC balances of a wallet, read for this request. Not signed.',
+        required: ['wallet', 'did', 'usdc_base', 'usdc_polygon', 'total_usdc', 'skin_in_the_game', 'wallet_score', 'attested_at', 'ttl_minutes'],
+        properties: {
+          wallet: { type: 'string', description: 'The address from the request' },
+          did: { type: ['string', 'null'], description: 'The DID the attestation is stored for. Null when the request named none; nothing is stored then' },
+          usdc_base: { type: 'number', description: 'USDC on Base, rounded to cents' },
+          usdc_polygon: { type: 'number', description: 'USDC.e (0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174) on Polygon, rounded to cents' },
+          total_usdc: { type: 'number', description: 'Sum of both balances, rounded to cents' },
+          skin_in_the_game: { type: 'boolean', description: 'True from a total of 10 USDC' },
+          wallet_score: { type: 'integer', minimum: 0, maximum: 20, description: '2 points per full 50 USDC of the total, at most 20' },
+          attested_at: { type: 'string', format: 'date-time' },
+          ttl_minutes: { type: 'integer', description: 'Minutes after which GET /api/wallet/attest/{did} calls the attestation stale' },
+        } },
+      StoredWalletAttestation: { type: 'object', additionalProperties: true, description: 'The attestation stored for a DID. The balances are not read again. Not signed.',
+        required: ['did', 'wallet', 'total_usdc', 'wallet_score', 'attested_at', 'stale', 'did_revoked'],
+        properties: {
+          did: { type: 'string' },
+          wallet: { type: 'string' },
+          total_usdc: { type: 'string', description: 'Decimal string with two places, for example "0.44". A number in the answer of POST /api/wallet/attest' },
+          wallet_score: { type: 'integer', minimum: 0, maximum: 20 },
+          attested_at: { type: 'string', format: 'date-time', description: 'When the attestation was stored' },
+          stale: { type: 'boolean', description: 'True when attested_at is more than 30 minutes ago' },
+          did_revoked: { '$ref': '#/components/schemas/RevocationNote' },
+        } },
       HackathonRegisterResult: { type: 'object', additionalProperties: true,
         properties: { apiKey: { type: 'string', description: 'Hackathon API key. It does not replace an x402 payment.' }, expiresAt: { type: 'string', format: 'date-time' } } },
       HackathonStats: { type: 'object', additionalProperties: true,
@@ -870,6 +906,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'x402 payment required',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentRequired' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -917,6 +954,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'x402 payment required',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentRequired' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -944,6 +982,7 @@ export const spec: OpenAPIV3_1.Document = {
             description: 'Rate limit exceeded',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/RateLimitError' } } },
           },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -1081,6 +1120,7 @@ export const spec: OpenAPIV3_1.Document = {
           '200': { description: 'Sybil scan result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SybilScanResponse' } } } },
           '400': { description: 'Invalid 0x address', content: { 'application/json': { schema: { '$ref': '#/components/schemas/InvalidAddressError' } } } },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -1248,7 +1288,7 @@ export const spec: OpenAPIV3_1.Document = {
       post: {
         tags: ['skill-verification'],
         summary: 'Issue a VerifiedSkillCredential (paid)',
-        description: 'Premium VC issuance. Anchors hash on-chain (Base L2). Returns W3C VC with Ed25519 JWS proof. Body: authorDID and repositoryUrl, an https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md file); other hosts, redirects off those hosts and names that resolve to non-public addresses are refused with 400. '
+        description: 'Premium VC issuance. Returns W3C VC with Ed25519 JWS proof. The skill hash is anchored on Base L2 after issuance, usually within minutes (GET /skill/anchor/{skillHash}). Body: authorDID and repositoryUrl, an https URL on github.com (repository) or raw.githubusercontent.com (SKILL.md file); other hosts, redirects off those hosts and names that resolve to non-public addresses are refused with 400. '
           + 'Since 2026-12-16 the body also carries proof (HolderProof) for authorDID, and authorDID must equal the author: field of the SKILL.md frontmatter. '
           + 'Without proof 401; a DID the caller cannot sign for 401 or 403; author mismatch 403; no author declared 422. Refusals are not charged.',
         operationId: 'issueSkillVC',
@@ -1261,9 +1301,14 @@ export const spec: OpenAPIV3_1.Document = {
         responses: {
           '201': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VerifiedSkillCredential' } } } },
           '401': { description: 'proof missing, or signature invalid for authorDID' },
-          '403': { description: 'nonce issued for another DID, or authorDID is not the declared author' },
-          '409': { description: 'credential already issued for this skill hash, or nonce already used' },
+          '403': { description: 'nonce issued for another DID, authorDID is not the declared author, or the file did not pass the audit' },
+          '404': { description: 'no SKILL.md in the repository' },
+          '409': { description: 'credential already issued or just being issued for this skill hash, or nonce already used' },
+          '413': { description: 'SKILL.md is over the size limit' },
           '422': { description: 'SKILL.md frontmatter names no author' },
+          '429': { description: 'too many requests in the last hour that ended without a settled payment; Retry-After says when to come back' },
+          '502': { description: 'GitHub could not be reached' },
+          '503': { description: 'the holder proof or the skill could not be checked right now' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         },
       },
@@ -1281,6 +1326,7 @@ export const spec: OpenAPIV3_1.Document = {
           '400': { description: 'address is not a 0x wallet address, or the body carries an authorizationEnvelope (envelope_not_supported, not charged): the credential assesses a wallet and carries no mandate' },
           '403': { description: 'payer_mismatch: the payment did not come from the address the credential is issued to' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          '503': WALLET_UNAVAILABLE,
         },
       },
     },
@@ -1519,6 +1565,10 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/prediction/leaderboard': {
       get: { tags: ['prediction-markets'], summary: 'Prediction track leaderboard (free)', operationId: 'getPredictionLeaderboard',
+        parameters: [
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 } },
+          { name: 'offset', in: 'query', schema: { type: 'integer', default: 0, minimum: 0 } },
+        ],
         responses: {
           '200': { description: 'Leaderboard', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PredictionLeaderboard' } } } },
           '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
@@ -1623,6 +1673,10 @@ export const spec: OpenAPIV3_1.Document = {
     },
     '/api/flags': {
       get: { tags: ['agent-flags'], summary: 'List active anomaly flags', operationId: 'listFlags',
+        parameters: [
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1, minimum: 1 } },
+        ],
         responses: { '200': { description: 'Flag list', content: { 'application/json': { schema: { '$ref': '#/components/schemas/FlagList' } } } } } },
     },
     '/api/flags/record': {
@@ -1631,7 +1685,7 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Recorded', content: { 'application/json': { schema: { '$ref': '#/components/schemas/FlagRecordResult' } } } } } },
     },
     '/api/flags/track-record': {
-      get: { tags: ['agent-flags'], summary: 'Aggregated flag track-record (open vs resolved)', operationId: 'getFlagTrackRecord',
+      get: { tags: ['agent-flags'], summary: 'Number of flags whose market has settled', operationId: 'getFlagTrackRecord',
         responses: { '200': { description: 'Track record', content: { 'application/json': { schema: { '$ref': '#/components/schemas/FlagTrackRecord' } } } } } },
     },
     '/api/flags/{flagId}': {
@@ -1666,8 +1720,27 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Validation verdict', content: { 'application/json': { schema: { '$ref': '#/components/schemas/GovernanceValidateResult' } } } } } },
     },
     '/vc/aae/evaluate': {
-      get: { tags: ['aae-evaluation'], summary: 'Evaluate AAE — GET variant (query-driven)', operationId: 'evaluateAAEGet',
-        responses: { '200': { description: 'AAE evaluation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEvalResult' } } } } } },
+      get: { tags: ['aae-evaluation'], summary: 'Evaluate the envelope of a stored credential (free)', operationId: 'evaluateAAEGet',
+        description: 'Applies the authorization envelope of a stored credential to an action. The credential has to be issued to `did`; the conditions and refusals are those of GET /vc/aae/envelope.',
+        parameters: [
+          { name: 'credentialId', in: 'query', required: true, schema: { type: 'string' },
+            description: 'Skill hash (`sha256:` and 64 hex characters) or row id of a skill credential' },
+          { name: 'did', in: 'query', required: true, schema: { type: 'string' }, description: 'DID of the agent that presents the credential' },
+          { name: 'action', in: 'query', required: true, schema: { type: 'string' } },
+          { name: 'resource', in: 'query', schema: { type: 'string' } },
+          { name: 'amount', in: 'query', schema: { type: 'number', minimum: 0 } },
+          { name: 'jurisdiction', in: 'query', schema: { type: 'string' } },
+          { name: 'counterpartyScore', in: 'query', schema: { type: 'number', minimum: 0, maximum: 100 } },
+        ],
+        responses: {
+          '200': { description: 'AAE evaluation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEvalResult' } } } },
+          '400': { description: 'missing_param, invalid_param', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '403': { description: 'holder_mismatch', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '404': { description: 'credential_not_found, no_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '410': { description: 'credential_revoked, holder_revoked, credential_expired, inactive_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '422': { description: 'credential_unverifiable, invalid_envelope', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+          '503': { description: 'lookup_unavailable', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEnvelopeRefusal' } } } },
+        } },
       post: { tags: ['aae-evaluation'], summary: 'Evaluate AAE — POST variant (body-driven)', operationId: 'evaluateAAEPost',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
         responses: { '200': { description: 'AAE evaluation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/AAEEvalResult' } } } } } },
@@ -1679,7 +1752,7 @@ export const spec: OpenAPIV3_1.Document = {
           + 'It does not prove that the caller controls the DID; use GET /vc/challenge and POST /vc/verify-binding with your own name as `audience` for that.',
         parameters: [
           { name: 'credentialId', in: 'query', required: true, schema: { type: 'string' },
-            description: 'Row number of a credential, or the skill hash (`sha256:` and 64 hex characters) or row id of a skill credential' },
+            description: 'Skill hash (`sha256:` and 64 hex characters) or row id of a skill credential. The row number of a credential from moltrust-api is accepted; those carry no envelope.' },
           { name: 'did', in: 'query', required: true, schema: { type: 'string' }, description: 'DID of the agent that presents the credential' },
         ],
         responses: {
@@ -1703,13 +1776,16 @@ export const spec: OpenAPIV3_1.Document = {
           + '`proof: { nonce, signatureB64url }` signed with the key registered for the DID (HolderProof), and `walletSignature` (EIP-191 personal_sign by `wallet`) over '
           + '"MolTrust prediction wallet v1\\naction: attest\\naddress: <wallet lowercase>\\ndid: <did>\\nnonce: <nonce>". Missing or invalid proofs: 4xx, nothing stored.',
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-        responses: { '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } } } },
+        responses: {
+          '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestation' } } } },
+          '503': { description: 'balance_unavailable: the balance could not be read on every chain, so no score is given and nothing is stored. A stored attestation stays as it was' },
+        } },
     },
     '/api/wallet/attest/{did}': {
       get: { tags: ['attestation-and-hackathon'], summary: 'Look up wallet attestation by DID', operationId: 'getWalletAttestation',
         parameters: [{ name: 'did', in: 'path', required: true, schema: { type: 'string' } }],
         responses: {
-          '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/WalletAttestResult' } } } },
+          '200': { description: 'Attestation', content: { 'application/json': { schema: { '$ref': '#/components/schemas/StoredWalletAttestation' } } } },
           '503': { description: 'revocation_status_unavailable: the registry could not be asked whether the DID is revoked, so no rating is given' },
         } },
     },

@@ -361,6 +361,20 @@ export function resolveAAE(
   return aae;
 }
 
+/**
+ * Why resolveAAE() would refuse this envelope from the caller, or null. For a
+ * route that has to know before it takes a payment.
+ */
+export function envelopeRefusal(provided: unknown, ttl: number): WideningError | null {
+  try {
+    resolveAAE('did:web:moltrust.ch', 'did:web:moltrust.ch', provided as Partial<AAE>, ttl);
+    return null;
+  } catch (e) {
+    if (e instanceof WideningError) return e;
+    throw e;
+  }
+}
+
 export function validateAAE(aae: unknown): ValidationResult {
   return validate(aae);
 }

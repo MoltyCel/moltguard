@@ -19,7 +19,7 @@ import {
 export const USDC_DECIMALS = 6;
 
 /** Clock skew tolerated on validAfter/validBefore, in seconds. */
-const CLOCK_SKEW_SECONDS = 60;
+export const CLOCK_SKEW_SECONDS = 60;
 
 export interface Eip3009Authorization {
   from: string;
@@ -106,6 +106,9 @@ export function checkAuthorization(
   recipient: string,
   expectedNetwork: string,
   nowSeconds: number = Math.floor(Date.now() / 1000),
+  // For a payment we may already have taken: whether it could still be
+  // submitted has no bearing on the answer it paid for.
+  ignoreExpiry = false,
 ): AuthorizationCheck {
   const payload = decoded as ExactEvmPayload;
 
@@ -238,7 +241,7 @@ export function checkAuthorization(
   // The facilitator needs time to land the transaction. An authorization that
   // expires while it is in flight settles as a revert, and the gas for that
   // revert is spent before anyone finds out.
-  if (validBefore <= now + BigInt(CLOCK_SKEW_SECONDS)) {
+  if (!ignoreExpiry && validBefore <= now + BigInt(CLOCK_SKEW_SECONDS)) {
     return {
       ok: false,
       reason: 'authorization_expired',

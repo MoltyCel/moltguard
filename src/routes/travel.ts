@@ -9,7 +9,7 @@ import {
   issueTravelAgentVC,
 } from '../services/travel.js';
 import { disabled, OFF } from '../lib/disabled.js';
-import { AGENT_CREDENTIAL_RANGES, firstRangeError } from '../lib/request-values.js';
+import { travelIssueRequest } from '../lib/issuance-request.js';
 
 const app = new Hono();
 
@@ -90,65 +90,24 @@ app.post('/travel/verify', async (c) => {
 
 // Free (early access): issue a TravelAgentCredential
 app.post('/vc/travel-agent/issue', async (c) => {
-  const body = await c.req.json().catch(() => ({}));
-  const {
-    agentDID,
-    principalDID,
-    delegationChain,
-    spendLimit = 5000,
-    currency = 'USDC',
-    validDays = 30,
-    segments = null,
-    cabinClass = null,
-    travelers = [],
-    hotelMaxStarRating = 5,
-    advanceBookingDays = 90,
-    allowedMerchants = null,
-    allowedDestinations = null,
-    maxTransactionsPerDay = 10,
-    trustLevel = 'verified',
-    authorizationEnvelope,
-    proof,
-  } = body;
-
-  if (!agentDID || typeof agentDID !== 'string') {
-    return c.json({ error: 'missing_field', message: 'agentDID is required' }, 400);
-  }
-  if (!principalDID || typeof principalDID !== 'string') {
-    return c.json({ error: 'missing_field', message: 'principalDID is required' }, 400);
-  }
-  if (typeof spendLimit !== 'number' || !Number.isFinite(spendLimit) || spendLimit <= 0) {
-    return c.json({ error: 'invalid_field', message: 'spendLimit must be a positive finite number' }, 400);
-  }
-  // Every number below is signed into the credential, so its type is checked
-  // before its range: `{} < 1` and `{} > 90` are both false (class K4).
-  const bad = firstRangeError(
-    { validDays, maxTransactionsPerDay, hotelMaxStarRating, advanceBookingDays },
-    AGENT_CREDENTIAL_RANGES);
-  if (bad) return c.json({ error: 'invalid_field', message: bad }, 400);
-  if (!Array.isArray(travelers) || travelers.length === 0) {
-    return c.json({ error: 'missing_field', message: 'travelers array is required (at least one traveler)' }, 400);
-  }
-  if (!['basic', 'verified', 'premium'].includes(trustLevel)) {
-    return c.json({ error: 'invalid_field', message: 'trustLevel must be basic, verified, or premium' }, 400);
-  }
+  // A paid request has passed the same checks before x402 settled it
+  // (middleware/issuance-proof.ts). A new check on the body goes into
+  // travelIssueRequest(), not in here: here it would run after the payment.
+  const request = travelIssueRequest(await c.req.json().catch(() => null));
+  if (!request.ok) return c.json(request.problem, 400);
+  const { proof, ...terms } = request.value;
 
   // agentDID, principalDID and spendLimit come straight from the body, and the
   // response is signed with MoltGuard's real key. Without proof that the caller
   // holds the key registered for agentDID, anyone could have a credential minted
   // for a foreign agent with arbitrary limits. Payment is not identity: the x402
   // price gates cost, not ownership.
-  const pop = await requireHolderBinding(agentDID, proof, '/vc/travel-agent/issue');
+  const pop = await requireHolderBinding(terms.agentDID, proof, '/vc/travel-agent/issue');
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }
 
-  const credential = await issueTravelAgentVC({
-    agentDID, principalDID, delegationChain, spendLimit, currency,
-    validDays, segments, cabinClass, travelers, hotelMaxStarRating,
-    advanceBookingDays, allowedMerchants, allowedDestinations,
-    maxTransactionsPerDay, trustLevel, authorizationEnvelope,
-  });
+  const credential = await issueTravelAgentVC(terms);
 
   return c.json(credential, 201);
 });

@@ -29,6 +29,8 @@ vi.mock('viem', async (importOriginal) => {
         return r && typeof r === 'object' && !('blockNumber' in r) ? { ...r, blockNumber: 1n } : r;
       },
       getBlock: (args: unknown) => getBlock(args),
+      // authorizationState: the nonce is unused on the chain.
+      readContract: async () => false,
     }),
   };
 });
@@ -61,6 +63,7 @@ function receiptHeader(payload: Record<string, unknown>): string {
 /** claimed = whether the replay-store INSERT wins */
 function installQuery(claimed = true) {
   queryMock.mockImplementation(async (text: string) => {
+    if (text.includes('FROM x402_authorizations a')) return { rows: [], rowCount: 0 }; // never seen before
     if (text.includes('CREATE TABLE IF NOT EXISTS x402_receipts')) return { rows: [], rowCount: 0 };
     if (text.includes('CREATE TABLE IF NOT EXISTS x402_authorizations')) return { rows: [], rowCount: 0 };
     if (text.includes('INSERT INTO x402_authorizations')) return { rows: [], rowCount: 1 };
@@ -435,7 +438,7 @@ describe('EIP-3009 settlement', () => {
       String(c[0]).includes('DELETE FROM x402_authorizations'),
     );
     expect(releases).toHaveLength(0);
-    const bind = queryMock.mock.calls.find((c) => String(c[0]).includes('UPDATE x402_authorizations'));
+    const bind = queryMock.mock.calls.find((c) => String(c[0]).includes('tx_hash = $3'));
     expect(bind?.[1]).toEqual(['0x' + 'ab'.repeat(32), PAYER.toLowerCase(), SETTLED_TX]);
   });
 
@@ -452,34 +455,37 @@ describe('EIP-3009 settlement', () => {
     if (!result.ok) expect(result.reason).toBe('insufficient_payment');
   });
 
-  it('reports an unreachable facilitator as 402, never as a server error', async () => {
+  const releases = () => queryMock.mock.calls.filter((c) => String(c[0]).includes('DELETE FROM x402_authorizations'));
+
+  it('keeps the nonce when the facilitator does not say what happened', async () => {
     settleMock.mockResolvedValue({
       ok: false,
       reason: 'facilitator_unavailable',
       detail: 'timeout',
       unreachable: true,
+      unknown: true,
     });
 
     const result = await verifyPayment(authHeader(), 0.05, '/api/agent/score', WALLET);
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe('facilitator_unavailable');
+    if (!result.ok) expect(result.reason).toBe('settlement_unknown');
+    expect(releases()).toHaveLength(0);
   });
 
-  it('frees the nonce when settlement fails, so the payer can retry', async () => {
+  it('frees the nonce when the facilitator refuses, so the payer can retry', async () => {
     settleMock.mockResolvedValue({
       ok: false,
-      reason: 'facilitator_unavailable',
-      detail: 'timeout',
+      reason: 'facilitator_auth_failed',
+      detail: 'credentials',
       unreachable: true,
+      unknown: false,
     });
 
-    await verifyPayment(authHeader(), 0.05, '/api/agent/score', WALLET);
+    const result = await verifyPayment(authHeader(), 0.05, '/api/agent/score', WALLET);
 
-    const releases = queryMock.mock.calls.filter((c) =>
-      String(c[0]).includes('DELETE FROM x402_authorizations'),
-    );
-    expect(releases).toHaveLength(1);
+    if (!result.ok) expect(result.reason).toBe('facilitator_auth_failed');
+    expect(releases()).toHaveLength(1);
   });
 
   it('refuses a nonce that has already been used', async () => {

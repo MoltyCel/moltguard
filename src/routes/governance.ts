@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import pool from '../services/db.js';
 import { createJWS } from '../services/credential.js';
+import { envelopeHeldBy } from '../services/envelope-lookup.js';
 import { SIGNAL_TYPE_V2, ATTESTATION_VERSION_CURRENT } from '../services/attestation.js';
 import { disabled, OFF } from '../lib/disabled.js';
 import { pathSegment } from '../lib/outbound-url.js';
@@ -168,20 +169,14 @@ export async function fetchTrustScore(did: string): Promise<TrustScoreResult> {
   return { status: 'unreachable', reason: `scoring endpoint returned HTTP ${resp.status}` };
 }
 
+/** Stands in for an envelope that is in force and must not be used: every scope denied, no spend. */
+const GRANTS_NOTHING = { mandate: { deniedActions: ['*'] } };
+
+/** The envelope the agent acts under, or null if it holds none and the score decides. */
 async function fetchAAE(did: string): Promise<any | null> {
-  const client = await pool.connect();
-  try {
-    const { rows } = await client.query(
-      `SELECT authorization_envelope FROM credentials
-       WHERE subject_did = $1 AND revoked = false
-       AND authorization_envelope IS NOT NULL
-       ORDER BY issued_at DESC LIMIT 1`,
-      [did]
-    );
-    return rows.length > 0 ? rows[0].authorization_envelope : null;
-  } finally {
-    client.release();
-  }
+  const held = await envelopeHeldBy(did);
+  if (held === null) return null;
+  return held.ok ? held.authorizationEnvelope : GRANTS_NOTHING;
 }
 
 /**

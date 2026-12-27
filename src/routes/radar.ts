@@ -13,6 +13,7 @@
 //
 // Align Hono import + signer import to the neighbouring routes (prediction.ts, market.ts).
 
+import { pageLimit } from '../lib/paging.js'
 import { staleRadar } from '../lib/radar-fresh.js'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
@@ -108,8 +109,7 @@ const SORT_KEYS = { wallets: 'identifiedWallets', net: 'netSize', value: 'curren
 // GET /radar/clusters  (FREE) — markets dominated by a single operator cluster
 routes.get('/clusters', async (c: Context) => {
   const store = await loadStore()
-  const askedLimit = parseInt(c.req.query('limit') ?? '', 10)
-  const limit = askedLimit >= 1 ? Math.min(askedLimit, 100) : 20 // NaN is not >= 1
+  const limit = pageLimit(c.req.query('limit'))
   const minW = parseInt(c.req.query('min_wallets') ?? '5', 10) || 5
   const asked = c.req.query('sort') ?? 'wallets'
   const sort = (Object.hasOwn(SORT_KEYS, asked) ? asked : 'wallets') as keyof typeof SORT_KEYS

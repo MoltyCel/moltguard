@@ -45,6 +45,7 @@ const { createX402Middleware } = await import('./x402.js');
 const { issuanceProofPrecheck } = await import('./issuance-proof.js');
 const { requireHolderBinding } = await import('../services/challenge.js');
 const { predictionWalletMessage } = await import('../services/wallet-proof.js');
+const { setSkillTransport } = await import('../services/skillFetch.js');
 
 function makeKeypair() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -126,7 +127,17 @@ async function payment(path: string): Promise<string> {
 
 const pad = (a: string) => '0x' + '0'.repeat(24) + a.slice(2).toLowerCase();
 
+// The SKILL.md the precheck reads, by the subject of these requests.
+setSkillTransport({
+  resolve: async () => [{ address: '140.82.121.3', family: 4 }],
+  send: async () => ({
+    status: 200, location: null,
+    body: `---\nname: s\ndescription: d\nlicense: MIT\nauthor: ${SUBJECT}\n---\n# S\n`,
+  }),
+});
+
 beforeEach(() => {
+  vi.stubGlobal('fetch', async () => { throw new Error('no network in this test'); });
   handlerRuns = 0;
   settledBeforeHandler = null;
   nonceUpdates = 0;
@@ -165,8 +176,15 @@ const ROUTES = [
   { path: '/vc/travel-agent/issue', field: 'agentDID' },
 ];
 
+/** What each route needs besides its subject; without it the body is refused before the proof is read. */
+const REST: Record<string, Record<string, unknown>> = {
+  '/vc/skill/issue': { repositoryUrl: 'https://github.com/example/skill' },
+  '/vc/buyer-agent/issue': { humanDID: 'did:web:human.example' },
+  '/vc/travel-agent/issue': { principalDID: 'did:web:principal.example', travelers: [{ name: 'A' }] },
+};
+
 async function body(path: string, field: string, proof: unknown, extra: Record<string, unknown> = {}) {
-  const b: Record<string, unknown> = { [field]: SUBJECT, ...extra };
+  const b: Record<string, unknown> = { [field]: SUBJECT, ...REST[path], ...extra };
   if (proof !== undefined) b.proof = proof;
   if (path === '/vc/prediction/issue') {
     b.address = predictionWallet.address;
