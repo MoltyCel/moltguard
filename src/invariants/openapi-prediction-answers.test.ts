@@ -56,7 +56,7 @@ vi.mock('../services/db.js', () => ({
       }
       return rows([wallets.get(p[0])!]);
     }
-    if (sql.includes('SET linked_did')) { own!.linked_did = p[1]; return rows([own!]); }
+    if (sql.includes('SET linked_did')) { Object.assign(own!, { linked_did: p[1], linked_at: new Date() }); return rows([own!]); }
     if (/UPDATE prediction_wallets SET\s+total_bets/.test(sql)) {
       Object.assign(own!, { total_bets: p[1], total_volume: String(p[2]), net_pnl: String(p[3]),
         prediction_score: p[4], score_breakdown: JSON.parse(p[5]), last_synced: new Date() });

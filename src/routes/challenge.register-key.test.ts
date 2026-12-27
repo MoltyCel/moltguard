@@ -4,7 +4,8 @@
 // was a second way next to POST /identity/rotate-key in moltrust-api, and it
 // left no row in agent_key_history and raised no key_rotated event, so the
 // retired key vanished from the DID document (ops FIX-REGISTERKEY-1223).
-// First-time registration stays closed (E1).
+// First-time registration stays closed (E1). Both refusals name the call that
+// does what was asked for (ops GUARD-ERSTSCHLUESSEL-HINWEIS-1225).
 //
 // The requests go through the route. The signatures are real Ed25519; the
 // database is stubbed and records every write.
@@ -108,27 +109,35 @@ describe('a DID with a key on record: 410, and the answer names /identity/rotate
   });
 });
 
-describe('what stays as it was', () => {
-  it('no key on record: first-time registration is locked (E1)', async () => {
-    world.key = null;
-    const r = await registerKey({ did: DID, publicKeyHex: next.publicKeyHex });
-    expect(r.status).toBe(403);
-    expect(r.body.error).toBe('first_registration_locked');
-    expect(r.body).not.toHaveProperty('use');
-    expect(writes).toEqual([]);
-  });
+describe('a DID without a key on record: 403, and the answer names /identity/first-key', () => {
+  for (const [name, key] of [['null', null], ['an empty string', '']] as const) {
+    it(`the column holds ${name}`, async () => {
+      world.key = key;
+      const r = await registerKey({ did: DID, publicKeyHex: next.publicKeyHex });
+      expect(r.status).toBe(403);
+      expect(r.body.error).toBe('first_registration_locked');
+      expect(r.body.use).toBe('POST https://api.moltrust.ch/identity/first-key');
+      expect(r.body.message).toContain('/identity/first-key');
+      expect(r.body.message).toContain('/identity/register-challenge');
+      expect(writes).toEqual([]);
+    });
+  }
+});
 
+describe('no other call would help: no `use`', () => {
   it('an unknown DID: 404', async () => {
     world.key = undefined;
     const r = await registerKey({ did: DID, publicKeyHex: next.publicKeyHex });
     expect(r.status).toBe(404);
     expect(r.body.error).toBe('did_not_found');
+    expect(r.body).not.toHaveProperty('use');
   });
 
   it('a malformed key: 400 before the database is asked', async () => {
     const r = await registerKey({ did: DID, publicKeyHex: 'not-hex' });
     expect(r.status).toBe(400);
     expect(r.body.error).toBe('invalid_public_key');
+    expect(r.body).not.toHaveProperty('use');
     expect(queries).toEqual([]);
   });
 

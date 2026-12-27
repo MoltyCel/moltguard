@@ -198,12 +198,8 @@ export async function verifyShoppingTransaction(req: VerifyRequest): Promise<Ver
   let guardScore = 50; // default if DID is not an address
   const addressMatch = agentDID.match(/0x[a-fA-F0-9]{40}/);
   if (addressMatch && isValidAddress(addressMatch[0])) {
-    try {
-      const scoreResult = await calculateAgentScore(addressMatch[0] as Address);
-      guardScore = scoreResult.score;
-    } catch {
-      // Score lookup failed, use default
-    }
+    // Throws when the wallet cannot be read: 503, and no receipt on a made-up 50.
+    guardScore = (await calculateAgentScore(addressMatch[0] as Address)).score;
   }
 
   // 10. Decision based on trust score

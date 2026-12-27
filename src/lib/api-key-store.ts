@@ -6,6 +6,9 @@
  * `sha256:` plus the unpadded base64url SHA-256 of the key, or, in a row that
  * was not converted yet, the key itself. Same rule as app/api_key_store.py
  * there; both test suites carry the same vector.
+ *
+ * The keys this service issues itself, for a brand and for a hackathon, are
+ * stored in the same form (docs/invariants/stored-keys-digest.md).
  */
 import { createHash } from 'node:crypto';
 

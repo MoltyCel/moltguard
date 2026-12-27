@@ -6,7 +6,7 @@ import { polygon } from "viem/chains";
 import pool from "../services/db.js";
 import { requireHolderBinding } from "../services/challenge.js";
 import { verifyPredictionWalletSignature } from "../services/wallet-proof.js";
-import { internalError } from "../lib/internal-error.js";
+import { internalError, logInternal } from "../lib/internal-error.js";
 import { BASE } from "../network.js";
 import { REVOCATION_UNAVAILABLE, revocationOf, type Revocation } from "../services/revocation.js";
 
@@ -27,16 +27,16 @@ const USDC_POLYGON = "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174" as const;
 const baseClient = createPublicClient({ chain: base, transport: http("https://1rpc.io/base") });
 const polyClient = createPublicClient({ chain: polygon, transport: http("https://1rpc.io/matic") });
 
+/** Throws when the chain cannot be read. */
 async function getUsdcBalance(client: any, contract: Address, wallet: Address): Promise<number> {
-  try {
-    const balance = await client.readContract({
-      address: contract, abi: USDC_ABI, functionName: "balanceOf", args: [wallet],
-    });
-    return Number(balance) / 1e6;
-  } catch {
-    return 0;
-  }
+  const balance = await client.readContract({
+    address: contract, abi: USDC_ABI, functionName: "balanceOf", args: [wallet],
+  });
+  return Number(balance) / 1e6;
 }
+
+const BALANCE_UNAVAILABLE = "The USDC balance could not be read on every chain, so no score is given and nothing is stored. "
+  + "Try again later. With a did, sign a new challenge: the nonce of this request is used up.";
 
 // POST /api/wallet/attest — Multi-chain wallet attestation
 app.post("/api/wallet/attest", async (c) => {
@@ -66,12 +66,19 @@ app.post("/api/wallet/attest", async (c) => {
     }
   }
 
+  let baseBalance: number, polyBalance: number;
   try {
-    const [baseBalance, polyBalance] = await Promise.all([
+    [baseBalance, polyBalance] = await Promise.all([
       getUsdcBalance(baseClient, USDC_BASE, wallet as Address),
       getUsdcBalance(polyClient, USDC_POLYGON, wallet as Address),
     ]);
+  } catch (e) {
+    // docs/invariants/wallet-balance-read.md: an unreadable chain is not an empty wallet.
+    const id = logInternal('wallet/attest balance', e);
+    return c.json({ error: "balance_unavailable", message: `${BALANCE_UNAVAILABLE} Reference: ${id}` }, 503);
+  }
 
+  try {
     const total = baseBalance + polyBalance;
     const skin_in_the_game = total >= 10;
     const wallet_score = Math.min(20, Math.floor(total / 50) * 2);

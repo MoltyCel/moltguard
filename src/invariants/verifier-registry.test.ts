@@ -91,7 +91,7 @@ export const REGISTRY: Entry[] = [
       amount: 'compared:asking price',
       recipient: 'compared:usdcPaidTo',
       age: 'compared:block timestamp within TRANSFER_MAX_AGE_SECONDS',
-      payer: 'compared:Transfer from, when the receipt names a payer',
+      payer: 'compared:Transfer from, when the receipt names a payer or the route expects one',
       requester: 'leave:the chain names the payer, not the HTTP caller; one transfer pays for one request',
       purpose: 'leave:a transfer carries no purpose; x402_receipts makes it single use across deposit and x402',
     },
@@ -102,7 +102,7 @@ export const REGISTRY: Entry[] = [
     trusted: { from: 'signed', to: 'signed', value: 'signed', validAfter: 'signed', validBefore: 'signed', nonce: 'signed' },
   },
   {
-    id: 'x402-authorization-precheck', file: 'src/services/x402-verify.ts', fn: 'precheckAuthorization',
+    id: 'x402-authorization-open', file: 'src/services/x402-verify.ts', fn: 'openPayment',
     signed: EIP3009,
     trusted: {
       from: 'signed',
@@ -110,6 +110,17 @@ export const REGISTRY: Entry[] = [
       value: 'compared:asking price (checkAuthorization)',
       validBefore: 'compared:now (checkAuthorization)',
       nonce: 'compared:x402_authorizations, single use',
+    },
+  },
+  {
+    id: 'x402-repeat', file: 'src/services/x402-verify.ts', fn: 'findRepeat',
+    signed: EIP3009,
+    trusted: {
+      from: 'signed',
+      to: 'compared:recipient (checkAuthorization)',
+      nonce: 'compared:x402_authorizations, same payer and same request',
+      // Not signed, and not on the chain either.
+      paymentId: 'compared:x402_authorizations, scoped to payer and route',
     },
   },
 
@@ -205,6 +216,15 @@ export const REGISTRY: Entry[] = [
     trusted: {
       did: 'compared:checkHolderProof (key on record for the subject DID)',
       address: 'signed',
+      nonce: 'compared:checkHolderProof (unused challenge of this DID)',
+    },
+  },
+  {
+    // The same proof once more, after the SKILL.md has been read and before settlement.
+    id: 'issuance-skill-file', file: 'src/middleware/issuance-proof.ts', fn: 'issueForSkillFile',
+    signed: [],
+    trusted: {
+      did: 'compared:checkHolderProof (key on record for the subject DID) and the author the SKILL.md names',
       nonce: 'compared:checkHolderProof (unused challenge of this DID)',
     },
   },

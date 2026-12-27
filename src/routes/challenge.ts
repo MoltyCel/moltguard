@@ -82,7 +82,8 @@ app.post('/verify-binding', async (c) => {
 // POST /vc/register-key — Closed. Sets no key and replaces none.
 //
 // A DID with a key on record: 410, use POST /identity/rotate-key in
-// moltrust-api. A DID without one: 403, first-time registration is locked (E1).
+// moltrust-api. A DID without one: 403, first-time registration is locked (E1),
+// use POST /identity/first-key in moltrust-api.
 app.post('/register-key', async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
   const { did, publicKeyHex } = body;

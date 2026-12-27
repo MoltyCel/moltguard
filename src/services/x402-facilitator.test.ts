@@ -37,8 +37,10 @@ describe('settle error reporting', () => {
       expect(result.reason).toBe('settlement_rejected');
       expect(result.detail).toContain('No facilitator registered');
       expect(result.detail).not.toBe('unexpected_error');
-      // A 5xx that names a cause is a decision, not an outage.
+      // A 5xx that names a cause is a decision, not an outage. When it broke,
+      // before or after the money moved, it does not say.
       expect(result.unreachable).toBe(false);
+      expect(result.unknown).toBe(true);
     }
   });
 
@@ -50,7 +52,10 @@ describe('settle error reporting', () => {
     const result = await settle({}, {});
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.detail).toBe('insufficient_funds');
+    if (!result.ok) {
+      expect(result.detail).toBe('insufficient_funds');
+      expect(result.unknown).toBe(false);
+    }
   });
 
   it('names a credential rejection instead of blaming the facilitator', async () => {
@@ -65,6 +70,7 @@ describe('settle error reporting', () => {
     if (!result.ok) {
       expect(result.reason).toBe('facilitator_auth_failed');
       expect(result.detail).toContain('credentials');
+      expect(result.unknown).toBe(false);
     }
   });
 
@@ -104,6 +110,18 @@ describe('settle error reporting', () => {
       expect(result.reason).toBe('facilitator_unavailable');
       expect(result.unreachable).toBe(true);
     }
+  });
+
+  // Only the chain knows then (docs/invariants/settlement-outcome-unknown.md).
+  it.each([
+    ['no connection', () => Promise.reject(new Error('ECONNRESET'))],
+    ['a 5xx without a reason', async () => jsonResponse(503, {})],
+    ['a body that is not JSON', async () => ({ status: 200, json: async () => { throw new Error('not json'); } }) as unknown as Response],
+    ['a 200 that says nothing', async () => jsonResponse(200, {})],
+    ['a failure that names a transaction', async () => jsonResponse(200, { success: false, errorReason: 'timed_out', transaction: `0x${'33'.repeat(32)}` })],
+  ])('leaves the outcome open: %s', async (_name, reply) => {
+    fetchMock.mockImplementation(reply);
+    expect(await settle({}, {})).toMatchObject({ ok: false, unknown: true });
   });
 
   it('returns the settled hash in lowercase', async () => {

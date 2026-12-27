@@ -15,7 +15,7 @@ const { signJWT } = await import('../middleware/auth.js');
 const record = (headers: Record<string, string> = {}) => flags.request('/api/flags/record', {
   method: 'POST',
   headers: { 'content-type': 'application/json', ...headers },
-  body: JSON.stringify({ market_id: 'm1', anomaly_score: 0.9 }),
+  body: JSON.stringify({ market_id: '5765055', anomaly_score: 0.9 }),
 });
 
 beforeEach(() => { query.mockClear(); connect.mockClear(); });
