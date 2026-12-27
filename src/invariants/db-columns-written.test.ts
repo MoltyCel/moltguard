@@ -52,20 +52,19 @@ const WRITTEN_ELSEWHERE: Columns = {
   ip_geo_cache: { ip_prefix: API + 'main.py', ip_org: API + 'main.py', ip_country: API + 'main.py' },
   outcome_records: {
     flag_id: 'moltrust-api agents/outcome_tracker.py',
-    flag_score_contribution: 'moltrust-api agents/outcome_tracker.py',
     price_at_settlement: 'moltrust-api agents/outcome_tracker.py',
-    price_movement_pct: 'moltrust-api agents/outcome_tracker.py',
     settled_at: 'moltrust-api agents/outcome_tracker.py',
     settlement_outcome: 'moltrust-api agents/outcome_tracker.py',
-    verdict: 'moltrust-api agents/outcome_tracker.py',
   },
   resellers: { id: DEFAULT, created_at: DEFAULT },
-  skill_credentials: { issued_at: DEFAULT },
+  skill_credentials: {
+    issued_at: DEFAULT,
+    anchor_tx: API + 'skill_anchor.py', anchor_block: API + 'skill_anchor.py',
+  },
   trust_score_cache: { did: API + 'swarm/trust_score.py' },
   vc_challenges: { id: DEFAULT },
   x402_authorizations: { seen_at: DEFAULT },
   x402_free_calls: { id: DEFAULT, ts: DEFAULT },
-  x402_receipts: { seen_at: DEFAULT },
 };
 
 // Reads without a writer that this check found on 2026-12-23 and that are still
