@@ -8,7 +8,8 @@
 --
 --   sudo -u postgres psql -d moltstack -v ON_ERROR_STOP=1 -1 -f ops/account/moltguard_role.sql
 --
--- The file can run again at any time: it takes every right back first and grants
+-- It names columns of migrations/2026-12-25_brand_domain_proof.sql, so that file
+-- comes first. The file can run again at any time: it takes every right back first and grants
 -- the list below. It ends with an error, and changes nothing, if the role could
 -- reach a table that is not on the list.
 --
@@ -52,7 +53,8 @@ GRANT SELECT, INSERT, DELETE, UPDATE (used) ON vc_challenges TO moltguard;
 GRANT SELECT, INSERT, UPDATE ON wallet_attestations TO moltguard;
 
 -- MoltGuard's own products.
-GRANT SELECT, INSERT ON brands TO moltguard;
+GRANT SELECT, INSERT, UPDATE (domain_challenge, domain_challenge_expires_at, domain_checked_at,
+  proven_domain, domain_proof_method, domain_proven_at, domain_proof_expires_at) ON brands TO moltguard;
 GRANT SELECT, INSERT ON products TO moltguard;
 GRANT SELECT, INSERT ON resellers TO moltguard;
 GRANT SELECT, INSERT ON flag_records TO moltguard;

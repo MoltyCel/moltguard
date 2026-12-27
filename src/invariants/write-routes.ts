@@ -41,16 +41,18 @@ export const WRITE_ROUTES: Record<string, WriteEntry> = {
   'POST /vc/buyer-agent/issue': { class: 'A', auth: ['requireHolderBinding'] },
   'POST /vc/skill/issue': { class: 'A', auth: ['requireHolderBinding'] },
   'POST /vc/travel-agent/issue': { class: 'A', auth: ['requireHolderBinding'] },
+  'POST /salesguard/brand/domain/challenge': { class: 'A', auth: ['authenticateBrand'] },
+  'POST /salesguard/brand/domain/verify': { class: 'A', auth: ['authenticateBrand'] },
   'POST /salesguard/reseller/authorize': { class: 'A', auth: ['authenticateBrand', 'skusNotOwnedByBrand'] },
 
   // C-public
   'POST /salesguard/brand/register': {
     class: 'C-public',
-    reason: 'self-registration of a brand name; every credential and answer says brandVerified false (docs/invariants/salesguard-brand-mark.md)',
+    reason: 'self-registration of a brand name; credentials and answers say brandVerified false until the domain is proven (docs/invariants/salesguard-brand-mark.md)',
   },
   'POST /salesguard/product/register': {
     class: 'C-public', evidence: ['authenticateBrand'],
-    reason: 'behind the brand key; an ID belongs to the brand that registered it first, and the credential says brandVerified false',
+    reason: 'behind the brand key; each brand has its own IDs, and the credential says whether the brand is proven',
   },
   'POST /hackathon/register': {
     class: 'C-public', evidence: ['hackathonRegistrationEnabled'],

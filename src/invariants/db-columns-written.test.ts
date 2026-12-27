@@ -56,6 +56,7 @@ const WRITTEN_ELSEWHERE: Columns = {
     settled_at: 'moltrust-api agents/outcome_tracker.py',
     settlement_outcome: 'moltrust-api agents/outcome_tracker.py',
   },
+  products: { id: DEFAULT, created_at: DEFAULT },
   resellers: { id: DEFAULT, created_at: DEFAULT },
   skill_credentials: {
     issued_at: DEFAULT,
@@ -157,7 +158,8 @@ function parse(raw: string): Parsed {
   const own = new Set([...sql.matchAll(/\bas\s+([a-z_]\w*)/g)].map((m) => m[1]));
   const tables = [...new Set(aliases.values())].filter((t) => !steps.has(t));
   const reads: Parsed['reads'] = [];
-  for (const m of sql.matchAll(/(?<![\w.])(?:([a-z_]\w*)\s*\.\s*)?([a-z_]\w*|\*)(?!\w|\s*\(|\s*\.)/g)) {
+  // A name before `(` is a function, one before `=>` an argument of a function.
+  for (const m of sql.matchAll(/(?<![\w.])(?:([a-z_]\w*)\s*\.\s*)?([a-z_]\w*|\*)(?!\w|\s*\(|\s*\.|\s*=>)/g)) {
     const [, alias, column] = m;
     if (column === '*' || alias === 'excluded') continue;
     if (alias && steps.has(aliases.get(alias) ?? alias)) {
@@ -213,6 +215,7 @@ const SILENT: Record<string, string> = {
   'filled by an upsert': "q('INSERT INTO notes (id) VALUES ($1) ON CONFLICT (id) DO UPDATE SET seen = EXCLUDED.seen'); q('SELECT seen FROM notes');",
   'filled by an UPDATE with an alias': "q('UPDATE notes n SET seen = TRUE WHERE n.id = $1'); q('SELECT seen FROM notes');",
   'a filled column out of a WITH step': "q('WITH a AS (SELECT * FROM notes), b AS (SELECT count(*) AS n FROM a) SELECT a.body, b.n FROM a, b');",
+  'a named argument': "q('SELECT body FROM notes WHERE id > now() - make_interval(days => $1)');",
   'an output name': "q('SELECT count(*)::int AS total FROM notes ORDER BY total');",
   'a value that looks like a column': "q(\"SELECT body FROM notes WHERE body = 'envelope'\");",
   'text that is no SQL': "log('selecting the envelope from the list');",

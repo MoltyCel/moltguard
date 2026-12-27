@@ -85,6 +85,7 @@ describe.skipIf(!ADMIN_URL)('the role moltguard', () => {
     await admin.query(read('migrations/2026-12-25_x402_kept_answers.sql'));
     await admin.query(read('migrations/2026-12-25_x402_kept_answers.sql')); // it may run again
     await admin.query('RESET ROLE');
+    await admin.query(read('migrations/2026-12-25_brand_domain_proof.sql'));
     // Twice: the file promises that it can run again.
     await admin.query(read('ops/account/moltguard_role.sql'));
     await admin.query(read('ops/account/moltguard_role.sql'));
@@ -116,6 +117,8 @@ describe.skipIf(!ADMIN_URL)('the role moltguard', () => {
     ['a new table', 'CREATE TABLE t (a int)', '42501'],
     ['a new table that exists already', 'CREATE TABLE IF NOT EXISTS x402_receipts (a int)', '42501'],
     ['the role of the API', 'SET ROLE moltstack', '42501'],
+    ['the key of a brand, for writing', "UPDATE brands SET api_key = 'x'", '42501'],
+    ['the registered domain of a brand, for writing', "UPDATE brands SET domain = 'x'", '42501'],
   ])('is refused %s', async (_name, sql, code) => {
     expect(await refusal(sql)).toBe(code);
   });

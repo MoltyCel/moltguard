@@ -174,7 +174,8 @@ CREATE TABLE products (
     product_id      TEXT NOT NULL UNIQUE,
     name            TEXT NOT NULL,
     credential_hash TEXT,
-    base_anchor     TEXT
+    base_anchor     TEXT,
+    created_at      TIMESTAMPTZ DEFAULT now()
 );
 CREATE TABLE resellers (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
