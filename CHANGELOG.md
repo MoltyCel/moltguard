@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — 2026-12-27 (ops FIX-SKILL-AUDIT-PROSA-1227)
+
+- `GET /skill/audit` and `POST /vc/skill/issue` find prompt injection, data
+  exfiltration and system access in the text of a SKILL.md as well. Until now
+  the three checks looked at code only. A sentence that warns about such an
+  attack costs nothing.
+- An instruction in the text to send private data out costs 40 points, so it
+  fails the audit alone. The pattern in code still costs 30.
+- The rules have version 1.3.0, and `auditorVersion` names it.
+- `GET /skill/vet-free/{skillHash}` answers 404 `not_audited` for a file that was
+  last audited under older rules. `GET /skill/audit` audits it again.
+
 ## Unreleased — 2026-12-26 (ops DEFEKT-OUTCOME-TRACKER-1223)
 
 - `GET /api/flags/track-record` answers `settled_flags`, the number of flags
