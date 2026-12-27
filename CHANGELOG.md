@@ -9,6 +9,22 @@
   loads contexts refused these credentials. The credentials are unchanged, and
   those already issued can be read as JSON-LD now.
 
+## Unreleased — 2026-12-27 (ops FIX-OPENAPI-WALLET-ATTEST-1224)
+
+- The OpenAPI document describes `POST /api/wallet/attest` and
+  `GET /api/wallet/attest/{did}` with the fields they return, in one schema each
+  (`WalletAttestation`, `StoredWalletAttestation`). Until now both shared a
+  schema that named `ok`, `address` and `signature`; no answer had these fields,
+  and an attestation is not signed. The answers are unchanged.
+
+## Unreleased — 2026-12-27 (ops FIX-LISTEN-LIMIT-1224)
+
+- `GET /api/flags` and `GET /prediction/leaderboard` keep `limit` between 1 and
+  100, `offset` at 0 or more and `page` at 1 or more. A larger `limit` is cut to
+  100. A value below the minimum, or text, gives the default: 20, 0 and 1. Until
+  now such a value was answered with 500, and `limit=0` with an empty list.
+- The OpenAPI document names these parameters.
+
 ## Unreleased — 2026-12-27 (ops FIX-SKILL-AUDIT-PROSA-1227)
 
 - `GET /skill/audit` and `POST /vc/skill/issue` find prompt injection, data
@@ -178,6 +194,15 @@ For paid requests with a signed payment (x402 `exact`), on every priced route:
 - To get the DID back, bind the wallet again with
   `POST /prediction/wallet-link` and both proofs.
 
+## Unreleased — 2026-12-25 (ops FIX-LEADERBOARD-TESTDATEN-1223)
+
+- `GET /prediction/leaderboard` lists a wallet that is bound to a DID only when
+  the binding was proven by the wallet and by the DID. A binding made before
+  2026-12-17 does not count as proven. Wallets without a DID are listed as
+  before.
+- To be listed again, bind the wallet with `POST /prediction/wallet-link` and
+  both proofs.
+
 ## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
 
 - `GET /salesguard/verify/{product_id}` answers `status: "unknown"` and
@@ -231,6 +256,16 @@ For paid requests with a signed payment (x402 `exact`), on every priced route:
   1 February 2027 on it answers 422 `audience_required`.
 - The OpenAPI schemas of `GET /vc/challenge` and `POST /vc/verify-binding` name
   the fields the routes return.
+
+## Unreleased — 2026-12-24 (ops WIDERRUF-WAECHTER-MG-1223)
+
+- `GET /salesguard/reseller/verify/{reseller_did}` answers `authorized: false`
+  when the DID of the reseller has been revoked. The new field
+  `reseller_revoked` then holds `{ at, reason }`, otherwise null. Until now the
+  route looked at the expiry of the authorization only.
+- When the registry cannot be read, the answer is 503
+  `revocation_status_unavailable` with `authorized: null`.
+- A DID without an authorization on record gets the same answer as before.
 
 ## Unreleased — 2026-12-24 (ops FIX-PREDICTION-VC-ANGABEN-1223)
 
