@@ -6,22 +6,25 @@
  *
  * `POST /salesguard/brand/register` hands a key to anyone who sends a name and a
  * domain. The key shows that a later request comes from the same registrant. It
- * does not show that the registrant owns the name or the domain, and nothing
- * else in this service checks that. Same idea as UNVERIFIED_HUMAN in
- * BuyerAgentCredential.ts.
+ * does not show that the registrant owns the name or the domain. Same idea as
+ * UNVERIFIED_HUMAN in BuyerAgentCredential.ts.
  *
- * When a proof of the domain exists, its result goes here and `brandVerified`
- * becomes true for that brand; readers keep the same field.
+ * `brandVerified` is true while a proof of the domain counts, and
+ * `brandVerification` then says which domain, how and until when. Computed in
+ * services/brand-proof.ts.
  */
+export type ProofMethod = 'dns-txt' | 'well-known';
+
 export interface BrandMark {
   brandVerified: boolean;
   brandVerificationNote: string;
+  brandVerification?: { domain: string; method: ProofMethod; verifiedAt: string; expiresAt: string };
 }
 
 export const UNPROVEN_BRAND: BrandMark = {
   brandVerified: false,
-  brandVerificationNote: 'brand name and domain are asserted by the registrant; no proof of '
-    + 'ownership was presented or required',
+  brandVerificationNote: 'brand name and domain are asserted by the registrant; there is no '
+    + 'current proof that the registrant controls the domain',
 };
 
 // ── ProductProvenanceCredential ──
@@ -41,6 +44,7 @@ export const ProductProvenanceCredentialSchema = {
     brandDomain: '<brand_domain>',
     brandVerified: false,
     brandVerificationNote: '<why>',
+    brandVerification: { domain: '<proven domain>', method: 'dns-txt | well-known', verifiedAt: '<ISO8601>', expiresAt: '<ISO8601>' },
     issuedAt: '<ISO8601>',
   },
 } as const;
@@ -85,6 +89,7 @@ export const AuthorizedResellerCredentialSchema = {
     brandName: '<brand_name>',
     brandVerified: false,
     brandVerificationNote: '<why>',
+    brandVerification: { domain: '<proven domain>', method: 'dns-txt | well-known', verifiedAt: '<ISO8601>', expiresAt: '<ISO8601>' },
     authorizedSkus: ['<sku1>', '<sku2>'],
     expiresAt: '<ISO8601>',
   },
