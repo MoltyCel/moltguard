@@ -55,7 +55,7 @@ app.route('/vc/prediction', (await import('./prediction.js')).vcPredictionRoute)
 const CASES: [string, string, unknown?][] = [
   ['GET', '/vc/challenge'],
   ['POST', '/vc/verify-binding', { did: DID, nonce: 'ab'.repeat(32), signature: 'AA' }],
-  ['POST', '/api/flags/record', { market_id: 'm1', anomaly_score: 5 }],
+  ['POST', '/api/flags/record', { market_id: '5765055', anomaly_score: 5 }],
   ['POST', '/api/wallet/attest', { wallet: WALLET, did: DID, proof: { nonce: 'ab' } }],
   ['POST', '/salesguard/brand/register', { name: 'Brand', domain: 'brand.example' }],
   ['GET', `/skill/audit?url=${encodeURIComponent(REPO)}`],

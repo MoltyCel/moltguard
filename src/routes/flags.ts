@@ -2,8 +2,19 @@ import { internalError } from '../lib/internal-error.js';
 import { Hono } from 'hono';
 import pool from '../services/db.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { ID_PARAM_ROUTES } from '../middleware/x402-prices.js';
 
 const app = new Hono();
+
+/** A market id of the Polymarket Gamma API, as GET /api/market/check takes it. */
+const MARKET_ID = ID_PARAM_ROUTES['GET /api/market/check'];
+
+// The rows these routes show (docs/invariants/flag-rows-public.md): the market
+// id has the form of MARKET_ID, and the flag id starts with "flag-". Rows whose
+// id starts with "flag_" were written while POST /api/flags/record took anything
+// from anyone. Every statement that reads flag_records or outcome_records
+// carries this condition.
+const PUBLIC_FLAG = "f.market_id ~ '^[1-9][0-9]{0,11}$' AND f.flag_id LIKE 'flag-%'";
 
 // GET /api/flags — paginated list of all flags
 app.get('/api/flags', async (c) => {
@@ -14,7 +25,7 @@ app.get('/api/flags', async (c) => {
 
   const client = await pool.connect();
   try {
-    const where = status ? `WHERE f.status = $3` : '';
+    const where = status ? 'AND f.status = $3' : '';
     const params: any[] = [limit, offset];
     if (status) params.push(status);
 
@@ -25,13 +36,13 @@ app.get('/api/flags', async (c) => {
              o.settlement_outcome, o.settled_at
       FROM flag_records f
       LEFT JOIN outcome_records o ON f.flag_id = o.flag_id
-      ${where}
+      WHERE ${PUBLIC_FLAG} ${where}
       ORDER BY f.created_at DESC
       LIMIT $1 OFFSET $2
     `, params);
 
     const { rows: countRows } = await client.query(
-      `SELECT COUNT(*) FROM flag_records ${status ? 'WHERE status = $1' : ''}`,
+      `SELECT COUNT(*) FROM flag_records f WHERE ${PUBLIC_FLAG} ${status ? 'AND f.status = $1' : ''}`,
       status ? [status] : []
     );
 
@@ -53,7 +64,11 @@ app.get('/api/flags', async (c) => {
 app.get('/api/flags/track-record', async (c) => {
   const client = await pool.connect();
   try {
-    const { rows } = await client.query('SELECT COUNT(*)::int AS settled FROM outcome_records');
+    const { rows } = await client.query(`
+      SELECT COUNT(*)::int AS settled FROM outcome_records o
+      JOIN flag_records f ON f.flag_id = o.flag_id
+      WHERE ${PUBLIC_FLAG}
+    `);
     return c.json({ settled_flags: rows[0].settled, computed_at: new Date().toISOString() });
   } finally {
     client.release();
@@ -70,7 +85,7 @@ app.get('/api/flags/:flagId', async (c) => {
              o.on_chain_anchor, o.outcome_tweet_id
       FROM flag_records f
       LEFT JOIN outcome_records o ON f.flag_id = o.flag_id
-      WHERE f.flag_id = $1
+      WHERE f.flag_id = $1 AND ${PUBLIC_FLAG}
     `, [flagId]);
 
     if (rows.length === 0) {
@@ -95,10 +110,14 @@ app.post('/api/flags/record', authMiddleware, async (c) => {
   if (!market_id || !anomaly_score) {
     return c.json({ error: 'market_id and anomaly_score required' }, 400);
   }
+  // A row with another id would be stored and never shown.
+  if (!['string', 'number'].includes(typeof market_id) || !MARKET_ID.pattern.test(String(market_id))) {
+    return c.json({ error: 'invalid_market_id', expects: MARKET_ID.expects }, 400);
+  }
 
   const client = await pool.connect();
   try {
-    const flag_id = 'flag_' + Date.now() + '_' + String(market_id).slice(0, 20);
+    const flag_id = `flag-${market_id}-${Date.now()}`;
     const atype = anomaly_type || 'volume_spike';
     await client.query(`
       INSERT INTO flag_records
