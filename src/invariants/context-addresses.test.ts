@@ -81,6 +81,13 @@ beforeAll(async () => {
   issued.product = (await registerProduct(brand, 'p1', 'Example product')).credential;
   issued.reseller = (await authorizeReseller(brand, 'did:web:reseller.example', 'Reseller', ['p1', 'p2'],
     new Date(Date.now() + 86_400_000).toISOString())).credential;
+  const provenBrand = {
+    ...brand, proven_domain: brand.domain, domain_proof_method: 'dns-txt' as const,
+    domain_proven_at: new Date(), domain_proof_expires_at: new Date(Date.now() + 86_400_000),
+  };
+  issued.provenProduct = (await registerProduct(provenBrand, 'p1', 'Example product')).credential;
+  issued.provenReseller = (await authorizeReseller(provenBrand, 'did:web:reseller.example', 'Reseller', ['p1'],
+    new Date(Date.now() + 86_400_000).toISOString())).credential;
   issued.buyer = await issueBuyerAgentVC({
     agentDID: AGENT, humanDID: 'did:web:human.example', spendLimit: 300, currency: 'USDC', validDays: 7,
     categories: ['books'], merchants: ['shop.example'], maxTransactionsPerDay: 5, trustLevel: 'verified',
@@ -136,7 +143,7 @@ describe('invariant: the published contexts define every field we issue', () => 
     expect([...published.keys()].filter((url) => !used.has(url))).toEqual([]);
   });
 
-  it.each(['agentTrust', 'product', 'reseller', 'buyer', 'travel', 'skill', 'trustProof'])('%s', async (name) => {
+  it.each(['agentTrust', 'product', 'reseller', 'provenProduct', 'provenReseller', 'buyer', 'travel', 'skill', 'trustProof'])('%s', async (name) => {
     const [expanded] = await expand(issued[name]);
     expect(expanded['@type'].filter((t: string) => !t.startsWith('https://'))).toEqual([]);
     expect(expanded['https://w3id.org/security#proof'][0]['@graph'][0]['https://w3id.org/security#jws'][0]['@value'])
@@ -157,6 +164,14 @@ describe('invariant: the published contexts define every field we issue', () => 
     expect(subject[`${at}authorizationEnvelope`][0]['@value']).toEqual(credentialSubject.authorizationEnvelope);
     expect(subject[`${at}authorization`][0][`${at}travel`][0][`${at}travelers`][0]['@value'])
       .toEqual(credentialSubject.authorization.travel.travelers);
+  });
+
+  it('a proven brand keeps its proof', async () => {
+    const { credentialSubject } = issued.provenProduct;
+    expect(credentialSubject.brandVerification.domain).toBe('brand.example');
+    const subject = (await expand(issued.provenProduct))[0]['https://www.w3.org/2018/credentials#credentialSubject'][0];
+    expect(subject['https://moltrust.ch/schemas/salesguard/v2#brandVerification'][0]['@value'])
+      .toEqual(credentialSubject.brandVerification);
   });
 
   it('a field the context does not define is refused', async () => {
