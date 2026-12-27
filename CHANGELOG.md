@@ -6,8 +6,11 @@
   `https://moltrust.ch/schemas/salesguard/v1`, `/schemas/shopping/v1`,
   `/schemas/travel/v1`, `/schemas/skill/v1`, `/schemas/trust-proof/v1` and
   `https://moltrust.ch/credentials/v1`. They answered 404, and a verifier that
-  loads contexts refused these credentials. The credentials are unchanged, and
-  those already issued can be read as JSON-LD now.
+  loads contexts refused these credentials. Those already issued can be read as
+  JSON-LD now.
+- New SalesGuard credentials name `https://moltrust.ch/schemas/salesguard/v2`. It
+  is v1 with `brandVerification`, the field a proven brand has. All other
+  credentials are unchanged.
 
 ## Unreleased — 2026-12-27 (ops SALESGUARD-DOMAIN-NACHWEIS-1223)
 

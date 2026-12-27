@@ -128,19 +128,29 @@ describe('invariant: a context address in the code is a published context', () =
     expect(addresses(new Map([['a.ts', code]]))).toEqual([['https://moltrust.ch/new/v2', 'a.ts']]);
   });
 
-  it.each([...published])('%s defines its terms under its own address', (url, { '@context': terms }) => {
+  it.each([...published])('%s defines its terms under its own address or an earlier version of it', (url, { '@context': terms }) => {
     expect(terms['@protected']).toBe(true);
     expect(terms).not.toHaveProperty('@vocab');
     const own = Object.values<any>(terms).map((t) => String(t?.['@id'] ?? t)).filter((id) => id.includes('moltrust.ch'));
     expect(own.length).toBeGreaterThan(5);
-    expect(own.filter((id) => !id.startsWith(`${url}#`))).toEqual([]);
+    const [folder, version] = url.split(/(?<=\/v)(?=\d+$)/);
+    const versionOf = (id: string) => (id.startsWith(folder) ? parseInt(id.slice(folder.length), 10) : NaN);
+    expect(own.filter((id) => !(versionOf(id) <= Number(version)))).toEqual([]);
   });
 });
 
 describe('invariant: the published contexts define every field we issue', () => {
-  it('a credential below uses each published context', () => {
+  it('a credential below uses each published context, in its latest version', () => {
     const used = new Set(Object.values(issued).flatMap((vc) => vc['@context']));
-    expect([...published.keys()].filter((url) => !used.has(url))).toEqual([]);
+    const next = (url: string) => url.replace(/\d+$/, (n) => String(Number(n) + 1));
+    expect([...published.keys()].filter((url) => !published.has(next(url)) && !used.has(url))).toEqual([]);
+  });
+
+  it('a SalesGuard credential that names v1 can still be read', async () => {
+    for (const vc of [issued.product, issued.reseller]) {
+      const old = { ...vc, '@context': [W3C, 'https://moltrust.ch/schemas/salesguard/v1'] };
+      await expect(expand(old)).resolves.toEqual(await expand(vc));
+    }
   });
 
   it.each(['agentTrust', 'product', 'reseller', 'provenProduct', 'provenReseller', 'buyer', 'travel', 'skill', 'trustProof'])('%s', async (name) => {

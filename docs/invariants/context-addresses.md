@@ -26,10 +26,14 @@ A published context never changes, because a verifier may have stored it. A new
 field in a credential therefore needs a new version: publish
 `schemas/<name>/v2` in moltrust-web, copy it to `config/contexts`, then name it
 in the code. In that order: until the file is live, credentials would name an
-address that answers 404.
+address that answers 404. The old version stays in both places, since credentials
+already issued name it. The new one keeps the address of every term it takes over,
+so a field means the same in both: `schemas/salesguard/v2` is v1 with
+`brandVerification`.
 
-Inside `authorizationEnvelope`, `travelers`, `findings` and `anchor` a new field
-needs none. The contexts take these as JSON values, whatever they hold.
+Inside `authorizationEnvelope`, `brandVerification`, `travelers`, `findings` and
+`anchor` a new field needs none. The contexts take these as JSON values, whatever
+they hold.
 
 ## Limits
 
