@@ -120,3 +120,10 @@ export function getClientIp(c: Context): string {
 
   return peer ?? 'unknown';
 }
+
+/** One IPv6 client usually holds a whole /64, so that is the unit counted. */
+export function clientKey(address: string): string {
+  const parsed = ipToBigInt(address);
+  if (!parsed) return address;
+  return parsed.v6 ? `v6:${parsed.value >> 64n}` : `v4:${parsed.value}`;
+}

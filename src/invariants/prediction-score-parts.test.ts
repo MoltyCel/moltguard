@@ -12,6 +12,7 @@ import { calculatePredictionScore, currentScore } from '../services/prediction-s
 type Row = Record<string, any>;
 const row = (n: number, stored: number, bets: number, volume: string, breakdown: Row): Row => ({
   address: `0x${String(n).repeat(40)}`, platform: 'polymarket', linked_did: `did:moltrust:wallet${n}`,
+  linked_at: new Date('2026-12-20T00:00:00Z'),
   total_bets: bets, total_volume: volume, net_pnl: '0', prediction_score: stored, score_breakdown: breakdown,
   last_synced: new Date(), created_at: new Date('2026-04-01T00:00:00Z'), position: 'yes', amount_in: '1',
 });

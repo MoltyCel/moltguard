@@ -7,6 +7,7 @@
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { comparison, servedDocument, typeOf, under, type Schema } from './openapi-schema.js';
@@ -56,7 +57,7 @@ vi.mock('../services/db.js', () => ({
       }
       return rows([wallets.get(p[0])!]);
     }
-    if (sql.includes('SET linked_did')) { own!.linked_did = p[1]; return rows([own!]); }
+    if (sql.includes('SET linked_did')) { Object.assign(own!, { linked_did: p[1], linked_at: new Date() }); return rows([own!]); }
     if (/UPDATE prediction_wallets SET\s+total_bets/.test(sql)) {
       Object.assign(own!, { total_bets: p[1], total_volume: String(p[2]), net_pnl: String(p[3]),
         prediction_score: p[4], score_breakdown: JSON.parse(p[5]), last_synced: new Date() });
@@ -120,9 +121,11 @@ async function call(operation: string, path: string, body?: Row): Promise<Row> {
 async function proofs(action: 'link' | 'issue') {
   const nonce = randomBytes(32).toString('hex');
   nonces.set(nonce, { id: 1, did: DID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false });
+  const purpose = action === 'link' ? '/prediction/wallet-link' : '/vc/prediction/issue';
+  const text = holderProofText({ purpose, audience: MOLTRUST_AUDIENCE }, DID, nonce);
   return {
     did: DID,
-    proof: { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), agent.privateKey).toString('base64url') },
+    proof: { nonce, signatureB64url: edSign(null, Buffer.from(text), agent.privateKey).toString('base64url') },
     walletSignature: await account.signMessage({ message: predictionWalletMessage(action, WALLET, DID, nonce) }),
   };
 }

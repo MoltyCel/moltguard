@@ -4,7 +4,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { getClientIp, ipToBigInt } from './clientIp.js';
+import { clientKey, getClientIp } from './clientIp.js';
 
 /** RFC 7518 section 3.2: an HS256 key is at least as long as the hash output. */
 const MIN_JWT_SECRET_BYTES = 32;
@@ -120,13 +120,6 @@ const MAX_FAILURES_TOTAL = 100;
 type Failures = { count: number; until: number };
 const failuresByClient = new Map<string, Failures>();
 let failuresTotal: Failures = { count: 0, until: 0 };
-
-/** One IPv6 client usually holds a whole /64, so that is the unit counted. */
-function clientKey(address: string): string {
-  const parsed = ipToBigInt(address);
-  if (!parsed) return address;
-  return parsed.v6 ? `v6:${parsed.value >> 64n}` : `v4:${parsed.value}`;
-}
 
 /**
  * Count one attempt as failed, or refuse it. Returns 0 when the password may be

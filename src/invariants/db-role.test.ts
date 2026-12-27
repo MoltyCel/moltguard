@@ -82,6 +82,8 @@ describe.skipIf(!ADMIN_URL)('the role moltguard', () => {
     await admin.query('SET ROLE moltstack');
     await admin.query(read('migrations/2026-09-19_skill_audits.sql'));
     await admin.query(read('migrations/2026-12-24_moltguard_tables.sql'));
+    await admin.query(read('migrations/2026-12-25_x402_kept_answers.sql'));
+    await admin.query(read('migrations/2026-12-25_x402_kept_answers.sql')); // it may run again
     await admin.query('RESET ROLE');
     // Twice: the file promises that it can run again.
     await admin.query(read('ops/account/moltguard_role.sql'));
@@ -149,6 +151,7 @@ describe.skipIf(!ADMIN_URL)('the role moltguard', () => {
           PATH: process.env.PATH, HOME: cwd, PORT: String(port),
           BASE_RPC_URL: 'http://127.0.0.1:9', MOLTGUARD_DB_URL: url('moltguard'),
           HARNESS_PASSWORD_HASH: '$2a$10$abcdefghijklmnopqrstuv', JWT_SECRET: 'x'.repeat(32),
+          HACKATHON_REGISTRATION_ENABLED: '1',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -190,14 +193,14 @@ describe.skipIf(!ADMIN_URL)('a table MoltGuard used to create', () => {
     u.username = 'moltguard';
     u.pathname = `/${DATABASE}`;
     process.env.MOLTGUARD_DB_URL = u.href;
-    const { recordAudit, getAuditByHash } = await import('../services/skill.js');
+    const { recordAudit, getAuditByHash, AUDITOR_VERSION } = await import('../services/skill.js');
     const { consumeFreeCall } = await import('../services/free-tier.js');
     const pool = (await import('../services/db.js')).default;
     try {
       const skillHash = `sha256:${'a'.repeat(64)}`;
       await recordAudit({
         skillHash, skillName: 'n', skillVersion: '1', githubUrl: 'u', profile: 'p',
-        score: 90, passed: true, findings: [], auditorVersion: 't',
+        score: 90, passed: true, findings: [], auditorVersion: AUDITOR_VERSION,
       });
       expect(await getAuditByHash(skillHash)).toMatchObject({ score: 90 });
       const free = await consumeFreeCall({

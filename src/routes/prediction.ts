@@ -81,7 +81,7 @@ prediction.post("/wallet-link", async (c) => {
     if (!walletProof.ok) {
       return c.json({ error: walletProof.error, message: walletProof.detail }, walletProof.status as any);
     }
-    const pop = await requireHolderBinding(did, proof);
+    const pop = await requireHolderBinding(did, proof, "/prediction/wallet-link");
     if (!pop.ok) {
       return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
     }
@@ -269,7 +269,7 @@ vcPredictionRoute.post("/issue", async (c) => {
   }
   const { wallet } = record;
 
-  const pop = await requireHolderBinding(did, proof);
+  const pop = await requireHolderBinding(did, proof, "/vc/prediction/issue");
   if (!pop.ok) {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }

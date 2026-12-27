@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Hono } from 'hono';
 import { generateKeyPairSync, sign as edSign } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 const WALLET = '0x00000000000000000000000000000000000Ab123';
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
@@ -44,6 +45,7 @@ const { createX402Middleware } = await import('./x402.js');
 const { issuanceProofPrecheck } = await import('./issuance-proof.js');
 const { requireHolderBinding } = await import('../services/challenge.js');
 const { predictionWalletMessage } = await import('../services/wallet-proof.js');
+const { setSkillTransport } = await import('../services/skillFetch.js');
 
 function makeKeypair() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -54,7 +56,8 @@ const owner = makeKeypair();
 const stranger = makeKeypair();
 const SUBJECT = 'did:moltrust:aaaabbbbccccdddd';
 const NONCE = 'ab'.repeat(32);
-const sig = (key: any) => edSign(null, Buffer.from(NONCE, 'hex'), key).toString('base64url');
+const sig = (key: any, purpose: string) =>
+  edSign(null, Buffer.from(holderProofText({ purpose, audience: MOLTRUST_AUDIENCE }, SUBJECT, NONCE)), key).toString('base64url');
 
 // Stand-ins for the four handlers: they run the real requireHolderBinding, as
 // the routes do, and answer 200 with a credential.
@@ -65,7 +68,7 @@ function handler(field: string) {
     handlerRuns += 1;
     settledBeforeHandler = settleMock.mock.calls.length > 0;
     const body = await c.req.json();
-    const pop = await requireHolderBinding(body[field], body.proof);
+    const pop = await requireHolderBinding(body[field], body.proof, c.req.path);
     if (!pop.ok) return c.json({ error: pop.error, message: pop.detail }, pop.status);
     return c.json({ credential: { credentialSubject: { id: body[field] } } });
   };
@@ -124,7 +127,17 @@ async function payment(path: string): Promise<string> {
 
 const pad = (a: string) => '0x' + '0'.repeat(24) + a.slice(2).toLowerCase();
 
+// The SKILL.md the precheck reads, by the subject of these requests.
+setSkillTransport({
+  resolve: async () => [{ address: '140.82.121.3', family: 4 }],
+  send: async () => ({
+    status: 200, location: null,
+    body: `---\nname: s\ndescription: d\nlicense: MIT\nauthor: ${SUBJECT}\n---\n# S\n`,
+  }),
+});
+
 beforeEach(() => {
+  vi.stubGlobal('fetch', async () => { throw new Error('no network in this test'); });
   handlerRuns = 0;
   settledBeforeHandler = null;
   nonceUpdates = 0;
@@ -163,8 +176,15 @@ const ROUTES = [
   { path: '/vc/travel-agent/issue', field: 'agentDID' },
 ];
 
+/** What each route needs besides its subject; without it the body is refused before the proof is read. */
+const REST: Record<string, Record<string, unknown>> = {
+  '/vc/skill/issue': { repositoryUrl: 'https://github.com/example/skill' },
+  '/vc/buyer-agent/issue': { humanDID: 'did:web:human.example' },
+  '/vc/travel-agent/issue': { principalDID: 'did:web:principal.example', travelers: [{ name: 'A' }] },
+};
+
 async function body(path: string, field: string, proof: unknown, extra: Record<string, unknown> = {}) {
-  const b: Record<string, unknown> = { [field]: SUBJECT, ...extra };
+  const b: Record<string, unknown> = { [field]: SUBJECT, ...REST[path], ...extra };
   if (proof !== undefined) b.proof = proof;
   if (path === '/vc/prediction/issue') {
     b.address = predictionWallet.address;
@@ -201,7 +221,7 @@ describe.each(ROUTES)('$path: holder binding before settlement', (r) => {
   });
 
   it('paid, foreign DID (proof signed by another key): 401, nothing settled', async () => {
-    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(stranger.privateKey) }));
+    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(stranger.privateKey, r.path) }));
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe('invalid_signature');
     expect(settleMock).not.toHaveBeenCalled();
@@ -210,26 +230,26 @@ describe.each(ROUTES)('$path: holder binding before settlement', (r) => {
 
   it('paid, nonce issued for another DID: 403, nothing settled', async () => {
     challenge.did = 'did:moltrust:1111222233334444';
-    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(owner.privateKey) }));
+    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(owner.privateKey, r.path) }));
     expect(res.status).toBe(403);
     expect(settleMock).not.toHaveBeenCalled();
   });
 
   it('paid, used nonce: 409, nothing settled', async () => {
     challenge.used = true;
-    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(owner.privateKey) }));
+    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(owner.privateKey, r.path) }));
     expect(res.status).toBe(409);
     expect(settleMock).not.toHaveBeenCalled();
   });
 
   it('paid, subject DID missing: 400, nothing settled', async () => {
-    const res = await post(app, r.path, JSON.stringify({ proof: { nonce: NONCE, signatureB64url: sig(owner.privateKey) } }));
+    const res = await post(app, r.path, JSON.stringify({ proof: { nonce: NONCE, signatureB64url: sig(owner.privateKey, r.path) } }));
     expect(res.status).toBe(400);
     expect(settleMock).not.toHaveBeenCalled();
   });
 
   it('silence probe: paid with valid proof, the precheck lets it through and the handler issues', async () => {
-    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(owner.privateKey) }));
+    const res = await post(app, r.path, await body(r.path, r.field, { nonce: NONCE, signatureB64url: sig(owner.privateKey, r.path) }));
     expect(res.status).toBe(200);
     expect((await res.json()).credential.credentialSubject.id).toBe(SUBJECT);
     expect(handlerRuns).toBe(1);
@@ -248,7 +268,7 @@ describe.each(ROUTES)('$path: holder binding before settlement', (r) => {
 describe('/vc/prediction/issue: wallet signature before settlement', () => {
   it('paid, valid proofs, a platform the figures do not come from: 400, nothing settled', async () => {
     const res = await post(app, '/vc/prediction/issue', await body('/vc/prediction/issue', 'did',
-      { nonce: NONCE, signatureB64url: sig(owner.privateKey) }, { platform: 'kalshi' }));
+      { nonce: NONCE, signatureB64url: sig(owner.privateKey, '/vc/prediction/issue') }, { platform: 'kalshi' }));
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: 'unsupported_platform', charged: false });
     expect(settleMock).not.toHaveBeenCalled();
@@ -256,7 +276,7 @@ describe('/vc/prediction/issue: wallet signature before settlement', () => {
 
   it('paid, valid DID proof, no wallet signature: 401, nothing settled', async () => {
     const res = await post(app, '/vc/prediction/issue', await body('/vc/prediction/issue', 'did',
-      { nonce: NONCE, signatureB64url: sig(owner.privateKey) }, { walletSignature: undefined }));
+      { nonce: NONCE, signatureB64url: sig(owner.privateKey, '/vc/prediction/issue') }, { walletSignature: undefined }));
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe('wallet_signature_required');
     expect(settleMock).not.toHaveBeenCalled();
@@ -264,7 +284,7 @@ describe('/vc/prediction/issue: wallet signature before settlement', () => {
 
   it('paid, wallet signature for another DID: 401, nothing settled', async () => {
     const res = await post(app, '/vc/prediction/issue', await body('/vc/prediction/issue', 'did',
-      { nonce: NONCE, signatureB64url: sig(owner.privateKey) },
+      { nonce: NONCE, signatureB64url: sig(owner.privateKey, '/vc/prediction/issue') },
       { walletSignature: await walletSig('did:moltrust:1111222233334444') }));
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe('invalid_wallet_signature');
@@ -274,7 +294,7 @@ describe('/vc/prediction/issue: wallet signature before settlement', () => {
 
 describe('/vc/prediction/issue: track record before settlement', () => {
   const paid = async () => post(app, '/vc/prediction/issue',
-    await body('/vc/prediction/issue', 'did', { nonce: NONCE, signatureB64url: sig(owner.privateKey) }));
+    await body('/vc/prediction/issue', 'did', { nonce: NONCE, signatureB64url: sig(owner.privateKey, '/vc/prediction/issue') }));
 
   it('paid, last sync older than the limit: 409, nothing settled', async () => {
     predictionRow = { prediction_score: 61, last_synced: new Date(Date.now() - 8 * 86_400_000) };
@@ -303,7 +323,7 @@ describe('the precheck stays out of everything else', () => {
 
   it('database error during the check: 503, nothing settled', async () => {
     queryMock.mockImplementation(async () => { throw new Error('db down'); });
-    const res = await post(app, '/vc/skill/issue', await body('/vc/skill/issue', 'authorDID', { nonce: NONCE, signatureB64url: sig(owner.privateKey) }));
+    const res = await post(app, '/vc/skill/issue', await body('/vc/skill/issue', 'authorDID', { nonce: NONCE, signatureB64url: sig(owner.privateKey, '/vc/skill/issue') }));
     expect(res.status).toBe(503);
     expect(settleMock).not.toHaveBeenCalled();
   });

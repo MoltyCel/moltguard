@@ -124,6 +124,31 @@ type BodyEndpoint = ServiceMeta & {
 
 export type BazaarEndpoint = QueryEndpoint | BodyEndpoint;
 
+/** The two parts of `proof` nobody can copy, each with where it comes from. */
+const EXAMPLE_PROOF = { nonce: 'hex nonce from GET /vc/challenge', signatureB64url: 'base64url Ed25519 signature' };
+
+/**
+ * The answer of an issuance route, which is the credential itself. An object
+ * left empty is not spelled out: the whole 402 has to fit into its header
+ * (x402-header-budget.test.ts). Compared with the handlers in
+ * src/invariants/issuance-examples.test.ts.
+ */
+function issuedCredential(of: { context: string; type: string[]; issuerName?: string; validDays: number }) {
+  const issued = '2026-12-25T00:00:00.000Z';
+  return {
+    '@context': ['https://www.w3.org/2018/credentials/v1', of.context],
+    type: ['VerifiableCredential', ...of.type],
+    issuer: { id: 'did:web:moltrust.ch', name: of.issuerName ?? 'MolTrust' },
+    issuanceDate: issued,
+    expirationDate: new Date(Date.parse(issued) + of.validDays * 86_400_000).toISOString(),
+    credentialSubject: {},
+    proof: {
+      type: 'JsonWebSignature2020', created: issued, verificationMethod: 'string',
+      proofPurpose: 'assertionMethod', jws: 'string',
+    },
+  };
+}
+
 /**
  * One entry per priced endpoint, keyed exactly like X402_PRICES.
  *
@@ -242,14 +267,10 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     body: { address: EXAMPLE_WALLET },
     output: {
       type: 'json',
-      example: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
-        type: ['VerifiableCredential'],
-        issuer: 'did:web:moltrust.ch',
-        issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: EXAMPLE_DID },
-        jws: 'string',
-      },
+      example: issuedCredential({
+        context: 'https://moltrust.ch/credentials/v1', type: ['AgentTrustCredential'],
+        issuerName: 'MoltGuard by MolTrust', validDays: 7,
+      }),
     },
   },
   'POST /api/molcheck/check': {
@@ -289,23 +310,23 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'POST',
     description:
       'Audit an agent skill from its repository and issue a W3C Verifiable Credential over the result. Blocked on a hard fail or a score below 70. '
-      + 'Requires proof of possession of authorDID (GET /vc/challenge?did=<authorDID>, Ed25519 signature over the nonce with the registered key, '
-      + 'proof: { nonce, signatureB64url }), and authorDID must be the author: in the SKILL.md frontmatter. Missing or invalid proof is refused before the payment settles.',
+      + 'Requires proof of possession of authorDID (GET /vc/challenge?did=<authorDID>, Ed25519 signature as described there), '
+      + 'and authorDID must be the author: in the SKILL.md frontmatter. Missing or invalid proof is refused before the payment settles.',
     bodyType: 'json',
     body: {
       authorDID: EXAMPLE_DID,
       repositoryUrl: 'https://github.com/owner/repo',
-      proof: { nonce: 'hex nonce from GET /vc/challenge', signatureB64url: 'base64url Ed25519 signature' },
+      // Not EXAMPLE_PROOF: the description says where both come from, and this
+      // 402 is the one closest to the header budget.
+      proof: { nonce: 'string', signatureB64url: 'string' },
     },
     output: {
       type: 'json',
       example: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
-        type: ['VerifiableCredential'],
-        issuer: 'did:web:moltrust.ch',
-        issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: EXAMPLE_DID },
-        jws: 'string',
+        ...issuedCredential({
+          context: 'https://moltrust.ch/schemas/skill/v1', type: ['VerifiedSkillCredential'], validDays: 90,
+        }),
+        anchor: {},
       },
     },
   },
@@ -313,13 +334,13 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'POST',
     description:
       'Issue a W3C Verifiable Credential over a wallet prediction track record, to the DID in the body. Requires proof of possession of that DID '
-      + '(GET /vc/challenge?did=<did>, Ed25519 signature over the nonce, proof: { nonce, signatureB64url }) and walletSignature: personal_sign by the wallet '
+      + '(GET /vc/challenge?did=<did>, Ed25519 signature as described there, proof: { nonce, signatureB64url }) and walletSignature: personal_sign by the wallet '
       + 'over "MolTrust prediction wallet v1\\naction: issue\\naddress: <address lowercase>\\ndid: <did>\\nnonce: <nonce>". Missing or invalid proof or wallet signature is refused before the payment settles.',
     bodyType: 'json',
     body: {
       address: EXAMPLE_WALLET,
       did: EXAMPLE_DID,
-      proof: { nonce: 'hex nonce from GET /vc/challenge', signatureB64url: 'base64url Ed25519 signature' },
+      proof: EXAMPLE_PROOF,
       walletSignature: 'EIP-191 signature by the wallet, 65 bytes hex',
     },
     output: {
@@ -348,17 +369,13 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       spendLimit: 300,
       currency: 'USDC',
       validDays: 7,
+      proof: EXAMPLE_PROOF,
     },
     output: {
       type: 'json',
-      example: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
-        type: ['VerifiableCredential'],
-        issuer: 'did:web:moltrust.ch',
-        issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: EXAMPLE_DID },
-        jws: 'string',
-      },
+      example: issuedCredential({
+        context: 'https://moltrust.ch/schemas/shopping/v1', type: ['BuyerAgentCredential'], validDays: 7,
+      }),
     },
   },
   'POST /vc/travel-agent/issue': {
@@ -372,16 +389,17 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       spendLimit: 5000,
       currency: 'USDC',
       validDays: 30,
+      travelers: [{ name: 'string', type: 'adult' }],
+      proof: EXAMPLE_PROOF,
     },
     output: {
       type: 'json',
       example: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
-        type: ['VerifiableCredential'],
-        issuer: 'did:web:moltrust.ch',
-        issuanceDate: '2026-09-21T00:00:00.000Z',
-        credentialSubject: { id: EXAMPLE_DID },
-        jws: 'string',
+        ...issuedCredential({
+          context: 'https://moltrust.ch/schemas/travel/v1',
+          type: ['AuthorizedAgentCredential', 'TravelAgentCredential'], validDays: 30,
+        }),
+        authorizationEnvelope: {},
       },
     },
   },
@@ -413,10 +431,10 @@ function schemaFor(method: 'GET' | 'POST') {
           properties: {
             type: { type: 'string', const: 'http' },
             method: { type: 'string', enum: ['POST', 'PUT', 'PATCH'] },
+            // No queryParams and headers, which no entry has: the longest of
+            // these 402s fill their header (x402-header-budget.test.ts).
             bodyType: { type: 'string', enum: ['json', 'form-data', 'text'] },
             body: {},
-            queryParams: { type: 'object' },
-            headers: { type: 'object' },
           },
           required: ['type', 'method', 'bodyType', 'body'],
         };
@@ -430,7 +448,6 @@ function schemaFor(method: 'GET' | 'POST') {
         type: 'object',
         properties: {
           type: { type: 'string' },
-          format: { type: 'string' },
           example: {},
         },
         required: ['type'],

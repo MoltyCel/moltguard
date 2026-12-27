@@ -6,7 +6,7 @@
 // wallet's USDC balance as the DID's wallet attestation. All need two proofs from the
 // same caller: the wallet signs a message naming the DID and a fresh challenge
 // nonce (EIP-191 personal_sign, checked here), and the DID's registered key
-// signs the same nonce (requireHolderBinding). The nonce is single-use, so one
+// signs a text naming the route and the same nonce (requireHolderBinding). The nonce is single-use, so one
 // pair of signatures serves exactly one request.
 import { recoverMessageAddress } from 'viem';
 
@@ -53,7 +53,7 @@ export async function verifyPredictionWalletSignature(
   const howTo =
     'GET /vc/challenge?did=<did>, then sign with the wallet (personal_sign) the text: ' +
     `"${PREDICTION_WALLET_MESSAGE_VERSION}\\naction: ${action}\\naddress: <address lowercase>\\ndid: <did>\\nnonce: <nonce>", ` +
-    'and send walletSignature next to proof: { nonce, signatureB64url }.';
+    'and send walletSignature next to proof: { nonce, signatureB64url }, signed by the DID as GET /vc/challenge describes.';
   if (typeof walletSignature !== 'string' || typeof nonce !== 'string') {
     return { ok: false, error: 'wallet_signature_required', status: 401, detail: howTo };
   }

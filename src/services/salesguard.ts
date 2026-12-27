@@ -159,12 +159,16 @@ export async function authorizeReseller(
 export async function verifyProduct(productId: string) {
   const product = await getProduct(productId);
 
+  // No row means that nobody registered this ID. That is no finding about the
+  // product, so there is no risk level. The field stays, as null, for callers
+  // that read it unconditionally (docs/invariants/salesguard-brand-mark.md).
   if (!product) {
     return {
       product_id: productId,
       verified: false,
-      risk_level: 'HIGH',
-      message: 'No provenance record found. This product may be counterfeit.',
+      status: 'unknown',
+      risk_level: null,
+      message: 'No provenance record found for this product ID. This does not say whether the product is genuine.',
       _meta: { service: 'moltguard', module: 'mt-salesguard' },
     };
   }

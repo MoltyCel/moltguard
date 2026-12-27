@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../config.js';
 import { publicKeyHexFor, signingKid } from '../crypto/credential-keys.js';
+import { howToSign, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 import { paymentAddress } from '../paymentAddress.js';
 import { databaseReachable } from '../services/database-reachable.js';
 import { gateLogStats } from '../services/gateLog.js';
@@ -105,8 +106,8 @@ app.get('/api/info', (c) => {
     // has proven it holds. Paying does not stand in for that proof.
     credential_issuance: {
       holder_binding:
-        'Required. GET /vc/challenge?did=<subject DID>, sign the nonce (hex-decoded bytes) with the Ed25519 key '
-        + 'registered for that DID, send proof: { nonce, signatureB64url }. A request without payment '
+        `Required. GET /vc/challenge?did=<subject DID>, ${howToSign('<path of the route, such as /vc/skill/issue>', MOLTRUST_AUDIENCE)}, `
+        + 'send proof: { nonce, signatureB64url }. A signature over the nonce alone is refused. A request without payment '
         + 'gets the 402 with the price first. Send payment and proof together: a paid request without valid '
         + 'proof is refused (401, or 403/404/409/410 for the nonce) before the payment is settled, so nothing '
         + 'is charged.',

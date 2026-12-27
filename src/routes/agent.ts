@@ -1,8 +1,7 @@
 import { Hono } from 'hono';
 import type { Address } from 'viem';
 import { calculateAgentScore } from '../services/scoring.js';
-import { getWalletData, getUsdcBalance } from '../services/chain.js';
-import { getERC8004Data } from '../services/erc8004.js';
+import { readAgent } from '../services/agent-reading.js';
 import { resolveByAgentId } from '../services/moltrust.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { isValidAddress } from '../types/index.js';
@@ -22,7 +21,7 @@ app.get('/api/agent/sample', (c) =>
     },
     _meta: {
       service: 'moltguard', version: '1.1.0',
-      dataSource: 'blockscout+rpc+moltrust',
+      dataSource: 'ankr+rpc+moltrust',
       note: 'Sample data. Use /api/agent/score/:address for real results (x402 payment required).',
     },
   }),
@@ -55,13 +54,9 @@ app.get('/api/agent/detail/:address', async (c) => {
     return c.json({ error: 'invalid_address', message: 'Provide a valid 0x Ethereum address.' }, 400);
   }
 
-  const address = addr as Address;
-  const [score, walletData, usdcBalance, erc8004] = await Promise.all([
-    calculateAgentScore(address),
-    getWalletData(address),
-    getUsdcBalance(address),
-    getERC8004Data(address),
-  ]);
+  // A paid request brings the reading its payment was settled for.
+  const { score, walletData, usdcBalance, erc8004 } =
+    c.get('wallet_reading')?.agent ?? await readAgent(addr as Address);
 
   // Resolve MolTrust profile if ERC-8004 registered
   let moltrust = null;

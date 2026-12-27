@@ -1,7 +1,8 @@
 import { createPublicClient, http, formatEther, type Address } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 import { CONFIG } from '../config.js';
-import { getWalletHistory, type WalletHistory } from './basescan.js';
+import { reading } from '../lib/wallet-unavailable.js';
+import { getWalletHistory } from './basescan.js';
 
 const chain = CONFIG.isTestnet ? baseSepolia : base;
 const client = createPublicClient({ chain, transport: http(CONFIG.baseRpcUrl) });
@@ -13,7 +14,7 @@ export interface WalletData {
   firstTxBlock: number | null;
   latestBlock: number;
   ageSeconds: number | null;
-  // New fields from Basescan
+  // From the transaction history
   uniqueCounterparties: number;
   fundingSource: string | null;
   fundingAmountEth: string | null;
@@ -21,10 +22,11 @@ export interface WalletData {
   firstTxTimestamp: number | null;
 }
 
+/** Throws WalletUnavailable when anything here cannot be read (docs/invariants/wallet-history-read.md). */
 export async function getWalletData(address: Address): Promise<WalletData> {
   const [balance, latestBlock, history] = await Promise.all([
-    client.getBalance({ address }),
-    client.getBlockNumber(),
+    reading('ETH balance', () => client.getBalance({ address })),
+    reading('block number', () => client.getBlockNumber()),
     getWalletHistory(address),
   ]);
 
@@ -35,7 +37,7 @@ export async function getWalletData(address: Address): Promise<WalletData> {
     firstTxBlock: null, // Not needed with real timestamps
     latestBlock: Number(latestBlock),
     ageSeconds: history.ageSeconds,
-    // Basescan-powered fields
+    // From the transaction history
     uniqueCounterparties: history.uniqueCounterparties,
     fundingSource: history.fundingSource,
     fundingAmountEth: history.fundingAmountEth,
@@ -50,16 +52,17 @@ const USDC_ABI = [
     outputs: [{ name: '', type: 'uint256' }] },
 ] as const;
 
+/**
+ * Throws WalletUnavailable: a balance nobody could read is not a balance of 0.
+ * Asked in lower case, because viem refuses a mixed-case address whose checksum is
+ * wrong, and our routes take one.
+ */
 export async function getUsdcBalance(address: Address): Promise<string> {
-  try {
-    const balance = await client.readContract({
-      address: CONFIG.usdc.address,
-      abi: USDC_ABI,
-      functionName: 'balanceOf',
-      args: [address],
-    });
-    return (Number(balance) / 1e6).toFixed(2);
-  } catch {
-    return '0.00';
-  }
+  const balance = await reading('USDC balance', () => client.readContract({
+    address: CONFIG.usdc.address,
+    abi: USDC_ABI,
+    functionName: 'balanceOf',
+    args: [address.toLowerCase() as Address],
+  }));
+  return (Number(balance) / 1e6).toFixed(2);
 }

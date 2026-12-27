@@ -1,4 +1,5 @@
 // MT Salesguard — Database operations
+import { lookupForms, storedForm } from '../lib/api-key-store.js';
 import { query } from './db.js';
 
 // ── Brands ──
@@ -10,15 +11,17 @@ export async function createBrand(
     `INSERT INTO brands (did, name, domain, api_key, contact_email)
      VALUES ($1, $2, $3, $4, $5)
      RETURNING *`,
-    [did, name, domain, apiKey, contactEmail || null]
+    [did, name, domain, storedForm(apiKey), contactEmail || null]
   );
-  return result.rows[0];
+  // The row holds the digest (docs/invariants/stored-keys-digest.md); the caller
+  // passes the key on to the brand, this once.
+  return { ...result.rows[0], api_key: apiKey };
 }
 
 export async function getBrandByApiKey(apiKey: string) {
   const result = await query(
-    `SELECT * FROM brands WHERE api_key = $1`,
-    [apiKey]
+    `SELECT * FROM brands WHERE api_key = ANY($1::text[])`,
+    [lookupForms(apiKey)]
   );
   return result.rows[0] || null;
 }
@@ -55,6 +58,16 @@ export async function getProduct(productId: string) {
     [productId]
   );
   return result.rows[0] || null;
+}
+
+/** The SKUs in `skus` that are not products of this brand. */
+export async function skusNotOwnedByBrand(brandId: string, skus: string[]): Promise<string[]> {
+  const result = await query(
+    `SELECT product_id FROM products WHERE brand_id = $1 AND product_id = ANY($2::text[])`,
+    [brandId, skus]
+  );
+  const owned = new Set(result.rows.map((r: { product_id: string }) => r.product_id));
+  return skus.filter((s) => !owned.has(s));
 }
 
 // ── Resellers ──

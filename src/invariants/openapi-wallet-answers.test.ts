@@ -7,6 +7,7 @@
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 import { comparison, servedDocument } from './openapi-schema.js';
 
 type Row = Record<string, any>;
@@ -62,11 +63,12 @@ async function call(operation: string, path: string, body?: Row): Promise<void> 
 beforeAll(async () => {
   const nonce = randomBytes(32).toString('hex');
   nonces.set(nonce, { id: 1, did: DID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false });
+  const text = holderProofText({ purpose: '/api/wallet/attest', audience: MOLTRUST_AUDIENCE }, DID, nonce);
   // Without a DID the answer has `did: null`. With one it is stored and can be looked up.
   await call('POST /api/wallet/attest', '/api/wallet/attest', { wallet: WALLET });
   await call('POST /api/wallet/attest', '/api/wallet/attest', {
     wallet: WALLET, did: DID,
-    proof: { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), agent.privateKey).toString('base64url') },
+    proof: { nonce, signatureB64url: edSign(null, Buffer.from(text), agent.privateKey).toString('base64url') },
     walletSignature: await account.signMessage({ message: predictionWalletMessage('attest', WALLET, DID, nonce) }),
   });
   attestations.set(REVOKED_DID, { ...attestations.get(DID)!, did: REVOKED_DID });

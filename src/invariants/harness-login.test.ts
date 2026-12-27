@@ -172,7 +172,8 @@ describe('source', () => {
   it('checks a password in one place, the throttled handler', () => {
     expect(using(/bcrypt\w*\.compare/)).toEqual(['middleware/auth.ts']);
     expect(read('middleware/auth.ts').match(/bcrypt\w*\.compare/g)).toHaveLength(1);
-    expect(using(/\bloginHandler\b/).sort()).toEqual(['middleware/auth.ts', 'routes/harness.ts']);
+    // invariants/write-routes.ts names the handler as evidence and mounts nothing.
+    expect(using(/\bloginHandler\b/).sort()).toEqual(['invariants/write-routes.ts', 'middleware/auth.ts', 'routes/harness.ts']);
   });
 
   it('signs internal tokens in one place, with exp', () => {
