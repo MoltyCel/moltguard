@@ -2,7 +2,7 @@
 // Extends AuthorizedAgentCredential with travel-specific fields
 
 import type { AAE } from '@moltrust/aae';
-import type { TrustLevel, BaseAuthorization } from './AuthorizedAgentCredential.js';
+import type { TrustLevel, BaseAuthorization, PrincipalDIDVerification } from './AuthorizedAgentCredential.js';
 
 export const TravelAgentCredentialSchema = {
   '@context': [
@@ -13,6 +13,7 @@ export const TravelAgentCredentialSchema = {
   credentialSubject: {
     id: 'did:base:<agent-did>',
     principalDID: 'did:base:<human-or-company-did>',
+    principalDIDVerification: { verified: false, method: null, note: '<why>' },
     delegationChain: [],
     authorization: {
       vertical: 'travel',
@@ -68,6 +69,7 @@ export interface TravelAuthorization extends BaseAuthorization {
 export interface TravelAgentCredentialSubject {
   id: string;
   principalDID: string;
+  principalDIDVerification: PrincipalDIDVerification;
   delegationChain?: string[];
   authorization: TravelAuthorization;
   trustLevel: TrustLevel;

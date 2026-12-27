@@ -1,5 +1,151 @@
 # Changelog
 
+## Unreleased — 2026-12-27 (ops FIX-SKILL-AUDIT-PROSA-1227)
+
+- `GET /skill/audit` and `POST /vc/skill/issue` find prompt injection, data
+  exfiltration and system access in the text of a SKILL.md as well. Until now
+  the three checks looked at code only. A sentence that warns about such an
+  attack costs nothing.
+- An instruction in the text to send private data out costs 40 points, so it
+  fails the audit alone. The pattern in code still costs 30.
+- The rules have version 1.3.0, and `auditorVersion` names it.
+- `GET /skill/vet-free/{skillHash}` answers 404 `not_audited` for a file that was
+  last audited under older rules. `GET /skill/audit` audits it again.
+
+## Unreleased — 2026-12-26 (ops DEFEKT-OUTCOME-TRACKER-1223)
+
+- `GET /api/flags/track-record` answers `settled_flags`, the number of flags
+  whose market has settled, and `computed_at`. It gives no hit rate. The fields
+  `flag_score`, `total_flags`, `confirmed`, `partial`, `inconclusive` and
+  `incorrect` are gone.
+- `GET /api/flags` and `GET /api/flags/{flagId}` no longer answer `verdict`,
+  `price_movement_pct` and `flag_score_contribution`. The list now answers
+  `settlement_outcome` next to `settled_at`, as the single flag already did.
+  Both are null while no outcome is stored for the flag.
+- The OpenAPI schema `FlagTrackRecord` names the fields the route returns. Until
+  now it named three fields the route never returned.
+
+## Unreleased — 2026-12-25 (ops FIX-SKILL-ANKER-SCHLUESSEL-1225)
+
+- `POST /vc/skill/issue` answers `anchor.status: "pending"`. The transaction on
+  Base is sent after issuance, usually within minutes, and
+  `GET /skill/anchor/{skillHash}` names it once it is mined. Until 24 December
+  the route sent it itself and answered `anchored` with the transaction. `failed`
+  means that the credential was not stored. `anchored`, `disabled` and `no_key` no longer
+  occur in this answer.
+- The OpenAPI schema of `GET /skill/anchor/{skillHash}` names the fields the route
+  returns: `anchor_tx` and `anchor_block`. Until now it named `tx`, `block` and
+  `network`. The route is unchanged.
+- `GET /skill/schema` no longer shows `anchorTx` in the credential subject. No
+  credential carries it.
+
+## Unreleased — 2026-12-25 (ops DEFEKT-BLOCKSCOUT-403-1225)
+
+- A wallet gets a score or a finding only when its transactions, its balances
+  and its ERC-8004 registration could be read. Otherwise `GET /api/agent/score`,
+  `GET /api/agent/score-free`, `GET /api/agent/detail`, `GET /api/sybil/scan` and
+  `POST /api/credential/issue` answer 503 `wallet_data_unavailable` with
+  `Retry-After`. Nothing is charged for that answer, and the same payment can be
+  sent again.
+- Until 25 December, 22:54 UTC, the service went on with zeros when the
+  transactions could not be read. Active wallets could get the score 0, and the
+  Sybil scan could answer `HIGH RISK` with `zero_transactions`.
+- The transactions come from Ankr, before from Blockscout. `_meta.dataSource`
+  reads `ankr+rpc+moltrust`. Score formula and prices are unchanged.
+- `txCount` is exact up to 1000 transactions and a lower bound above. The score
+  counts transactions up to 500.
+
+## Unreleased — 2026-12-25 (ops FIX-X402-UNKLAR-1225)
+
+For paid requests with a signed payment (x402 `exact`), on every priced route:
+
+- A payment belongs to the request it was made for: method, path and body. The
+  same request with the same payment header gets the same answer for one hour
+  after the settlement and is not charged again, also after the authorization
+  has expired. On the four `/vc/*/issue` routes the repeat also carries the
+  holder proof of the first request or its `payment-identifier`, otherwise it
+  gets 409 `payment_proof_mismatch`.
+- The same payment with other content gets 409 `payment_conflict`.
+- The 402 offers the `payment-identifier` extension. Under one identifier a
+  payer is charged once per route, also when the payment is signed anew. Other
+  content under the same identifier gets 409 `payment_identifier_conflict`, an
+  unusable identifier 400 `invalid_payment_identifier`.
+- While an earlier request with the payment is still being worked on, the answer
+  is 402 `settlement_in_progress` with `Retry-After`. After a restart of the
+  service this can last up to two minutes.
+- When it is not known whether the payment went through, the answer is 503
+  `settlement_unknown` with `Retry-After` and no payment offer. Do not sign
+  another payment; repeat the same request with the same payment header.
+- A 402 `settlement_pending` names in `collectUntil` how long the answer can be
+  collected.
+- If the request failed after the payment was settled, repeating it runs it
+  again without a second charge, at most six runs in all.
+- The text of a paid answer and the identifier are stored for that hour and
+  deleted within ten minutes after it.
+- When an earlier payment cannot be looked up, the answer is 503
+  `payment_lookup_unavailable` and nothing is charged for that request.
+
+## Unreleased — 2026-12-25 (ops FIX-AUSSTELLUNG-BEZAHLT-400-1225)
+
+- The paid issuance routes check the fields of a request before the payment is
+  settled. A paid request with a missing or unusable field gets 400 with
+  `charged: false`: `POST /vc/skill/issue`, `POST /vc/buyer-agent/issue`,
+  `POST /vc/travel-agent/issue`, `POST /vc/prediction/issue` and
+  `POST /api/credential/issue`. An unpaid request gets 402, as before.
+- An `authorizationEnvelope` that asks for more than we grant gets 400
+  `envelope_refused` on the four `/vc/*/issue` routes and is not charged.
+- `POST /api/credential/issue` refuses a payment authorization from a wallet
+  other than `address` with 403 `payer_mismatch`, before it is settled.
+- A path that the price list covers but no route answers, such as
+  `/api/credential/issue/` with a slash at the end, gets 404 without a price.
+  Behind an address or a market id an extra segment gets 400, also without a
+  price.
+
+## Unreleased — 2026-12-25 (ops DEFEKT-WALLET-ATTEST-RPC-1225)
+
+- `POST /api/wallet/attest` answers 503 `balance_unavailable` when the USDC
+  balance cannot be read on Base or on Polygon. It gives no score then and
+  stores nothing; a stored attestation stays as it was. Until now the balance on
+  that chain counted as 0, and with a `did` the lower score replaced the stored
+  one. An empty wallet still gets 200 with a score of 0.
+
+## Unreleased — 2026-12-25 (ops VC-AGENTTRUST-1223)
+
+- `POST /api/credential/issue` no longer puts an `authorizationEnvelope` into
+  the AgentTrustCredential. The credential assesses a wallet; no principal has
+  granted that wallet authority. The other fields are unchanged. A credential
+  issued before this change keeps the envelope until it expires, at most 7 days
+  after issuance. Do not read it as a mandate.
+- A paid request that sends an `authorizationEnvelope` gets 400
+  `envelope_not_supported` and is not charged. An unpaid one gets 402, as before.
+  Until now a narrower envelope was signed, and a wider one was charged and
+  answered with 500.
+
+## Unreleased — 2026-12-25 (ops KLASSEN-SWEEP-1219)
+
+- A direct USDC transfer presented as payment is accepted only within 600 seconds
+  of its block, and a payer the receipt names has to be the sender.
+  Otherwise the answer is 402 with `transfer_too_old` or `payer_mismatch`. The
+  x402 `exact` scheme is unchanged.
+- `POST /api/credential/issue` issues only for the address that paid. Another
+  address is refused with 403 `payer_mismatch` (for when, see
+  FIX-AUSSTELLUNG-BEZAHLT-400-1225 above).
+- `POST /salesguard/reseller/authorize` accepts only product IDs the brand has
+  registered itself (403 `sku_not_owned`). `expires_at` is a date-time with an
+  offset, at most 730 days ahead. A past one still ends an authorization.
+- `POST /vc/buyer-agent/issue` and `POST /vc/travel-agent/issue` refuse numbers
+  that are no finite number or out of range with 400: `validDays` 1 to 90,
+  `maxTransactionsPerDay` 1 to 10000, `hotelMaxStarRating` 1 to 5,
+  `advanceBookingDays` 0 to 365.
+- `GET` and `POST /vc/aae/evaluate` answer 400 when `amount` or
+  `counterpartyScore` is no finite number.
+- `POST /api/action/check` records an event under a DID only with a holder proof
+  of that DID. The check itself answers without one, as before.
+- `POST /hackathon/register` answers 410 while no event runs.
+- `TravelAgentCredential` carries `principalDIDVerification` in the signed
+  subject: `verified` is false, because nobody asks the principal at issuance. On
+  an older credential a missing field means the same.
+
 ## Unreleased — 2026-12-25 (ops FIX-BAZAAR-CREDENTIAL-BEISPIELE-1224)
 
 - The examples in the 402 of `POST /api/credential/issue`,
@@ -11,6 +157,17 @@
 - The example requests for the buyer and the travel agent carry `proof`, the
   travel one also `travelers`. Both routes require them and refused the example
   as it stood. The routes are unchanged.
+
+## Unreleased — 2026-12-25 (ops FIX-PREDICTION-ALTBINDUNG-1225)
+
+- `GET /prediction/wallet/{address}`, `GET /prediction/integrity/{market_id}` and
+  `POST /prediction/wallet-link` name the DID of a wallet only when the binding
+  was proven by the wallet and by the DID. Until 2026-12-16 a binding was stored
+  without a proof. One made before 2026-12-17 now shows as `null`, and
+  `verifiedWallets` does not count it. Score, trades and the wallet itself are
+  served as before.
+- To get the DID back, bind the wallet again with
+  `POST /prediction/wallet-link` and both proofs.
 
 ## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
 
@@ -44,6 +201,27 @@
 - New query parameter `brand` with the DID of a brand: the answer is about that
   brand only. A caller that checks a seller for one brand should set it. Empty
   or longer than 256 characters is refused with 400.
+
+## Unreleased — 2026-12-25 (ops FIX-NONCE-ZWECK-1224)
+
+- **Agents that send `proof` sign a different text.** Until now the agent signed
+  the nonce from `GET /vc/challenge` alone. It now signs a text that also names
+  the purpose, the audience and its DID; `GET /vc/challenge` returns the text in
+  `format`. For the routes of MoltGuard the purpose is the path, such as
+  `/vc/skill/issue`, and the audience is `api.moltrust.ch`. Affects
+  `POST /vc/skill/issue`, `/vc/prediction/issue`, `/vc/buyer-agent/issue`,
+  `/vc/travel-agent/issue`, `/prediction/wallet-link`, `/api/wallet/attest` and
+  `/api/action/check`. A signature over the nonce alone gets 401
+  `nonce_only_signature` with the text to sign. It is not charged, and the nonce
+  can be used again. The wallet signature is unchanged.
+- `POST /vc/verify-binding` takes `audience`, the name of the service that asks.
+  It confirms only a signature the agent gave for the purpose `authentication`
+  and that audience, and returns both.
+- Without `audience` the route still accepts a signature over the nonce alone
+  through 31 January 2027, with a `warning` and a `Sunset` header. From
+  1 February 2027 on it answers 422 `audience_required`.
+- The OpenAPI schemas of `GET /vc/challenge` and `POST /vc/verify-binding` name
+  the fields the routes return.
 
 ## Unreleased — 2026-12-24 (ops FIX-PREDICTION-VC-ANGABEN-1223)
 

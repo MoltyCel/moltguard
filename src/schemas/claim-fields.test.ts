@@ -71,8 +71,8 @@ const REGISTRY: Record<string, string> = {
                    + 'signature check in x402-verify.ts; never emitted',
   signatureOk: 'verifyJWS() over the stored credential, and its subject equal to the row; '
              + 'services/envelope-lookup.ts refuses on false; never emitted',
-  anchor: 'what anchorSkillVC() in services/skill.ts returned: the mined transaction, or why '
-        + 'there is none; an empty object in the example of the 402',
+  anchor: 'anchorAtIssuance() in services/skill.ts: pending or failed, never a transaction; '
+        + 'an empty object in the example of the 402',
 };
 
 function sources(dir: string): string[] {

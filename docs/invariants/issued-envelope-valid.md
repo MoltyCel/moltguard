@@ -3,7 +3,8 @@
 Since 2026-12-23. When the caller sends no envelope of its own, every
 authorization envelope MoltGuard puts into a credential passes `validate()` from
 the installed `@moltrust/aae`, and its `validity` lasts as long as the
-credential. The envelope is part of the signed payload.
+credential. The envelope is part of the signed payload. The AgentTrustCredential
+has none (assessment-no-mandate.md).
 
 `resolveAAE()` (`src/lib/aae.ts`) keeps this for `constraints.duration.ttl`. The
 library accepts at most 604800 seconds (7 days), credentials run up to a year and

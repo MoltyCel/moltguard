@@ -6,6 +6,7 @@
 // The database, the score and the SKILL.md on GitHub are stubbed.
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 type Row = Record<string, any>;
 const keys = vi.hoisted(() => ({ priv: '' }));
@@ -88,7 +89,7 @@ function requestBody(key: string): Row {
   nonces.set(nonce, {
     id: 1, did: body.agentDID ?? body.authorDID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false,
   });
-  const signatureB64url = edSign(null, Buffer.from(nonce, 'hex'), agent.privateKey).toString('base64url');
+  const signatureB64url = edSign(null, Buffer.from(holderProofText({ purpose: key.split(' ')[1], audience: MOLTRUST_AUDIENCE }, body.agentDID ?? body.authorDID, nonce)), agent.privateKey).toString('base64url');
   return { ...body, proof: { nonce, signatureB64url } };
 }
 

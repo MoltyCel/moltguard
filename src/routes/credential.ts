@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
-import { resolveAAE } from '../lib/aae.js';
-import type { Address } from 'viem';
+import {
+  assessmentAddress, assessmentEnvelopeProblem, INVALID_ADDRESS, PAYER_MISMATCH,
+} from '../lib/assessment-request.js';
 import { issueCredential, verifyJWS } from '../services/credential.js';
 import { revocationOf, type Revocation } from '../services/revocation.js';
-import { isValidAddress } from '../types/index.js';
 
 const app = new Hono();
 
@@ -36,27 +36,28 @@ function subjectOf(payload: any): string | null {
 // Paid (x402 enforced globally): issue credential
 app.post('/api/credential/issue', async (c) => {
   const body = await c.req.json().catch(() => ({}));
-  const addr = body.address || '';
-  const authorizationEnvelope = body.authorizationEnvelope;
 
-  if (!isValidAddress(addr)) {
-    return c.json({ error: 'invalid_address', message: 'Provide a valid 0x Ethereum address in the request body.' }, 400);
-  }
+  // On a paid request the precheck (middleware/issuance-proof.ts) makes each
+  // refusal below before x402 settles. Here they catch calls that carry no
+  // payment. A new refusal goes into the precheck too
+  // (docs/invariants/credential-refused-before-charge.md).
+  const addr = assessmentAddress(body);
+  if (!addr) return c.json(INVALID_ADDRESS, 400);
+
+  const problem = assessmentEnvelopeProblem(body);
+  if (problem) return c.json(problem, 400);
 
   // The credential names `address` as its subject, so the payment must come
   // from that address. The x402 middleware sets the payer on a paid request;
   // a missing payer is refused, not waved through.
   if (X402_ENABLED) {
     const payer = c.get('x402_payer');
-    if (typeof payer !== 'string' || payer.toLowerCase() !== String(addr).toLowerCase()) {
-      return c.json({
-        error: 'payer_mismatch',
-        message: 'The payment must come from the address the credential is issued to.',
-      }, 403);
+    if (typeof payer !== 'string' || payer.toLowerCase() !== addr.toLowerCase()) {
+      return c.json(PAYER_MISMATCH, 403);
     }
   }
 
-  const credential = await issueCredential(addr as Address, authorizationEnvelope);
+  const credential = await issueCredential(addr, c.get('wallet_reading')?.score);
   return c.json(credential);
 });
 

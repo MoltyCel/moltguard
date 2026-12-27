@@ -4,6 +4,7 @@
 // Real Ed25519 signatures; database and the SAS verdict stubbed, no network.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
+import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
 
 vi.mock('../services/sas.js', () => ({
   checkAction: () => ({ safe: false, verdict: 'WARN', residual: 0.5, reason: 'test', conflicting_action: null }),
@@ -53,7 +54,7 @@ const otherKey = keypair();
 function proof(did: string, k: ReturnType<typeof keypair>) {
   const nonce = randomBytes(32).toString('hex');
   challenges.set(nonce, { did, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false });
-  return { nonce, signatureB64url: edSign(null, Buffer.from(nonce, 'hex'), k.privateKey).toString('base64url') };
+  return { nonce, signatureB64url: edSign(null, Buffer.from(holderProofText({ purpose: '/api/action/check', audience: MOLTRUST_AUDIENCE }, did, nonce)), k.privateKey).toString('base64url') };
 }
 
 const check = async (body: Record<string, unknown>) => {

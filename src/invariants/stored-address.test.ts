@@ -9,14 +9,13 @@ const ROOT = join(import.meta.dirname, '..');
 const SOURCE = 'middleware/clientIp.ts';
 
 const READS = /\bgetClientIp\(|\bgetConnInfo\(|['"`](?:x-real-ip|x-forwarded-for|cf-connecting-ip)['"`]/gi;
-// The first two return a network, the third a key of the in-memory login limit.
+// The first two return a network, the third a key of an in-memory limit.
 const CUTS = /\b(anonymizeIp|networkOf|clientKey)\(\s*$/;
 
 // Reviewed. An entry that matches nothing any more fails below.
 const REVIEWED: Record<string, string> = {
   'middleware/rateLimit.ts': 'key of an in-memory limit, dropped when its window ends',
   'routes/skill.ts': 'key of the in-memory audit limit',
-  'routes/hackathon.ts': 'key of the in-memory registration limit',
 };
 
 function findings(file: string, text: string): string[] {

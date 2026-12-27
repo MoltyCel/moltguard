@@ -310,7 +310,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'POST',
     description:
       'Audit an agent skill from its repository and issue a W3C Verifiable Credential over the result. Blocked on a hard fail or a score below 70. '
-      + 'Requires proof of possession of authorDID (GET /vc/challenge?did=<authorDID>, Ed25519 signature over the nonce with the registered key), '
+      + 'Requires proof of possession of authorDID (GET /vc/challenge?did=<authorDID>, Ed25519 signature as described there), '
       + 'and authorDID must be the author: in the SKILL.md frontmatter. Missing or invalid proof is refused before the payment settles.',
     bodyType: 'json',
     body: {
@@ -334,7 +334,7 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'POST',
     description:
       'Issue a W3C Verifiable Credential over a wallet prediction track record, to the DID in the body. Requires proof of possession of that DID '
-      + '(GET /vc/challenge?did=<did>, Ed25519 signature over the nonce, proof: { nonce, signatureB64url }) and walletSignature: personal_sign by the wallet '
+      + '(GET /vc/challenge?did=<did>, Ed25519 signature as described there, proof: { nonce, signatureB64url }) and walletSignature: personal_sign by the wallet '
       + 'over "MolTrust prediction wallet v1\\naction: issue\\naddress: <address lowercase>\\ndid: <did>\\nnonce: <nonce>". Missing or invalid proof or wallet signature is refused before the payment settles.',
     bodyType: 'json',
     body: {
@@ -431,10 +431,10 @@ function schemaFor(method: 'GET' | 'POST') {
           properties: {
             type: { type: 'string', const: 'http' },
             method: { type: 'string', enum: ['POST', 'PUT', 'PATCH'] },
+            // No queryParams and headers, which no entry has: the longest of
+            // these 402s fill their header (x402-header-budget.test.ts).
             bodyType: { type: 'string', enum: ['json', 'form-data', 'text'] },
             body: {},
-            queryParams: { type: 'object' },
-            headers: { type: 'object' },
           },
           required: ['type', 'method', 'bodyType', 'body'],
         };
@@ -448,7 +448,6 @@ function schemaFor(method: 'GET' | 'POST') {
         type: 'object',
         properties: {
           type: { type: 'string' },
-          format: { type: 'string' },
           example: {},
         },
         required: ['type'],

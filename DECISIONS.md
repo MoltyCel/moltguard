@@ -18,17 +18,18 @@ Rate-limited free endpoints (`/score-free`, `/check-free`) let agents try before
 ## 6. Testnet Auto-Detection
 If `MOLTGUARD_WALLET` is not set, the service runs in testnet mode (Base Sepolia). Zero-config development experience.
 
-## 7. ERC-8004 via Blockscout NFT API
+## 7. ERC-8004 agentId from an index
 The ERC-8004 IdentityRegistry is ERC-721 based but does NOT support `tokenOfOwnerByIndex` (no Enumerable extension). Instead of on-chain reverse lookups, we use:
 1. `balanceOf(wallet)` on-chain to check registration status
-2. Blockscout V2 NFT API (`/addresses/{addr}/nft`) to resolve wallet → agentId
+2. the token index of decision 8 to resolve wallet → agentId
 3. MolTrust resolver (`/resolve/erc8004/{agentId}`) for DID cross-reference
 
-## 8. Blockscout over Basescan
-Basescan V1 API was deprecated in favor of Etherscan V2 API, which requires a paid plan for Base chain. Blockscout V2 API is free, has no API key requirement, and provides equivalent data including:
-- Etherscan-compatible account/txlist endpoint
-- V2 REST API for counters, NFTs, address info
-- No rate limit concerns for our volume
+## 8. Wallet history from Ankr, through moltrust-api
+Until 2026-12-25 the history came from `base.blockscout.com`. Since at least 2026-12-11 that host answers scripts with a browser check (HTTP 403). Checked on 2026-12-25 as a replacement:
+- Etherscan V2: Base needs a paid plan. Blockscout's multichain API: needs a key or a payment per call. Routescan: Base is not supported. SQD Portal: answered 529 (overloaded). A Base node: has no index by address.
+- Ankr's Advanced API has transactions and tokens by address. moltrust-api holds a key for it and reads the wallet reconciliation from it since 2026-12-14.
+
+MoltGuard runs under its own account without that key, so it asks moltrust-api on this host (`/internal/base/…`, `src/services/base-history.ts`). A failed read is an error, never an empty history: `docs/invariants/wallet-history-read.md`.
 
 ## 9. Ed25519 JWS for Verifiable Credentials
 Real cryptographic signatures using Node.js native `crypto` module. Ed25519 chosen because:
@@ -45,7 +46,7 @@ credentialBonus scoring uses the MolTrust API chain:
 - Scoring: Verified DID (+5), Credentials (+5), Reputation (up to +5), Ratings (up to +5) = max +20 bonus
 
 ## 11. Differentiated Cache TTLs
-- Score data (Blockscout, ERC-8004, MolTrust): 5 minute TTL — wallet data changes slowly
+- Score data (wallet history, ERC-8004, MolTrust): 5 minute TTL — wallet data changes slowly
 - Market data (Polymarket): 1 minute TTL — market conditions change rapidly
 
 ## 12. Monorepo Structure

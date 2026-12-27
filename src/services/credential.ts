@@ -7,8 +7,7 @@ import {
 } from './attestation.js';
 import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import type { Address } from 'viem';
-import { calculateAgentScore } from './scoring.js';
-import { resolveAAE } from '../lib/aae.js';
+import { calculateAgentScore, type AgentScore } from './scoring.js';
 import { getDecryptedSigningKey } from '../crypto/kms-signer.js';
 import { publicKeyFor, signingKid } from '../crypto/credential-keys.js';
 
@@ -180,8 +179,9 @@ export interface VerifiableCredential {
   };
 }
 
-export async function issueCredential(address: Address, authorizationEnvelope?: any): Promise<VerifiableCredential> {
-  const agentScore = await calculateAgentScore(address);
+/** `known` is the score read before the payment was settled; without it the wallet is read here. */
+export async function issueCredential(address: Address, known?: AgentScore): Promise<VerifiableCredential> {
+  const agentScore = known ?? await calculateAgentScore(address);
 
   const now = new Date();
   const expiry = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 days
@@ -194,7 +194,6 @@ export async function issueCredential(address: Address, authorizationEnvelope?: 
     moltrustVerified: agentScore.signals.moltrustVerified,
     assessedAt: now.toISOString(),
     chain: 'base',
-    authorizationEnvelope: resolveAAE('did:web:moltrust.ch', `did:pkh:eip155:8453:${address}`, authorizationEnvelope, 7 * 86400),
   };
 
   // Create JWS over the credential payload

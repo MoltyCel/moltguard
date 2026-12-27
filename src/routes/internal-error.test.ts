@@ -55,7 +55,7 @@ app.route('/vc/prediction', (await import('./prediction.js')).vcPredictionRoute)
 const CASES: [string, string, unknown?][] = [
   ['GET', '/vc/challenge'],
   ['POST', '/vc/verify-binding', { did: DID, nonce: 'ab'.repeat(32), signature: 'AA' }],
-  ['POST', '/api/flags/record', { market_id: 'm1', anomaly_score: 5 }],
+  ['POST', '/api/flags/record', { market_id: '5765055', anomaly_score: 5 }],
   ['POST', '/api/wallet/attest', { wallet: WALLET, did: DID, proof: { nonce: 'ab' } }],
   ['POST', '/salesguard/brand/register', { name: 'Brand', domain: 'brand.example' }],
   ['GET', `/skill/audit?url=${encodeURIComponent(REPO)}`],
@@ -70,7 +70,13 @@ describe('a route whose dependency throws', () => {
   beforeEach(() => {
     logged = [];
     vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { logged.push(args.join(' ')); });
-    vi.stubGlobal('fetch', async () => boom());
+    // The chains answer /api/wallet/attest, so that its database is what fails.
+    // A chain that fails is a 503: docs/invariants/wallet-balance-read.md.
+    vi.stubGlobal('fetch', async (url: unknown, init?: RequestInit) => {
+      if (!String(url).startsWith('https://1rpc.io/')) return boom();
+      const { id } = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: `0x${'0'.repeat(64)}` }), { headers: { 'content-type': 'application/json' } });
+    });
   });
   afterEach(() => {
     vi.restoreAllMocks();
