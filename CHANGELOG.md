@@ -26,6 +26,19 @@
   record, `brand`, `credential_hash` and `registered_at` are null and `records`
   has them. 409 `duplicate` now means that this brand has registered the ID.
 
+## Unreleased — 2026-12-28 (ops FIX-OPENAPI-REGISTERKEY-1224)
+
+- The OpenAPI document describes `POST /vc/register-key` as it has answered since
+  2026-12-24: deprecated, with the refusals 400, 403, 404, 410 and 422. It
+  promised a 200 until now.
+- The document names the request fields of `POST /api/credential/issue`,
+  `POST /vc/buyer-agent/issue` and `POST /vc/travel-agent/issue`, which ones are
+  required, their default values and bounds, and the fields of the credentials
+  that these routes and `POST /vc/skill/issue` return.
+- `POST /vc/buyer-agent/issue` and `POST /vc/travel-agent/issue` are described
+  with 201, the status they answer, and with their refusals. The document said
+  200 and left the refusals out. The routes are unchanged.
+
 ## Unreleased — 2026-12-27 (ops FIX-OPENAPI-WALLET-ATTEST-1224)
 
 - The OpenAPI document describes `POST /api/wallet/attest` and

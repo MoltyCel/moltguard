@@ -11,6 +11,7 @@
 // database is stubbed and records every write.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, randomBytes, sign as edSign, type KeyObject } from 'node:crypto';
+import { comparison, servedDocument } from '../invariants/openapi-schema.js';
 
 const DID = 'did:moltrust:aaaabbbbccccdddd';
 
@@ -145,4 +146,34 @@ describe('no other call would help: no `use`', () => {
     expect((await registerKey({ publicKeyHex: next.publicKeyHex })).status).toBe(422);
     expect((await registerKey({ did: DID })).status).toBe(422);
   });
+});
+
+// docs/invariants/agent-key-one-writer.md. Until 2026-12-28 the document
+// promised a 200 (ops FIX-OPENAPI-REGISTERKEY-1224).
+it('the OpenAPI document calls the route deprecated and names its five refusals, no success', async () => {
+  const { paths, components } = await servedDocument();
+  const { deprecated, responses } = paths['/vc/register-key'].post;
+  const publicKeyHex = next.publicKeyHex;
+  // The key on record (undefined: no such agent) and the request.
+  const requests: Array<[string | null | undefined, unknown]> = [
+    [current.publicKeyHex, { did: DID, publicKeyHex: 'not-hex' }],
+    [null, { did: DID, publicKeyHex }],
+    [undefined, { did: DID, publicKeyHex }],
+    [current.publicKeyHex, { did: DID, publicKeyHex }],
+    [current.publicKeyHex, {}],
+  ];
+  const answered: Record<string, Record<string, unknown>> = {};
+  for (const [key, body] of requests) {
+    world.key = key;
+    const r = await registerKey(body);
+    answered[r.status] = r.body;
+  }
+  expect(Object.keys(answered)).toEqual(['400', '403', '404', '410', '422']);
+  expect(Object.keys(responses)).toEqual(Object.keys(answered));
+  for (const [status, body] of Object.entries(answered)) {
+    expect(responses[status].description).toContain(body.error);
+    const schema = responses[status].content!['application/json'].schema!;
+    expect(comparison(components.schemas).departures(schema, body, new Set()), status).toEqual([]);
+  }
+  expect(deprecated).toBe(true);
 });

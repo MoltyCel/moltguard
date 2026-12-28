@@ -9,11 +9,71 @@
 import type { OpenAPIV3_1 } from 'openapi-types';
 import { signingKid } from '../crypto/credential-keys.js';
 import { AUTHENTICATION, HOLDER_PROOF_FORMAT, howToSign, MOLTRUST_AUDIENCE, NONCE_ONLY_UNTIL } from '../lib/holder-proof.js';
+import { AGENT_CREDENTIAL_RANGES } from '../lib/request-values.js';
 
 // Of every route that rates a wallet (docs/invariants/wallet-history-read.md).
 const WALLET_UNAVAILABLE = {
   description: 'wallet_data_unavailable: the history or the balances of the wallet could not be read from Base, so there is '
     + 'no score and no finding. Not charged; a payment presented with the request can be sent again',
+};
+
+type Schemas = Record<string, OpenAPIV3_1.SchemaObject | OpenAPIV3_1.ReferenceObject>;
+
+// An object of an answer that always has every one of these fields.
+const allOfThem = (properties: Schemas): OpenAPIV3_1.SchemaObject =>
+  ({ type: 'object', required: Object.keys(properties), properties });
+
+// An issued credential. The routes differ in the subject and in what stands `beside` the credential.
+const issuedCredential = (description: string, subject: Schemas, beside: Schemas = {}): OpenAPIV3_1.SchemaObject => ({
+  description,
+  ...allOfThem({
+    '@context': { type: 'array', items: { type: 'string' } },
+    type: { type: 'array', items: { type: 'string' } },
+    issuer: allOfThem({ id: { type: 'string', enum: ['did:web:moltrust.ch'] }, name: { type: 'string' } }),
+    issuanceDate: { type: 'string', format: 'date-time' },
+    expirationDate: { type: 'string', format: 'date-time' },
+    credentialSubject: allOfThem(subject),
+    proof: allOfThem({
+      type: { type: 'string', enum: ['JsonWebSignature2020'] },
+      created: { type: 'string', format: 'date-time' },
+      verificationMethod: { type: 'string', description: 'Key id of the signature' },
+      proofPurpose: { type: 'string', enum: ['assertionMethod'] },
+      jws: { type: 'string', description: 'JWS (EdDSA). Its payload names the subject DID as sub and holds credentialSubject as vc' },
+    }),
+    ...beside,
+  }),
+});
+
+const ENVELOPE: OpenAPIV3_1.SchemaObject = {
+  type: 'object', additionalProperties: true, description: 'Agent Authorization Envelope: mandate, constraints, validity',
+};
+// In a request: folded into the envelope we sign.
+const NARROWING_ENVELOPE: OpenAPIV3_1.SchemaObject = {
+  type: 'object', additionalProperties: true,
+  description: 'Agent Authorization Envelope that narrows the one MoltGuard signs. One that asks for more is refused with 400 envelope_refused',
+};
+// What the credential knows about the principal its request names.
+const PRINCIPAL_VERIFICATION = allOfThem({
+  verified: { type: 'boolean' }, method: { type: ['string', 'null'] }, note: { type: 'string' },
+});
+const TRUST_LEVEL = { type: 'string' as const, enum: ['basic', 'verified', 'premium'] };
+const textsOrNull = (description?: string): OpenAPIV3_1.SchemaObject =>
+  ({ type: ['array', 'null'], items: { type: 'string' }, ...(description ? { description } : {}) });
+
+// A whole number of a buyer or travel agent request, with the bounds the route checks.
+const counted = (field: string, byDefault: number): OpenAPIV3_1.SchemaObject => ({
+  type: 'integer', minimum: AGENT_CREDENTIAL_RANGES[field].min, maximum: AGENT_CREDENTIAL_RANGES[field].max, default: byDefault,
+});
+
+// The refusals a buyer or travel agent request gets for its body and its holder proof.
+const AGENT_ISSUE_REFUSALS = {
+  '400': { description: 'missing_field, invalid_field, or envelope_refused with the field the authorizationEnvelope widens' },
+  '401': { description: 'proof_required: no proof; nonce_only_signature or invalid_signature: the signature is not the one the route asks for' },
+  '403': { description: 'did_mismatch: nonce issued for another DID; did_revoked: agentDID has been revoked' },
+  '404': { description: 'nonce_not_found; did_not_found: agentDID is not registered; no_public_key: it has no key on record' },
+  '409': { description: 'nonce_already_used' },
+  '410': { description: 'nonce_expired: get a new nonce' },
+  '503': { description: 'holder_binding_unavailable: the proof could not be checked right now; nothing was charged' },
 };
 
 export const spec: OpenAPIV3_1.Document = {
@@ -479,22 +539,31 @@ export const spec: OpenAPIV3_1.Document = {
           patterns: { type: 'integer' },
         },
       },
-      VerifiedSkillCredential: {
-        type: 'object',
-        description: 'Issued W3C VC — VerifiedSkillCredential type.',
-        additionalProperties: true,
-        properties: {
-          anchor: {
-            type: 'object',
-            description: 'Next to the credential, not part of what is signed. pending: the credential is stored and its anchor transaction follows, usually within minutes; read it with GET /skill/anchor/{skillHash}. failed: the credential was not stored and will not be anchored.',
-            properties: {
-              status: { type: 'string', enum: ['pending', 'failed'] },
-              tx: { type: 'null', description: 'Always null: at issuance there is no transaction yet' },
-              reason: { type: 'string' },
-            },
+      VerifiedSkillCredential: issuedCredential('Issued VerifiedSkillCredential (W3C VC), valid 90 days.', {
+        id: { type: 'string', description: 'authorDID of the request' },
+        skillName: { type: 'string' },
+        skillVersion: { type: 'string' },
+        skillHash: { type: 'string', description: 'sha256:<64 hex characters> of the SKILL.md' },
+        repositoryUrl: { type: 'string' },
+        audit: allOfThem({
+          score: { type: 'integer', minimum: 0, maximum: 100 },
+          findings: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          passedAt: { type: 'string', format: 'date-time' },
+          auditorVersion: { type: 'string' },
+        }),
+        issuedBy: { type: 'string' },
+        authorizationEnvelope: ENVELOPE,
+      }, {
+        anchor: {
+          type: 'object',
+          description: 'Next to the credential, not part of what is signed. pending: the credential is stored and its anchor transaction follows, usually within minutes; read it with GET /skill/anchor/{skillHash}. failed: the credential was not stored and will not be anchored.',
+          properties: {
+            status: { type: 'string', enum: ['pending', 'failed'] },
+            tx: { type: 'null', description: 'Always null: at issuance there is no transaction yet' },
+            reason: { type: 'string' },
           },
         },
-      },
+      }),
       HolderProof: {
         type: 'object',
         description: `Proof of possession of the subject DID. Get a nonce from GET /vc/challenge?did=<DID> and ${howToSign('<path of the route>', MOLTRUST_AUDIENCE)}. `
@@ -532,9 +601,13 @@ export const spec: OpenAPIV3_1.Document = {
           authorizationEnvelope: { type: 'object', additionalProperties: true },
         },
       },
-      VCIssueRequestBase: {
+      AgentTrustIssueRequest: {
         type: 'object',
-        description: 'Base body for a VC issuance request. Specific VC types extend with type-specific fields.',
+        description: 'The credential is MoltGuard\'s assessment of a wallet and carries no mandate: a request with an authorizationEnvelope is refused.',
+        required: ['address'],
+        properties: {
+          address: { type: 'string', pattern: '^0x[a-fA-F0-9]{40}$', description: 'Wallet the credential is about. The payment has to come from it' },
+        },
         additionalProperties: true,
       },
       CredentialVerifyResult: {
@@ -547,11 +620,15 @@ export const spec: OpenAPIV3_1.Document = {
           payload: { type: ['object', 'null'], description: 'The signed payload; null when the signature does not verify', additionalProperties: true },
         },
       },
-      CredentialIssueResult: {
-        type: 'object',
-        description: 'Generic VC issuance result. Specific VC type returned per request body.',
-        additionalProperties: true,
-      },
+      CredentialIssueResult: issuedCredential('Issued AgentTrustCredential (W3C VC), valid 7 days.', {
+        id: { type: 'string', description: 'did:pkh:eip155:8453:<address>' },
+        trustScore: { type: 'integer', minimum: 0, maximum: 100 },
+        sybilScore: { type: 'number', minimum: 0, maximum: 1 },
+        erc8004Registered: { type: 'boolean' },
+        moltrustVerified: { type: 'boolean' },
+        assessedAt: { type: 'string', format: 'date-time' },
+        chain: { type: 'string', enum: ['base'] },
+      }),
       ShoppingReceipt: {
         type: 'object',
         description: 'Issued BuyerAgentCredential receipt — public form (no PII).',
@@ -573,15 +650,103 @@ export const spec: OpenAPIV3_1.Document = {
           reasons: { type: 'array', items: { type: 'string' } },
         },
       },
-      BuyerAgentCredential: {
+      BuyerAgentIssueRequest: {
         type: 'object',
-        description: 'Issued BuyerAgentCredential (W3C VC).',
-        additionalProperties: true,
+        required: ['agentDID', 'humanDID', 'proof'],
+        properties: {
+          agentDID: { type: 'string', description: 'Credential subject, a DID registered at MolTrust with a public key' },
+          humanDID: { type: 'string', description: 'Who the agent buys for. Asserted by the caller, and the credential says so' },
+          proof: { '$ref': '#/components/schemas/HolderProof' },
+          spendLimit: { type: 'number', exclusiveMinimum: 0, default: 300 },
+          currency: { type: 'string', default: 'USDC' },
+          validDays: counted('validDays', 7),
+          categories: { ...textsOrNull('Null: no limit'), default: null },
+          merchants: { ...textsOrNull('Null: no limit'), default: null },
+          maxTransactionsPerDay: counted('maxTransactionsPerDay', 5),
+          trustLevel: { ...TRUST_LEVEL, default: 'basic' },
+          authorizationEnvelope: NARROWING_ENVELOPE,
+        },
       },
+      BuyerAgentCredential: issuedCredential('Issued BuyerAgentCredential (W3C VC), valid for validDays.', {
+        id: { type: 'string', description: 'agentDID of the request' },
+        humanDID: { type: 'string' },
+        humanDIDVerification: PRINCIPAL_VERIFICATION,
+        authorization: allOfThem({
+          spendLimit: { type: 'number' },
+          currency: { type: 'string' },
+          validFrom: { type: 'string', format: 'date-time' },
+          validUntil: { type: 'string', format: 'date-time' },
+          scope: allOfThem({
+            categories: textsOrNull(), merchants: textsOrNull(), maxTransactionsPerDay: { type: 'integer' },
+          }),
+        }),
+        trustLevel: TRUST_LEVEL,
+        issuedBy: { type: 'string' },
+        authorizationEnvelope: ENVELOPE,
+      }),
       TravelReceipt: { type: 'object', additionalProperties: true, properties: { receiptId: { type: 'string' } } },
       TravelTrip: { type: 'object', additionalProperties: true, properties: { tripId: { type: 'string' } } },
       TravelVerifyResult: { type: 'object', additionalProperties: true, properties: { verified: { type: 'boolean' } } },
-      TravelAgentCredential: { type: 'object', additionalProperties: true, description: 'Issued TravelAgentCredential (W3C VC).' },
+      Traveler: {
+        type: 'object',
+        description: 'Asserted by the caller and signed as sent',
+        properties: {
+          name: { type: 'string' },
+          type: { type: 'string', enum: ['adult', 'child'] },
+          passportHash: { type: 'string', example: 'sha256:<hash>' },
+        },
+      },
+      TravelAgentIssueRequest: {
+        type: 'object',
+        required: ['agentDID', 'principalDID', 'travelers', 'proof'],
+        properties: {
+          agentDID: { type: 'string', description: 'Credential subject, a DID registered at MolTrust with a public key' },
+          principalDID: { type: 'string', description: 'Person or company the agent books for. Asserted by the caller, and the credential says so' },
+          travelers: { type: 'array', minItems: 1, items: { '$ref': '#/components/schemas/Traveler' } },
+          proof: { '$ref': '#/components/schemas/HolderProof' },
+          delegationChain: { type: 'array', items: { type: 'string' }, description: 'DIDs between principal and agent' },
+          spendLimit: { type: 'number', exclusiveMinimum: 0, default: 5000 },
+          currency: { type: 'string', default: 'USDC' },
+          validDays: counted('validDays', 30),
+          segments: { type: ['array', 'null'], items: { type: 'string', enum: ['hotel', 'flight', 'car_rental'] }, description: 'Null: no limit', default: null },
+          cabinClass: { type: ['array', 'null'], items: { type: 'string', enum: ['economy', 'premium_economy', 'business', 'first'] }, description: 'Null: no limit', default: null },
+          hotelMaxStarRating: counted('hotelMaxStarRating', 5),
+          advanceBookingDays: counted('advanceBookingDays', 90),
+          allowedMerchants: { ...textsOrNull('Null: no limit'), default: null },
+          allowedDestinations: { ...textsOrNull('Null: no limit'), default: null },
+          maxTransactionsPerDay: counted('maxTransactionsPerDay', 10),
+          trustLevel: { ...TRUST_LEVEL, default: 'verified' },
+          authorizationEnvelope: NARROWING_ENVELOPE,
+        },
+      },
+      TravelAgentCredential: issuedCredential('Issued TravelAgentCredential (W3C VC), valid for validDays.', {
+        id: { type: 'string', description: 'agentDID of the request' },
+        principalDID: { type: 'string' },
+        principalDIDVerification: PRINCIPAL_VERIFICATION,
+        delegationChain: { type: 'array', items: { type: 'string' } },
+        authorization: allOfThem({
+          vertical: { type: 'string', enum: ['travel'] },
+          validFrom: { type: 'string', format: 'date-time' },
+          validUntil: { type: 'string', format: 'date-time' },
+          spendLimit: { type: 'number' },
+          currency: { type: 'string' },
+          maxTransactionsPerDay: { type: 'integer' },
+          travel: allOfThem({
+            segments: textsOrNull(),
+            cabinClass: textsOrNull(),
+            hotelMaxStarRating: { type: 'integer' },
+            advanceBookingDays: { type: 'integer' },
+            travelers: { type: 'array', items: { '$ref': '#/components/schemas/Traveler' } },
+            allowedMerchants: textsOrNull(),
+            allowedDestinations: textsOrNull(),
+          }),
+        }),
+        trustLevel: TRUST_LEVEL,
+        issuedBy: { type: 'string' },
+        authorizationEnvelope: ENVELOPE,
+      }, {
+        authorizationEnvelope: { ...ENVELOPE, description: 'Copy of the one in credentialSubject, outside the signature' },
+      }),
       SalesguardRegResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, id: { type: 'string' } } },
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
         verified: { type: 'boolean', description: 'Product route: true only with ?domain=, when a brand that has proven this domain has a record of the product ID' },
@@ -842,6 +1007,15 @@ export const spec: OpenAPIV3_1.Document = {
         properties: { apiKey: { type: 'string', description: 'Hackathon API key. It does not replace an x402 payment.' }, expiresAt: { type: 'string', format: 'date-time' } } },
       HackathonStats: { type: 'object', additionalProperties: true,
         properties: { totalParticipants: { type: 'integer' }, activeKeys: { type: 'integer' } } },
+      KeyRegistrationRefusal: {
+        type: 'object',
+        required: ['error', 'message', 'use'],
+        properties: {
+          error: { type: 'string', enum: ['first_registration_locked', 'key_replacement_moved'] },
+          message: { type: 'string' },
+          use: { type: 'string', description: 'The call that does what was asked for', example: 'POST https://api.moltrust.ch/identity/rotate-key' },
+        },
+      },
       VCChallenge: { type: 'object', additionalProperties: true,
         required: ['nonce', 'expires_at', 'format', 'message'],
         properties: {
@@ -871,7 +1045,6 @@ export const spec: OpenAPIV3_1.Document = {
           error: { type: 'string', description: 'Only when binding_verified is false' },
           detail: { type: 'string', description: 'Only when binding_verified is false' },
         } },
-      VCKeyRegisterResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, did: { type: 'string' } } },
     },
   },
   // Default: public/free; paid endpoints declare `security: [{ x402: [] }]` per-path.
@@ -1300,10 +1473,12 @@ export const spec: OpenAPIV3_1.Document = {
         },
         responses: {
           '201': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VerifiedSkillCredential' } } } },
-          '401': { description: 'proof missing, or signature invalid for authorDID' },
-          '403': { description: 'nonce issued for another DID, authorDID is not the declared author, or the file did not pass the audit' },
-          '404': { description: 'no SKILL.md in the repository' },
-          '409': { description: 'credential already issued or just being issued for this skill hash, or nonce already used' },
+          '400': { description: 'missing_field; invalid_url: repositoryUrl is not an address the route reads; or envelope_refused' },
+          '401': { description: 'proof missing (proof_required), or signature invalid for authorDID' },
+          '403': { description: 'nonce issued for another DID (did_mismatch), authorDID revoked or not the declared author, or the file did not pass the audit' },
+          '404': { description: 'no SKILL.md in the repository, nonce_not_found, or authorDID not registered or without a key on record' },
+          '409': { description: 'credential already issued or just being issued for this skill hash, or nonce_already_used' },
+          '410': { description: 'nonce_expired: get a new nonce' },
           '413': { description: 'SKILL.md is over the size limit' },
           '422': { description: 'SKILL.md frontmatter names no author' },
           '429': { description: 'too many requests in the last hour that ended without a settled payment; Retry-After says when to come back' },
@@ -1316,14 +1491,14 @@ export const spec: OpenAPIV3_1.Document = {
     '/api/credential/issue': {
       post: {
         tags: ['credential-issuance'],
-        summary: 'Issue a generic W3C Verifiable Credential (paid)',
+        summary: 'Issue an AgentTrustCredential for a wallet (paid)',
         operationId: 'issueCredential',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '0.02', currency: 'USDC', chain: 'eip155:8453' } } as any),
-        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCIssueRequestBase' } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/AgentTrustIssueRequest' } } } },
         responses: {
           '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/CredentialIssueResult' } } } },
-          '400': { description: 'address is not a 0x wallet address, or the body carries an authorizationEnvelope (envelope_not_supported, not charged): the credential assesses a wallet and carries no mandate' },
+          '400': { description: 'invalid_address: address is not a 0x wallet address; or the body carries an authorizationEnvelope (envelope_not_supported, not charged): the credential assesses a wallet and carries no mandate' },
           '403': { description: 'payer_mismatch: the payment did not come from the address the credential is issued to' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
           '503': WALLET_UNAVAILABLE,
@@ -1433,10 +1608,11 @@ export const spec: OpenAPIV3_1.Document = {
         operationId: 'issueBuyerAgentVC',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '5.00', currency: 'USDC', chain: 'eip155:8453' } } as any),
-        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCIssueRequestBase' } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/BuyerAgentIssueRequest' } } } },
         responses: {
-          '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/BuyerAgentCredential' } } } },
+          '201': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/BuyerAgentCredential' } } } },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          ...AGENT_ISSUE_REFUSALS,
         },
       },
     },
@@ -1467,10 +1643,11 @@ export const spec: OpenAPIV3_1.Document = {
       post: { tags: ['travel-vc'], summary: 'Issue a TravelAgentCredential (paid)', operationId: 'issueTravelAgentVC',
         security: [{ x402: [] }],
         ...({ 'x-moltrust-pricing': { amount: '5.00', currency: 'USDC', chain: 'eip155:8453' } } as any),
-        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCIssueRequestBase' } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { '$ref': '#/components/schemas/TravelAgentIssueRequest' } } } },
         responses: {
-          '200': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/TravelAgentCredential' } } } },
+          '201': { description: 'Issued VC', content: { 'application/json': { schema: { '$ref': '#/components/schemas/TravelAgentCredential' } } } },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
+          ...AGENT_ISSUE_REFUSALS,
         },
       },
     },
@@ -1643,8 +1820,9 @@ export const spec: OpenAPIV3_1.Document = {
           '400': { description: 'unsupported_platform: platform names another source than Polymarket; or address or did is missing' },
           '401': { description: 'walletSignature or proof missing or invalid' },
           '403': { description: 'nonce issued for another DID' },
-          '404': { description: 'prediction_data_missing: no track record for this wallet' },
+          '404': { description: 'prediction_data_missing: no track record for this wallet; nonce_not_found; or did not registered or without a key on record' },
           '409': { description: 'prediction_data_stale: the last sync is more than 7 days old; or the nonce has been used' },
+          '410': { description: 'nonce_expired: get a new nonce' },
           '402': { description: 'x402 payment required', content: { 'application/json': { schema: { '$ref': '#/components/schemas/PaymentRequired' } } } },
         } },
     },
@@ -1814,9 +1992,20 @@ export const spec: OpenAPIV3_1.Document = {
         responses: { '200': { description: 'Challenge', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCChallenge' } } } } } },
     },
     '/vc/register-key': {
-      post: { tags: ['attestation-and-hackathon'], summary: 'Register a holder public key against a DID', operationId: 'registerVCKey',
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-        responses: { '200': { description: 'Registered', content: { 'application/json': { schema: { '$ref': '#/components/schemas/VCKeyRegisterResult' } } } } } },
+      post: { tags: ['attestation-and-hackathon'], summary: 'Closed: registers and replaces no key', operationId: 'registerVCKey',
+        deprecated: true,
+        description: 'Every request is refused. A first key is set with POST https://api.moltrust.ch/identity/first-key, a key on record is replaced with '
+          + 'POST https://api.moltrust.ch/identity/rotate-key. For a registered DID the answer names the one that applies in `use`.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['did', 'publicKeyHex'], properties: {
+          did: { type: 'string' }, publicKeyHex: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
+        } } } } },
+        responses: {
+          '400': { description: 'invalid_public_key: publicKeyHex is not 64 hex characters', content: { 'application/json': { schema: { '$ref': '#/components/schemas/Error' } } } },
+          '403': { description: 'first_registration_locked: the DID has no key on record', content: { 'application/json': { schema: { '$ref': '#/components/schemas/KeyRegistrationRefusal' } } } },
+          '404': { description: 'did_not_found: the DID is not registered', content: { 'application/json': { schema: { '$ref': '#/components/schemas/Error' } } } },
+          '410': { description: 'key_replacement_moved: the DID has a key on record', content: { 'application/json': { schema: { '$ref': '#/components/schemas/KeyRegistrationRefusal' } } } },
+          '422': { description: 'validation_error: did or publicKeyHex is missing', content: { 'application/json': { schema: { '$ref': '#/components/schemas/Error' } } } },
+        } },
     },
     '/vc/verify-binding': {
       post: { tags: ['attestation-and-hackathon'], summary: 'Verify a holder signed the challenge nonce', operationId: 'verifyVCBinding',

@@ -1,11 +1,13 @@
 // Compares an answer with the schema the OpenAPI document gives for it. Used by
-// the tests of openapi-prediction-answers.md and openapi-wallet-answers.md.
+// the tests of openapi-prediction-answers.md, openapi-wallet-answers.md and
+// issuance-examples.md; the last one compares requests with it too.
 
 export type Schema = {
   $ref?: string; type?: string | string[]; enum?: unknown[]; format?: string;
-  required?: string[]; properties?: Record<string, Schema>; items?: Schema;
+  required?: string[]; properties?: Record<string, Schema>; items?: Schema; default?: unknown;
 };
-export type Operation = { responses: Record<string, { content?: Record<string, { schema?: Schema }> }> };
+type Content = Record<string, { schema?: Schema }>;
+export type Operation = { deprecated?: boolean; requestBody?: { content: Content }; responses: Record<string, { description?: string; content?: Content }> };
 export type Document = { paths: Record<string, Record<string, Operation>>; components: { schemas: Record<string, Schema> } };
 
 /** The document as it is served. Loaded on call: the import reads the signing key, which a test sets first. */
