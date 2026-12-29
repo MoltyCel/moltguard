@@ -204,6 +204,11 @@ async function issue(kind: Kind, target: Hono): Promise<Response> {
 const appOf = (kind: Kind) => (kind.path === '/api/credential/issue' ? paidApp : app);
 const signedPart = (jws: string) => JSON.parse(Buffer.from(jws.split('.')[1], 'base64url').toString());
 
+const PROOF_OF_DOMAIN = {
+  proven_domain: 'example.com', domain_proof_method: 'dns-txt',
+  domain_proven_at: new Date(Date.now() - 60_000), domain_proof_expires_at: new Date(Date.now() + 86_400_000),
+};
+
 /** Rows the routes stored, for the reads that follow. */
 let rows: Record<string, Body[]>;
 /** One credential per file and hash, so each test has a file of its own. */
@@ -230,7 +235,7 @@ beforeEach(() => {
   register.revoked.clear();
   stub.files.length = 0;
   skillVersion += 1;
-  rows = { skill_credentials: [], resellers: [] };
+  rows = { skill_credentials: [], resellers: [], products: [] };
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => moltrustApi(String(url), init));
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   stub.settle = vi.fn(async () => ({ ok: true, txHash: '0x' + 'cf'.repeat(32), payer: payer.address.toLowerCase() }));
@@ -246,6 +251,13 @@ beforeEach(() => {
     }
     if (text.includes('FROM brands')) return answer([{ id: 'b1', did: BRAND, name: 'Brand', domain: 'example.com' }]);
     if (text.includes('SELECT product_id FROM products')) return answer([{ product_id: 'P-1' }]);
+    if (text.includes('INSERT INTO products')) {
+      const [, product_id, , credential_hash, , id] = params;
+      rows.products.push({ id, product_id, credential_hash, created_at: new Date(), brand_name: 'Brand', brand_did: BRAND,
+        brand_domain: 'example.com', ...PROOF_OF_DOMAIN });
+      return answer(rows.products);
+    }
+    if (text.includes('FROM products p')) return answer(rows.products);
     if (text.includes('INSERT INTO resellers')) {
       const [, reseller_did, reseller_name, authorized_skus, , expires_at, id] = params;
       rows.resellers.push({ id, reseller_did, reseller_name, authorized_skus, expires_at, brand_name: 'Brand', brand_did: BRAND });
@@ -287,7 +299,7 @@ describe('invariant: a credential names its place in the status lists', () => {
     expect(JSON.parse(text).error).toBe('credential_status_unavailable');
     expect(text).not.toMatch(/eyJ|ECONNREFUSED|127\.0\.0\.1/);
     expect(stub.files).toEqual([]);
-    expect(rows).toEqual({ skill_credentials: [], resellers: [] });
+    expect(rows).toEqual({ skill_credentials: [], resellers: [], products: [] });
   });
 });
 
@@ -360,6 +372,23 @@ describe('our own verdict follows the revocation of the credential', () => {
       authorized: false, reseller_revoked: null, authorizations: [{ authorized: false, credential_revoked: REVOCATION }] });
     register.up = false;
     expect(await get(path)).toMatchObject({ status: 503, body: { authorized: null } });
+  });
+
+  it('GET /salesguard/verify/:product_id, for a brand that has proven its domain', async () => {
+    await issue(byType('ProductProvenanceCredential'), app);
+    const named = '/salesguard/verify/P-1?domain=example.com';
+    expect((await get(named)).body).toMatchObject({
+      verified: true, risk_level: 'LOW', credential_revoked: null, records: [{ credential_revoked: null }] });
+    revokeLast();
+    const { status, body } = await get(named);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      verified: false, risk_level: 'MEDIUM', brand_verified: true, records: [{ credential_revoked: REVOCATION }] });
+    expect(body.message).toMatch(/revoked/);
+    expect((await get('/salesguard/verify/P-1')).body.message).toMatch(/revoked/);
+    register.up = false;
+    expect(await get(named)).toMatchObject({
+      status: 503, body: { verified: null, error: 'revocation_status_unavailable' } });
   });
 });
 
