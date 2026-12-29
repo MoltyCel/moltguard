@@ -32,7 +32,7 @@ export const UNPROVEN_BRAND: BrandMark = {
 export const ProductProvenanceCredentialSchema = {
   '@context': [
     'https://www.w3.org/2018/credentials/v1',
-    'https://moltrust.ch/schemas/salesguard/v1',
+    'https://moltrust.ch/schemas/salesguard/v2',
   ],
   type: ['VerifiableCredential', 'ProductProvenanceCredential'],
   credentialSubject: {
@@ -80,7 +80,7 @@ export interface ProductProvenanceCredential {
 export const AuthorizedResellerCredentialSchema = {
   '@context': [
     'https://www.w3.org/2018/credentials/v1',
-    'https://moltrust.ch/schemas/salesguard/v1',
+    'https://moltrust.ch/schemas/salesguard/v2',
   ],
   type: ['VerifiableCredential', 'AuthorizedResellerCredential'],
   credentialSubject: {

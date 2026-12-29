@@ -155,7 +155,7 @@ export async function registerProduct(
   const credential: ProductProvenanceCredential = {
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
-      'https://moltrust.ch/schemas/salesguard/v1',
+      'https://moltrust.ch/schemas/salesguard/v2',
     ],
     type: ['VerifiableCredential', 'ProductProvenanceCredential'],
     issuer: { id: 'did:web:moltrust.ch', name: 'MolTrust' },
@@ -213,7 +213,7 @@ export async function authorizeReseller(
   const credential: AuthorizedResellerCredential = {
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
-      'https://moltrust.ch/schemas/salesguard/v1',
+      'https://moltrust.ch/schemas/salesguard/v2',
     ],
     type: ['VerifiableCredential', 'AuthorizedResellerCredential'],
     issuer: { id: 'did:web:moltrust.ch', name: 'MolTrust' },

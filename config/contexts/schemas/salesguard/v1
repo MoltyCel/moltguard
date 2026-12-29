@@ -1,0 +1,91 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@protected": true,
+    "id": "@id",
+    "type": "@type",
+    "name": "https://schema.org/name",
+    "JsonWebSignature2020": {
+      "@id": "https://w3id.org/security#JsonWebSignature2020",
+      "@context": {
+        "@protected": true,
+        "id": "@id",
+        "type": "@type",
+        "challenge": "https://w3id.org/security#challenge",
+        "created": {
+          "@id": "http://purl.org/dc/terms/created",
+          "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+        },
+        "domain": "https://w3id.org/security#domain",
+        "expires": {
+          "@id": "https://w3id.org/security#expiration",
+          "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+        },
+        "jws": "https://w3id.org/security#jws",
+        "nonce": "https://w3id.org/security#nonce",
+        "proofPurpose": {
+          "@id": "https://w3id.org/security#proofPurpose",
+          "@type": "@vocab",
+          "@context": {
+            "@protected": true,
+            "id": "@id",
+            "type": "@type",
+            "assertionMethod": {
+              "@id": "https://w3id.org/security#assertionMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "authentication": {
+              "@id": "https://w3id.org/security#authenticationMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "capabilityInvocation": {
+              "@id": "https://w3id.org/security#capabilityInvocationMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "capabilityDelegation": {
+              "@id": "https://w3id.org/security#capabilityDelegationMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "keyAgreement": {
+              "@id": "https://w3id.org/security#keyAgreementMethod",
+              "@type": "@id",
+              "@container": "@set"
+            }
+          }
+        },
+        "verificationMethod": {
+          "@id": "https://w3id.org/security#verificationMethod",
+          "@type": "@id"
+        }
+      }
+    },
+    "AuthorizedResellerCredential": "https://moltrust.ch/schemas/salesguard/v1#AuthorizedResellerCredential",
+    "ProductProvenanceCredential": "https://moltrust.ch/schemas/salesguard/v1#ProductProvenanceCredential",
+    "authorizationEnvelope": {
+      "@id": "https://moltrust.ch/schemas/salesguard/v1#authorizationEnvelope",
+      "@type": "@json"
+    },
+    "authorizedBy": "https://moltrust.ch/schemas/salesguard/v1#authorizedBy",
+    "authorizedSkus": "https://moltrust.ch/schemas/salesguard/v1#authorizedSkus",
+    "brand": "https://moltrust.ch/schemas/salesguard/v1#brand",
+    "brandDid": "https://moltrust.ch/schemas/salesguard/v1#brandDid",
+    "brandDomain": "https://moltrust.ch/schemas/salesguard/v1#brandDomain",
+    "brandName": "https://moltrust.ch/schemas/salesguard/v1#brandName",
+    "brandVerificationNote": "https://moltrust.ch/schemas/salesguard/v1#brandVerificationNote",
+    "brandVerified": "https://moltrust.ch/schemas/salesguard/v1#brandVerified",
+    "expiresAt": {
+      "@id": "https://moltrust.ch/schemas/salesguard/v1#expiresAt",
+      "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+    },
+    "issuedAt": {
+      "@id": "https://moltrust.ch/schemas/salesguard/v1#issuedAt",
+      "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+    },
+    "productId": "https://moltrust.ch/schemas/salesguard/v1#productId",
+    "productName": "https://moltrust.ch/schemas/salesguard/v1#productName"
+  }
+}
