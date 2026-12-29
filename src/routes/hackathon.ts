@@ -118,14 +118,12 @@ app.get('/hackathon/stats', async (c) => {
     SELECT
       COUNT(*)::int as total_registrations,
       COUNT(CASE WHEN expires_at > NOW() THEN 1 END)::int as active_keys,
-      COUNT(CASE WHEN call_count > 0 THEN 1 END)::int as keys_used,
-      COALESCE(SUM(call_count), 0)::int as total_calls,
       MAX(created_at) as last_registration
     FROM hackathon_keys
   `);
 
   const recent = await query(`
-    SELECT email, created_at, expires_at, call_count, last_used_at
+    SELECT email, created_at, expires_at
     FROM hackathon_keys ORDER BY created_at DESC LIMIT 20
   `);
 

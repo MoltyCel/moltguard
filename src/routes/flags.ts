@@ -31,7 +31,7 @@ app.get('/api/flags', async (c) => {
     if (status) params.push(status);
 
     const { rows } = await client.query(`
-      SELECT f.flag_id, f.market_id, f.market_question, f.market_url,
+      SELECT f.flag_id, f.market_id, f.market_question,
              f.anomaly_type, f.anomaly_score, f.price_at_flag,
              f.status, f.created_at,
              o.settlement_outcome, o.settled_at
@@ -82,8 +82,10 @@ app.get('/api/flags/:flagId', async (c) => {
   const client = await pool.connect();
   try {
     const { rows } = await client.query(`
-      SELECT f.*, o.settled_at, o.settlement_outcome, o.price_at_settlement,
-             o.on_chain_anchor, o.outcome_tweet_id
+      SELECT f.flag_id, f.created_at, f.market_id, f.market_question, f.polymarket_slug,
+             f.anomaly_type, f.anomaly_score, f.price_at_flag, f.volume_24h_usd,
+             f.signals, f.status, f.created_tweet_id,
+             o.settled_at, o.settlement_outcome, o.price_at_settlement
       FROM flag_records f
       LEFT JOIN outcome_records o ON f.flag_id = o.flag_id
       WHERE f.flag_id = $1 AND ${PUBLIC_FLAG}

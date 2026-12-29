@@ -13,13 +13,15 @@ Before adding an entry, find the statement that fills the column. A migration
 that creates the column is not enough. A database default counts where the
 default is the value, as for ids and creation times.
 
-`STILL_UNWRITTEN` holds five columns that were found with this check and are
-still read. They are plain output fields that answer null or 0. The list may only
-get shorter.
+A wildcard (`SELECT *`, `f.*`, `RETURNING *`) names no column. It is allowed only
+for the tables in `WILDCARDS`, each with the reason why no unwritten column gets
+into an answer that way.
 
 ## Limits
 
-- `SELECT *` names no columns and is not checked.
+- For a table in `WILDCARDS` the stated reason is not checked. A new column in
+  such a table, or a new caller that passes the row on, is not noticed here.
+- A column that a statement fills with NULL every time counts as written.
 - A column name put together at run time is not seen. In
   `src/services/envelope-lookup.ts` this is `skill_hash` or `id`.
 - Whether an entry in `WRITTEN_ELSEWHERE` is still true in the other repository is
@@ -36,3 +38,10 @@ exist, and no code in MoltGuard or moltrust-api ever filled them. The first rout
 found no envelope for any credential, the second judged every agent on its score
 alone. The test of the second put the envelope into the column itself and was
 green.
+
+The check then found eight more columns in three answers, all removed there.
+`GET /api/flags` and `GET /api/flags/:flagId` carried `market_url`; the second also
+`on_chain_anchor`, `outcome_tweet_id` and, through `f.*`, `volume_vs_baseline`,
+`settlement_expected_at` and `news_catalyst`. The last one is `false` by default, so
+every flag claimed that no news explained it. `GET /hackathon/stats` computed
+`keys_used` and `total_calls` from `call_count`, and listed `last_used_at`.
