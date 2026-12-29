@@ -68,16 +68,16 @@ const WRITTEN_ELSEWHERE: Columns = {
   x402_free_calls: { id: DEFAULT, ts: DEFAULT },
 };
 
-// Reads without a writer that this check found on 2026-12-23 and that are still
-// there: the answers carry null or 0 in these fields. None of them decides
-// anything. The list may only get shorter; a repaired entry fails below.
-const STILL_UNWRITTEN = [
-  'flag_records.market_url',
-  'hackathon_keys.call_count',
-  'hackathon_keys.last_used_at',
-  'outcome_records.on_chain_anchor',
-  'outcome_records.outcome_tweet_id',
-];
+// Tables whose rows may be read with a wildcard, each with the reason. A wildcard
+// names no column, so the comparison above does not see what it returns: until
+// 2026-12 `GET /api/flags/:flagId` answered three columns nobody fills that way.
+const WILDCARDS: Record<string, string> = {
+  brands: 'services/salesguard.ts picks the fields by name',
+  prediction_wallets: 'routes/prediction.ts picks the fields by name',
+  products: 'services/salesguard.ts picks the fields by name',
+  resellers: 'services/salesguard.ts picks the fields by name',
+  sas_events: 'routes/action.ts fills every column but the id, which is a database default',
+};
 
 const KEYWORDS = new Set(`select distinct from where and or not in is null as on join left right inner outer full cross
   group by having order asc desc nulls first last limit offset insert into values update set delete returning conflict do
@@ -123,6 +123,8 @@ interface Parsed {
   writes: Array<[string, string]>;
   /** a column read, with the tables it can belong to */
   reads: Array<{ column: string; tables: string[] }>;
+  /** tables read with `*` or `alias.*`; count(*) is none */
+  wildcards: string[];
 }
 
 function parse(raw: string): Parsed {
@@ -170,7 +172,21 @@ function parse(raw: string): Parsed {
       reads.push({ column, tables });
     }
   }
-  return { writes, reads };
+  // A bare * stands for the tables of its own FROM, behind RETURNING for the table
+  // that is written. A WITH step is no table: the statement inside is read itself.
+  const wildcards = [...sql.matchAll(/(\bselect\s+(?:distinct\s+)?|\breturning\s+|,\s*)(?:([a-z_]\w*)\s*\.\s*)?\*/g)]
+    .flatMap((m) => {
+      if (m[2]) return [aliases.get(m[2]) ?? m[2]];
+      if (m[1].startsWith('returning')) {
+        const target = [...sql.slice(0, m.index).matchAll(/\b(?:update|delete\s+from)\s+([a-z_]\w*)/g)]
+          .map((t) => t[1]).filter((t) => !KEYWORDS.has(t)).at(-1) ?? insert?.[1];
+        return target ? [target] : [];
+      }
+      const from = /\bfrom\b[\s\S]*?(?=\b(?:where|group|order|limit|union)\b|\)|$)/.exec(sql.slice(m.index))?.[0] ?? '';
+      return [...from.matchAll(/(?:\bfrom|\bjoin|,)\s+([a-z_]\w*)(?!\w|\s*\()/g)].map((t) => t[1]);
+    })
+    .filter((t) => !steps.has(t));
+  return { writes, reads, wildcards };
 }
 
 /** Reads without a writer, as `file:line table.column`. Also reports which listed entries were needed. */
@@ -193,6 +209,10 @@ function unwritten(all: Statement[], elsewhere: Columns) {
 const source = (readdirSync(ROOT, { recursive: true }) as string[])
   .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
   .flatMap((f) => statements(relative(ROOT, join(ROOT, f)), readFileSync(join(ROOT, f), 'utf8')));
+
+/** Tables read with a wildcard, as `file:line table`. */
+const wildcards = (all: Statement[]) =>
+  all.flatMap((s) => parse(s.sql).wildcards.map((t) => `${s.where} ${t}`));
 
 const WRITER = "q('INSERT INTO notes (id, body) VALUES ($1, $2)');";
 const FIRES: Record<string, [string, string]> = {
@@ -220,6 +240,18 @@ const SILENT: Record<string, string> = {
   'a value that looks like a column': "q(\"SELECT body FROM notes WHERE body = 'envelope'\");",
   'text that is no SQL': "log('selecting the envelope from the list');",
 };
+const WILD: Record<string, [string, string[]]> = {
+  'all columns': ["q('SELECT * FROM notes');", ['notes']],
+  'through an alias': ["q('SELECT n.*, l.body FROM notes n JOIN letters l ON l.id = n.id');", ['notes']],
+  'after a named column': ["q('SELECT l.body, n.* FROM notes n JOIN letters l ON l.id = n.id');", ['notes']],
+  'returned by an INSERT': ["q('INSERT INTO notes (id) VALUES ($1) RETURNING *');", ['notes']],
+  'returned by an UPDATE': ["q('UPDATE notes SET seen = TRUE WHERE id = $1 RETURNING *');", ['notes']],
+  'inside a WITH step, once': ["q('WITH a AS (UPDATE notes SET seen = TRUE RETURNING *) SELECT * FROM a');", ['notes']],
+  'of a joined table': ["q('SELECT * FROM notes n JOIN letters l ON l.id = n.id WHERE n.id = $1');", ['notes', 'letters']],
+  'not of a function': ["q('WITH a AS (SELECT * FROM unnest($1::text[]) AS t(id)) INSERT INTO notes (id) SELECT a.id FROM a');", []],
+  'not in a count': ["q('SELECT COUNT(*) FROM notes');", []],
+  'not in a product': ["q('SELECT price * amount FROM notes');", []],
+};
 const check = (code: string) => unwritten(statements('x.ts', `${WRITER}\n${code}`), {}).missing;
 
 describe('no column is read that nobody writes', () => {
@@ -230,14 +262,20 @@ describe('no column is read that nobody writes', () => {
     expect(check(code)).toEqual([]);
   });
 
+  it.each(Object.entries(WILD))('wildcard: %s', (_name, [code, tables]) => {
+    expect(wildcards(statements('x.ts', code)).map((w) => w.split(' ')[1])).toEqual(tables);
+  });
+
   const { missing, needed } = unwritten(source, WRITTEN_ELSEWHERE);
   it('every column read in src/ has a writer', () => {
     expect(source.length).toBeGreaterThan(80); // the scan must not pass by finding nothing
-    expect(missing.filter((m) => !STILL_UNWRITTEN.includes(m.split(' ')[1]))).toEqual([]);
+    expect(missing).toEqual([]);
   });
-  it('the known gaps are still gaps', () => {
-    const found = new Set(missing.map((m) => m.split(' ')[1]));
-    expect(STILL_UNWRITTEN.filter((c) => !found.has(c))).toEqual([]);
+  it('a wildcard is read only from the listed tables, and each listed table still is', () => {
+    const found = wildcards(source);
+    expect(found.filter((w) => !WILDCARDS[w.split(' ')[1]])).toEqual([]);
+    const tables = new Set(found.map((w) => w.split(' ')[1]));
+    expect(Object.keys(WILDCARDS).filter((t) => !tables.has(t))).toEqual([]);
   });
   it('every listed column is still read and still written only elsewhere', () => {
     const listed = Object.entries(WRITTEN_ELSEWHERE).flatMap(([t, cols]) => Object.keys(cols).map((c) => `${t}.${c}`));
