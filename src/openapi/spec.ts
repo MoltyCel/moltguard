@@ -764,7 +764,7 @@ export const spec: OpenAPIV3_1.Document = {
       }),
       SalesguardRegResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, id: { type: 'string' } } },
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
-        verified: { type: 'boolean', description: 'Product route: true only with ?domain=, when a brand that has proven this domain has a record of the product ID' },
+        verified: { type: ['boolean', 'null'], description: 'Product route: true only with ?domain=, when a brand that has proven this domain has a record of the product ID whose credential is not revoked. Null with status 503' },
         status: { type: 'string', enum: ['unknown'], description: 'Product route: set when there is no record of this product ID, or none by the domain asked for. That does not say whether the product is genuine' },
         risk_level: { type: ['string', 'null'], enum: ['LOW', 'MEDIUM', null], description: 'Product route. LOW: verified is true. MEDIUM: there is a record and no verdict, see message. Null: no record, see status' },
         records: { type: 'array', description: 'Product route: one entry per brand that registered this product ID; with ?domain= only the brand that has proven that domain. The 50 oldest at most. With more than one entry in question, brand, credential_hash and registered_at beside this field are null',
@@ -775,6 +775,7 @@ export const spec: OpenAPIV3_1.Document = {
             brand_verification: { '$ref': '#/components/schemas/SalesguardBrandVerification' },
             credential_hash: { type: 'string' },
             registered_at: { type: 'string', format: 'date-time' },
+            credential_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Set when the credential of this record has been revoked; the record counts for no verdict then' },
           } } },
         authorized: { type: ['boolean', 'null'], description: 'Reseller route: at least one brand, or the brand asked for, has an unexpired authorization and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
         authorizations: { type: 'array', description: 'Reseller route: one entry per brand, its newest authorization. With more than one entry, brand, reseller_name, authorized_skus and expires_at beside this field are null',
@@ -1740,6 +1741,7 @@ export const spec: OpenAPIV3_1.Document = {
         responses: {
           '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } },
           '400': { description: 'invalid_field: domain is not a host name' },
+          '503': { description: 'revocation_status_unavailable: it could not be read whether the credential is revoked, so there is no verdict' },
         } },
     },
     '/prediction/integrity/{market_id}': {

@@ -256,7 +256,8 @@ export async function authorizeReseller(
 /**
  * `domain` is the host name of the brand the caller has in mind. Anyone can
  * register any product ID, under any brand name, and prove a domain of their own.
- * So `verified` is true only for a caller who names the domain
+ * So `verified` is true only for a caller who names the domain, and only while the
+ * credential of the record is not revoked
  * (docs/invariants/salesguard-brand-mark.md); without it the answer lists who has
  * a record.
  */
@@ -281,13 +282,24 @@ export async function verifyProduct(productId: string, domain?: string) {
     };
   }
 
+  // The row outlasts a revocation of its credential. No verdict when that cannot
+  // be read (docs/invariants/credential-names-status.md).
+  let withdrawn: Map<string, Revocation>;
+  try {
+    withdrawn = await revokedReferences(rows.map((r) => r.id));
+  } catch {
+    return { product_id: productId, verified: null, error: 'revocation_status_unavailable' };
+  }
+
   const now = new Date();
   const records = rows.map((r) => ({
     ...recordBrand(r, now),
     credential_hash: r.credential_hash,
     registered_at: r.created_at,
+    credential_revoked: withdrawn.get(r.id) ?? null,
   }));
-  const proven = records.filter((r) => r.brand_verified);
+  const standing = records.filter((r) => !r.credential_revoked);
+  const proven = standing.filter((r) => r.brand_verified);
   const verified = domain !== undefined && proven.length > 0;
   // The single fields speak for a record only when it is the only one in question.
   const inQuestion = verified ? proven : records;
@@ -300,6 +312,9 @@ export async function verifyProduct(productId: string, domain?: string) {
     message: verified
       ? `The registrant that proved control of ${domain} has a record of this product ID. `
         + 'The record is about the ID; it does not examine the item.'
+      : standing.length === 0
+        ? 'The credential of every record found for this product ID has been revoked. '
+          + 'This does not say whether the product is genuine.'
       : domain !== undefined
         ? `A record exists, but the proof of the domain ${domain} has expired.`
         : proven.length > 0

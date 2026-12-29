@@ -90,7 +90,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/routes/shopping.ts | POST /shopping/verify | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/routes/travel.ts | POST /travel/verify | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/routes/aae.ts | GET /evaluate | asks | didRevoked( | whether the envelope of a credential allows an action; asks for its holder |
-| src/routes/salesguard.ts | GET /salesguard/verify/:product_id | exempt | - | about a brand. Its DID is a did:web that MoltGuard assigns and the registry does not hold; what ends the verdict is the end of its domain proof, see salesguard-brand-mark.md |
+| src/routes/salesguard.ts | GET /salesguard/verify/:product_id | exempt | - | about a brand. Its DID is a did:web that MoltGuard assigns and the registry does not hold; what ends the verdict is the end of its domain proof, see salesguard-brand-mark.md, or the revocation of the credential, see credential-names-status.md |
 | src/routes/transparency.ts | GET /transparency/verify/:hash | exempt | - | the proofs are MoltGuard's own, written by the harness |
 
 ## Routes that judge nobody

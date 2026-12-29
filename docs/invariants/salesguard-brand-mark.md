@@ -16,8 +16,9 @@ What MoltGuard says about a brand:
    `brand_verification_note`, and `brand_verification` while a proof counts.
 3. `GET /salesguard/verify/{product_id}` answers `verified: true` and
    `risk_level: LOW` only when the caller names a domain with `?domain=` and a
-   brand that has proven this domain has a record. Every other answer with a
-   record is `verified: false`, `risk_level: MEDIUM`.
+   brand that has proven this domain has a record whose credential is not
+   revoked. Every other answer with a record is `verified: false`,
+   `risk_level: MEDIUM`; when the revocation cannot be read, it is a 503.
 4. A product ID without a record, or without one by a brand that has proven the
    domain asked about, answers `verified: false`, `status: unknown`,
    `risk_level: null` (since 2026-12-25). The answer draws no conclusion about the

@@ -18,8 +18,8 @@ in two lists of moltrust-api:
   (`src/middleware/status-before-settle.ts`), so that answer costs nothing.
 - Our own checks follow the revocation of the credential as well:
   `POST /api/credential/verify`, `GET /skill/verify/{skillHash}`,
-  `GET /vc/aae/envelope` and `GET /salesguard/reseller/verify/{did}`. No verdict when
-  it cannot be read. Of a product or reseller credential we keep only a hash, so it is
+  `GET /vc/aae/envelope`, `GET /salesguard/reseller/verify/{did}` and
+  `GET /salesguard/verify/{product_id}`. No verdict when it cannot be read. Of a product or reseller credential we keep only a hash, so it is
   asked for under the id of its row.
 
 A credential is revoked with `POST /credentials/revoke` in moltrust-api, by the `id` of
