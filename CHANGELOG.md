@@ -79,6 +79,17 @@
 - `GET /skill/vet-free/{skillHash}` answers 404 `not_audited` for a file that was
   last audited under older rules. `GET /skill/audit` audits it again.
 
+## Unreleased — 2026-12-29 (ops FIX-SPALTEN-LEER-1223)
+
+- `GET /api/flags` and `GET /api/flags/{flagId}` no longer answer `market_url`,
+  which was null for every flag. The single flag still answers `polymarket_slug`.
+- `GET /api/flags/{flagId}` no longer answers `volume_vs_baseline`,
+  `settlement_expected_at`, `on_chain_anchor` and `outcome_tweet_id`, which were
+  always null, and `news_catalyst`, which was always false although nothing
+  checked for news.
+- `GET /hackathon/stats` no longer answers `keys_used`, `total_calls`,
+  `call_count` and `last_used_at`. Nothing counted the use of a key.
+
 ## Unreleased — 2026-12-26 (ops DEFEKT-OUTCOME-TRACKER-1223)
 
 - `GET /api/flags/track-record` answers `settled_flags`, the number of flags
