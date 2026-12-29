@@ -18,6 +18,10 @@ A refusal for a registered DID always names the call that does what was asked
 for. The type `KeyRegistrationRefusal` in `src/services/challenge.ts` requires
 `use` for 403 and 410, so the build fails without it.
 
+The OpenAPI document marks the route `deprecated` and names its five refusals,
+400, 403, 404, 410 and 422, and no success. A test in
+`src/routes/challenge.register-key.test.ts` compares it with the route.
+
 The test `src/invariants/agent-key-one-writer.test.ts` reads every string under
 `src/` and every statement under `migrations/`. It fails on a statement that
 names `public_key_hex` and writes, and on a write to `agents` whose columns are
@@ -37,3 +41,6 @@ in step with the first one, so the route was closed.
 
 ops GUARD-ERSTSCHLUESSEL-HINWEIS-1225 added `use` to the 403 on 2026-12-25.
 Until then the answer pointed to an "owner channel" without an address.
+
+ops FIX-OPENAPI-REGISTERKEY-1224: until 2026-12-28 the OpenAPI document promised
+200 "Registered" for the closed route.

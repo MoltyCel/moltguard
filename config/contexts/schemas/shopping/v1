@@ -1,0 +1,99 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@protected": true,
+    "id": "@id",
+    "type": "@type",
+    "name": "https://schema.org/name",
+    "JsonWebSignature2020": {
+      "@id": "https://w3id.org/security#JsonWebSignature2020",
+      "@context": {
+        "@protected": true,
+        "id": "@id",
+        "type": "@type",
+        "challenge": "https://w3id.org/security#challenge",
+        "created": {
+          "@id": "http://purl.org/dc/terms/created",
+          "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+        },
+        "domain": "https://w3id.org/security#domain",
+        "expires": {
+          "@id": "https://w3id.org/security#expiration",
+          "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+        },
+        "jws": "https://w3id.org/security#jws",
+        "nonce": "https://w3id.org/security#nonce",
+        "proofPurpose": {
+          "@id": "https://w3id.org/security#proofPurpose",
+          "@type": "@vocab",
+          "@context": {
+            "@protected": true,
+            "id": "@id",
+            "type": "@type",
+            "assertionMethod": {
+              "@id": "https://w3id.org/security#assertionMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "authentication": {
+              "@id": "https://w3id.org/security#authenticationMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "capabilityInvocation": {
+              "@id": "https://w3id.org/security#capabilityInvocationMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "capabilityDelegation": {
+              "@id": "https://w3id.org/security#capabilityDelegationMethod",
+              "@type": "@id",
+              "@container": "@set"
+            },
+            "keyAgreement": {
+              "@id": "https://w3id.org/security#keyAgreementMethod",
+              "@type": "@id",
+              "@container": "@set"
+            }
+          }
+        },
+        "verificationMethod": {
+          "@id": "https://w3id.org/security#verificationMethod",
+          "@type": "@id"
+        }
+      }
+    },
+    "BuyerAgentCredential": "https://moltrust.ch/schemas/shopping/v1#BuyerAgentCredential",
+    "authorization": {
+      "@id": "https://moltrust.ch/schemas/shopping/v1#authorization",
+      "@context": {
+        "@protected": true,
+        "validFrom": {
+          "@id": "https://moltrust.ch/schemas/shopping/v1#validFrom",
+          "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+        },
+        "validUntil": {
+          "@id": "https://moltrust.ch/schemas/shopping/v1#validUntil",
+          "@type": "http://www.w3.org/2001/XMLSchema#dateTime"
+        }
+      }
+    },
+    "authorizationEnvelope": {
+      "@id": "https://moltrust.ch/schemas/shopping/v1#authorizationEnvelope",
+      "@type": "@json"
+    },
+    "categories": "https://moltrust.ch/schemas/shopping/v1#categories",
+    "currency": "https://moltrust.ch/schemas/shopping/v1#currency",
+    "humanDID": "https://moltrust.ch/schemas/shopping/v1#humanDID",
+    "humanDIDVerification": "https://moltrust.ch/schemas/shopping/v1#humanDIDVerification",
+    "issuedBy": "https://moltrust.ch/schemas/shopping/v1#issuedBy",
+    "maxTransactionsPerDay": "https://moltrust.ch/schemas/shopping/v1#maxTransactionsPerDay",
+    "merchants": "https://moltrust.ch/schemas/shopping/v1#merchants",
+    "method": "https://moltrust.ch/schemas/shopping/v1#method",
+    "note": "https://moltrust.ch/schemas/shopping/v1#note",
+    "scope": "https://moltrust.ch/schemas/shopping/v1#scope",
+    "spendLimit": "https://moltrust.ch/schemas/shopping/v1#spendLimit",
+    "trustLevel": "https://moltrust.ch/schemas/shopping/v1#trustLevel",
+    "verified": "https://moltrust.ch/schemas/shopping/v1#verified"
+  }
+}

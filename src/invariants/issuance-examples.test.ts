@@ -1,5 +1,6 @@
 // Enforces docs/invariants/issuance-examples.md: the examples in the 402 of an
-// issuance route show a request the route accepts and the answer it gives.
+// issuance route show a request the route accepts and the answer it gives, and
+// the OpenAPI document describes both.
 //
 // The example body goes to the real handler as the 402 shows it. Only the two
 // values nobody can copy are filled in: the nonce and the signature over it.
@@ -7,6 +8,8 @@
 import { generateKeyPairSync, randomBytes, sign as edSign } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { holderProofText, MOLTRUST_AUDIENCE } from '../lib/holder-proof.js';
+import { ISSUANCE_REQUESTS } from '../lib/issuance-request.js';
+import { comparison, servedDocument, type Document } from './openapi-schema.js';
 
 type Row = Record<string, any>;
 const keys = vi.hoisted(() => ({ priv: '' }));
@@ -29,7 +32,7 @@ vi.mock('../services/db.js', () => ({
 }));
 vi.mock('../services/scoring.js', () => ({
   calculateAgentScore: vi.fn(async () => ({
-    score: 72, signals: { sybilScore: 0, erc8004Registered: false, moltrustVerified: false },
+    score: 72, signals: { sybilScore: 0.1, erc8004Registered: false, moltrustVerified: false },
   })),
 }));
 
@@ -88,15 +91,28 @@ function requestBody(key: string): Row {
   const { body } = endpoint(key);
   if (!body.proof) return body;
   expect(Object.keys(body.proof).sort()).toEqual(['nonce', 'signatureB64url']);
+  return { ...body, proof: proofFor(key, body) };
+}
+
+/** A proof for the route; `row` changes the nonce as the database has it. */
+function proofFor(key: string, body: Row, row: Row = {}): Row {
   const nonce = randomBytes(32).toString('hex');
   nonces.set(nonce, {
-    id: 1, did: body.agentDID ?? body.authorDID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false,
+    id: 1, did: body.agentDID ?? body.authorDID, expires_at: new Date(Date.now() + 300_000).toISOString(), used: false, ...row,
   });
   const signatureB64url = edSign(null, Buffer.from(holderProofText({ purpose: key.split(' ')[1], audience: MOLTRUST_AUDIENCE }, body.agentDID ?? body.authorDID, nonce)), agent.privateKey).toString('base64url');
-  return { ...body, proof: { nonce, signatureB64url } };
+  return { nonce, signatureB64url };
+}
+
+async function send(key: string, body: Row): Promise<{ status: number; body: Row }> {
+  const res = await app.request(key.split(' ')[1], {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() as Row };
 }
 
 const answers: Record<string, { status: number; body: Row }> = {};
+let doc: Document;
 
 beforeAll(async () => {
   const signer = generateKeyPairSync('ed25519');
@@ -107,17 +123,12 @@ beforeAll(async () => {
     '---', 'name: example', 'description: Adds two numbers.', 'version: 1.0.0', 'license: MIT',
     `author: ${endpoint('POST /vc/skill/issue').body.authorDID}`, '---', '# Example', '', 'Adds two numbers.', '',
   ].join('\n');
-  const previous = setSkillTransport({
+  doc = await servedDocument();
+  setSkillTransport({
     resolve: async () => [{ address: '140.82.121.3', family: 4 }],
     send: async () => ({ status: 200, location: null, body: skillMd }),
   });
-  for (const key of ROUTES) {
-    const res = await app.request(key.split(' ')[1], {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(requestBody(key)),
-    });
-    answers[key] = { status: res.status, body: await res.json() as Row };
-  }
-  setSkillTransport(previous);
+  for (const key of ROUTES) answers[key] = await send(key, requestBody(key));
 });
 
 describe('invariant: the examples in the 402 of an issuance route are its request and its answer', () => {
@@ -135,6 +146,81 @@ describe('invariant: the examples in the 402 of an issuance route are its reques
     const { example } = endpoint(key).output;
     expect(departures(example, answers[key].body)).toEqual([]);
     expect(validDays(example)).toBe(validDays(answers[key].body));
+  });
+});
+
+describe('invariant: the OpenAPI document describes the request and the answer of an issuance route', () => {
+  const operation = (key: string) => doc.paths[key.split(' ')[1]].post;
+  const requestSchema = (key: string) => {
+    const s = operation(key).requestBody!.content['application/json'].schema!;
+    return s.$ref ? doc.components.schemas[s.$ref.split('/').pop()!] : s;
+  };
+  /** Described, and absent from the answer to the example body. */
+  const NOT_IN_THE_EXAMPLE: Record<string, string[]> = {
+    'POST /vc/travel-agent/issue': ['credentialSubject.authorization.travel.travelers[].passportHash'],
+  };
+  const PROVEN = ROUTES.filter((k) => k !== 'POST /api/credential/issue');
+
+  it.each(ROUTES)('%s: the example body fits the request schema', (key) => {
+    expect(requestSchema(key).properties).toBeDefined(); // without fields it would accept anything
+    expect(comparison(doc.components.schemas).departures(requestSchema(key), requestBody(key), new Set())).toEqual([]);
+  });
+
+  it.each(ROUTES)('%s: a field is required exactly when the route refuses a request without it', async (key) => {
+    const refused: string[] = [];
+    for (const field of Object.keys(endpoint(key).body)) {
+      const { [field]: _left, ...body } = requestBody(key);
+      if ((await send(key, body)).status >= 400) refused.push(field);
+    }
+    expect([...(requestSchema(key).required ?? [])].sort()).toEqual(refused.sort());
+  });
+
+  it.each(PROVEN)('%s: the schema names the fields the route reads, with their defaults', (key) => {
+    const { properties = {}, required = [] } = requestSchema(key);
+    const read = ISSUANCE_REQUESTS[key.split(' ')[1] as keyof typeof ISSUANCE_REQUESTS](requestBody(key));
+    if (!read.ok) throw new Error(read.problem.message);
+    expect(Object.keys(properties).sort()).toEqual(Object.keys(read.value).sort());
+    const least = Object.fromEntries(Object.entries(requestBody(key)).filter(([k]) => required.includes(k)));
+    const filled = ISSUANCE_REQUESTS[key.split(' ')[1] as keyof typeof ISSUANCE_REQUESTS](least);
+    if (!filled.ok) throw new Error(filled.problem.message);
+    for (const [field, value] of Object.entries(filled.value)) {
+      if (!(field in least)) expect(properties[field].default, field).toEqual(value);
+    }
+  });
+
+  it.each(ROUTES)('%s: the answer has the status and the fields of the document', (key) => {
+    const { responses } = operation(key);
+    expect(Object.keys(responses).filter((s) => s.startsWith('2'))).toEqual([String(answers[key].status)]);
+    const schema = responses[answers[key].status].content!['application/json'].schema!;
+    const { departures: compare, described } = comparison(doc.components.schemas);
+    const seen = new Set<string>();
+    expect(compare(schema, answers[key].body, seen)).toEqual([]);
+    expect(described(schema)).not.toEqual([]); // a schema without fields describes nothing
+    expect(described(schema).filter((f) => !seen.has(f))).toEqual(NOT_IN_THE_EXAMPLE[key] ?? []);
+  });
+
+  it.each(ROUTES)('%s: the document names the refusals of the body and of the holder proof', async (key) => {
+    const { responses } = operation(key);
+    const { body } = endpoint(key);
+    const refusals: Array<[number, string, Row]> = [[400, 'an empty body', {}]];
+    if (PROVEN.includes(key)) {
+      const unknown = proofFor(key, body);
+      nonces.delete(unknown.nonce);
+      refusals.push(
+        [401, 'no proof', { ...body, proof: undefined }],
+        [403, 'a nonce of another DID', { ...body, proof: proofFor(key, body, { did: 'did:moltrust:0000000000000000' }) }],
+        [404, 'an unknown nonce', { ...body, proof: unknown }],
+        [409, 'a used nonce', { ...body, proof: proofFor(key, body, { used: true }) }],
+        [410, 'an old nonce', { ...body, proof: proofFor(key, body, { expires_at: new Date(0).toISOString() }) }],
+      );
+    }
+    const missing: string[] = [];
+    for (const [status, name, request] of refusals) {
+      const answer = await send(key, request);
+      expect(answer.status, name).toBe(status);
+      if (!responses[status]?.description?.includes(answer.body.error)) missing.push(`${status} ${answer.body.error}`);
+    }
+    expect(missing).toEqual([]);
   });
 });
 

@@ -13,7 +13,12 @@ A value that has a known form is checked against it first. The market id of
 `/api/market/check` and `/api/market/check-free` is the numeric id of the
 Polymarket Gamma API (`ID_PARAM_ROUTES`). Owner and repository of a GitHub URL
 come from `githubRepo()` (`src/services/skillFetch.ts`), which reads the parsed
-URL.
+URL. The domain of a brand becomes the host of a URL only after `hostName()`
+(`src/services/brand-proof.ts`) has taken it for a plain host name.
+
+A host that a caller names is reached through `guardedGetOnce()`
+(`src/services/skillFetch.ts`): every address of the name has to be public, the
+connection goes to the address that was checked, and a redirect is not followed.
 
 The test `src/invariants/outbound-urls.test.ts` type-checks `src/` and looks at
 every string that is built from parts and starts like a URL, or is handed to

@@ -1,5 +1,97 @@
 # Changelog
 
+## Unreleased — 2026-12-27 (ops DEFEKT-VC-KONTEXT-404-1225)
+
+- The JSON-LD contexts named in our credentials are published:
+  `https://moltrust.ch/schemas/salesguard/v1`, `/schemas/shopping/v1`,
+  `/schemas/travel/v1`, `/schemas/skill/v1`, `/schemas/trust-proof/v1` and
+  `https://moltrust.ch/credentials/v1`. They answered 404, and a verifier that
+  loads contexts refused these credentials. Those already issued can be read as
+  JSON-LD now.
+- New SalesGuard credentials name `https://moltrust.ch/schemas/salesguard/v2`. It
+  is v1 with `brandVerification`, the field a proven brand has. All other
+  credentials are unchanged.
+
+## Unreleased — 2026-12-27 (ops SALESGUARD-DOMAIN-NACHWEIS-1223)
+
+- A brand can prove its domain. `POST /salesguard/brand/domain/challenge` returns
+  a one-time value, the brand publishes it as a TXT record or as a file under
+  `/.well-known/`, and `POST /salesguard/brand/domain/verify` checks it. The proof
+  counts for 180 days and can be repeated at any time. A domain has one proven
+  brand; a new proof by another brand ends the earlier one.
+- While it counts, new `ProductProvenanceCredential` and
+  `AuthorizedResellerCredential` say `brandVerified: true` in the signed subject,
+  and `brandVerification` names the domain, the method, the time and the end. The
+  brand name stays what the registrant wrote; compare the domain. Credentials
+  issued before the proof are unchanged.
+- `GET /salesguard/verify/{product_id}` takes `?domain=`. It answers
+  `verified: true` and `risk_level: "LOW"` when a brand that has proven this
+  domain has a record of the ID. Without `?domain=` it gives no verdict and lists
+  the brands with a record in `records`, at most 50.
+- `GET /salesguard/reseller/verify/{reseller_did}` gives the domain of each brand,
+  and `brand_verified` can be true: in each entry of `authorizations`, and beside
+  `authorized` for a caller who names the brand with `?brand=`.
+- `POST /salesguard/brand/register` takes a name and a domain of up to 256
+  characters each.
+- Product IDs belong to the brand that registered them. Until now the first
+  registration blocked an ID for every other brand. When several brands have a
+  record, `brand`, `credential_hash` and `registered_at` are null and `records`
+  has them. 409 `duplicate` now means that this brand has registered the ID.
+
+## Unreleased — 2026-12-28 (ops FIX-OPENAPI-REGISTERKEY-1224)
+
+- The OpenAPI document describes `POST /vc/register-key` as it has answered since
+  2026-12-24: deprecated, with the refusals 400, 403, 404, 410 and 422. It
+  promised a 200 until now.
+- The document names the request fields of `POST /api/credential/issue`,
+  `POST /vc/buyer-agent/issue` and `POST /vc/travel-agent/issue`, which ones are
+  required, their default values and bounds, and the fields of the credentials
+  that these routes and `POST /vc/skill/issue` return.
+- `POST /vc/buyer-agent/issue` and `POST /vc/travel-agent/issue` are described
+  with 201, the status they answer, and with their refusals. The document said
+  200 and left the refusals out. The routes are unchanged.
+
+## Unreleased — 2026-12-27 (ops FIX-OPENAPI-WALLET-ATTEST-1224)
+
+- The OpenAPI document describes `POST /api/wallet/attest` and
+  `GET /api/wallet/attest/{did}` with the fields they return, in one schema each
+  (`WalletAttestation`, `StoredWalletAttestation`). Until now both shared a
+  schema that named `ok`, `address` and `signature`; no answer had these fields,
+  and an attestation is not signed. The answers are unchanged.
+
+## Unreleased — 2026-12-27 (ops FIX-LISTEN-LIMIT-1224)
+
+- `GET /api/flags` and `GET /prediction/leaderboard` keep `limit` between 1 and
+  100, `offset` at 0 or more and `page` at 1 or more. A larger `limit` is cut to
+  100. A value below the minimum, or text, gives the default: 20, 0 and 1. Until
+  now such a value was answered with 500, and `limit=0` with an empty list.
+- The OpenAPI document names these parameters.
+
+## Unreleased — 2026-12-27 (ops FIX-SKILL-AUDIT-PROSA-1227)
+
+- `GET /skill/audit` and `POST /vc/skill/issue` find prompt injection, data
+  exfiltration and system access in the text of a SKILL.md as well. Until now
+  the three checks looked at code only. A sentence that warns about such an
+  attack costs nothing.
+- An instruction in the text to send private data out costs 40 points, so it
+  fails the audit alone. The pattern in code still costs 30.
+- The rules have version 1.3.0, and `auditorVersion` names it.
+- `GET /skill/vet-free/{skillHash}` answers 404 `not_audited` for a file that was
+  last audited under older rules. `GET /skill/audit` audits it again.
+
+## Unreleased — 2026-12-26 (ops DEFEKT-OUTCOME-TRACKER-1223)
+
+- `GET /api/flags/track-record` answers `settled_flags`, the number of flags
+  whose market has settled, and `computed_at`. It gives no hit rate. The fields
+  `flag_score`, `total_flags`, `confirmed`, `partial`, `inconclusive` and
+  `incorrect` are gone.
+- `GET /api/flags` and `GET /api/flags/{flagId}` no longer answer `verdict`,
+  `price_movement_pct` and `flag_score_contribution`. The list now answers
+  `settlement_outcome` next to `settled_at`, as the single flag already did.
+  Both are null while no outcome is stored for the flag.
+- The OpenAPI schema `FlagTrackRecord` names the fields the route returns. Until
+  now it named three fields the route never returned.
+
 ## Unreleased — 2026-12-25 (ops FIX-SKILL-ANKER-SCHLUESSEL-1225)
 
 - `POST /vc/skill/issue` answers `anchor.status: "pending"`. The transaction on
@@ -13,6 +105,22 @@
   `network`. The route is unchanged.
 - `GET /skill/schema` no longer shows `anchorTx` in the credential subject. No
   credential carries it.
+
+## Unreleased — 2026-12-25 (ops DEFEKT-BLOCKSCOUT-403-1225)
+
+- A wallet gets a score or a finding only when its transactions, its balances
+  and its ERC-8004 registration could be read. Otherwise `GET /api/agent/score`,
+  `GET /api/agent/score-free`, `GET /api/agent/detail`, `GET /api/sybil/scan` and
+  `POST /api/credential/issue` answer 503 `wallet_data_unavailable` with
+  `Retry-After`. Nothing is charged for that answer, and the same payment can be
+  sent again.
+- Until 25 December, 22:54 UTC, the service went on with zeros when the
+  transactions could not be read. Active wallets could get the score 0, and the
+  Sybil scan could answer `HIGH RISK` with `zero_transactions`.
+- The transactions come from Ankr, before from Blockscout. `_meta.dataSource`
+  reads `ankr+rpc+moltrust`. Score formula and prices are unchanged.
+- `txCount` is exact up to 1000 transactions and a lower bound above. The score
+  counts transactions up to 500.
 
 ## Unreleased — 2026-12-25 (ops FIX-X402-UNKLAR-1225)
 
@@ -128,6 +236,15 @@ For paid requests with a signed payment (x402 `exact`), on every priced route:
 - To get the DID back, bind the wallet again with
   `POST /prediction/wallet-link` and both proofs.
 
+## Unreleased — 2026-12-25 (ops FIX-LEADERBOARD-TESTDATEN-1223)
+
+- `GET /prediction/leaderboard` lists a wallet that is bound to a DID only when
+  the binding was proven by the wallet and by the DID. A binding made before
+  2026-12-17 does not count as proven. Wallets without a DID are listed as
+  before.
+- To be listed again, bind the wallet with `POST /prediction/wallet-link` and
+  both proofs.
+
 ## Unreleased — 2026-12-25 (ops FIX-SALESGUARD-TEXT-1223)
 
 - `GET /salesguard/verify/{product_id}` answers `status: "unknown"` and
@@ -135,6 +252,18 @@ For paid requests with a signed payment (x402 `exact`), on every priced route:
   `risk_level: "HIGH"` and called the product a possible counterfeit, although a
   missing record only shows that nobody registered the ID. `verified` is false
   as before. A caller that tests for `"HIGH"` should read `status` or `verified`.
+
+## Unreleased — 2026-12-25 (ops FIX-UMSCHLAG-SPALTE-1223)
+
+- `GET /vc/aae/evaluate` gives a verdict over the envelope of a stored skill
+  credential. Until now it answered 404 or 500 for every credential, because it
+  read the envelope from a column that nothing fills.
+- New required query parameter `did`, the agent that presents the credential.
+  The credential has to be issued to that DID. Without `did` the answer is 400.
+- An unknown credential is a 404 `credential_not_found`. The other refusals are
+  those of `GET /vc/aae/envelope`.
+- `amount` has to be a decimal number, 0 or more, and `counterpartyScore` a
+  number from 0 to 100. Anything else is a 400 `invalid_param`.
 
 ## Unreleased — 2026-12-25 (ops DEFEKT-SALESGUARD-RESELLER-1224)
 
@@ -169,6 +298,16 @@ For paid requests with a signed payment (x402 `exact`), on every priced route:
   1 February 2027 on it answers 422 `audience_required`.
 - The OpenAPI schemas of `GET /vc/challenge` and `POST /vc/verify-binding` name
   the fields the routes return.
+
+## Unreleased — 2026-12-24 (ops WIDERRUF-WAECHTER-MG-1223)
+
+- `GET /salesguard/reseller/verify/{reseller_did}` answers `authorized: false`
+  when the DID of the reseller has been revoked. The new field
+  `reseller_revoked` then holds `{ at, reason }`, otherwise null. Until now the
+  route looked at the expiry of the authorization only.
+- When the registry cannot be read, the answer is 503
+  `revocation_status_unavailable` with `authorized: null`.
+- A DID without an authorization on record gets the same answer as before.
 
 ## Unreleased — 2026-12-24 (ops FIX-PREDICTION-VC-ANGABEN-1223)
 

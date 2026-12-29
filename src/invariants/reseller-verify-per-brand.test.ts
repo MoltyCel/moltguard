@@ -91,9 +91,10 @@ describe.skipIf(!ADMIN_URL)('the reseller check on generated tables', () => {
     await db.connect();
     await db.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE; CREATE SCHEMA ${SCHEMA}; SET search_path TO ${SCHEMA}`);
     const schema = readFileSync(join(ROOT, 'src/invariants/fixtures/shared-schema.sql'), 'utf8');
-    for (const table of ['brands', 'resellers']) {
+    for (const table of ['brands', 'products', 'resellers']) {
       await db.query(schema.match(new RegExp(`CREATE TABLE ${table} \\([\\s\\S]*?\\n\\);`))![0]);
     }
+    await db.query(readFileSync(join(ROOT, 'migrations/2026-12-25_brand_domain_proof.sql'), 'utf8'));
     for (const did of BRANDS) {
       await db.query('INSERT INTO brands (did, name, domain, api_key) VALUES ($1, $1, $1, $1)', [did]);
     }

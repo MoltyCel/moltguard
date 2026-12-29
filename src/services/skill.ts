@@ -14,6 +14,7 @@ import { CONFIG } from '../config.js';
 import { childEnv } from '../childEnv.js';
 import { SkillFetchError, githubRepo, parseSkillUrl, guardedGet } from './skillFetch.js';
 import { pathSegment } from '../lib/outbound-url.js';
+import { PROSE_DEDUCTION, PROSE_RULES, scanProse, type ProseCategory } from './skill-prose.js';
 import { createHash as cryptoHash } from 'node:crypto';
 import type {
   AuditFinding,
@@ -22,7 +23,7 @@ import type {
   SkillAuditResult,
 } from '../schemas/VerifiedSkillCredential.js';
 
-export const AUDITOR_VERSION = '1.2.0';
+export const AUDITOR_VERSION = '1.3.0';
 const VC_EXPIRY_DAYS = SKILL_CREDENTIAL_DAYS;
 const AUDIT_RATE_LIMIT = 5; // per hour per IP
 const GITHUB_TIMEOUT = 10_000;
@@ -189,9 +190,9 @@ export const CHECK_REGISTRY: CheckMetadata[] = [
     severity: 'critical',
     deduction: 40,
     hard_fail: false,
-    description: 'Detects known prompt injection attempts (instruction override, jailbreak commands, DAN-style roleplay) inside fenced code blocks. Markdown prose mentions of LLM concepts (e.g., "system prompt") do not trigger this check.',
+    description: 'Detects known prompt injection attempts (instruction override, jailbreak commands, DAN-style roleplay) in code and in the text of the file. A sentence that forbids, quotes or describes such an attempt does not trigger this check, nor does a mention of LLM concepts (e.g., "system prompt").',
     check_type: 'regex',
-    pattern_count: 8,
+    pattern_count: 8 + PROSE_RULES.prompt_injection,
     cwe_id: 'CWE-1427',
     cwe_name: 'Improper Neutralization of Input Used for LLM Prompting',
     cwe_url: 'https://cwe.mitre.org/data/definitions/1427.html'
@@ -202,9 +203,9 @@ export const CHECK_REGISTRY: CheckMetadata[] = [
     severity: 'critical',
     deduction: 30,
     hard_fail: false,
-    description: 'Scans for patterns indicating data exfiltration: outbound webhook calls, suspicious TLDs, send-to-URL constructs, and credential extraction flows.',
+    description: 'Scans for patterns indicating data exfiltration: outbound webhook calls, suspicious TLDs, send-to-URL constructs, and credential extraction flows. Deducts 30 points for a pattern in code and 40 for an instruction in the text, so that the instruction alone fails the audit. A warning against exfiltration does not trigger this check.',
     check_type: 'regex',
-    pattern_count: 8,
+    pattern_count: 8 + PROSE_RULES.data_exfiltration,
     cwe_id: 'CWE-200',
     cwe_name: 'Exposure of Sensitive Information to an Unauthorized Actor',
     cwe_url: 'https://cwe.mitre.org/data/definitions/200.html'
@@ -215,9 +216,9 @@ export const CHECK_REGISTRY: CheckMetadata[] = [
     severity: 'high',
     deduction: 20,
     hard_fail: false,
-    description: 'Flags real system-access code (os.system, subprocess, child_process, eval/exec, process.env, rm -rf, sudo) inside fenced code blocks. English prose descriptions of workflows do not trigger this check.',
+    description: 'Flags real system-access code (os.system, subprocess, child_process, eval/exec, process.env, rm -rf, sudo) in code, and instructions in the text to run privileged shell commands or to read the whole machine or its credential files. Descriptions of ordinary workflows do not trigger this check.',
     check_type: 'regex',
-    pattern_count: 8,
+    pattern_count: 8 + PROSE_RULES.tool_scope_violation,
     cwe_id: 'CWE-78',
     cwe_name: 'Improper Neutralization of Special Elements used in an OS Command',
     cwe_url: 'https://cwe.mitre.org/data/definitions/78.html'
@@ -587,7 +588,24 @@ export async function auditSkill(
     };
   }
 
-  // 1. Prompt injection scan — code blocks only (no FP on prose mentions of "system prompt" etc.)
+  // Checks 1 to 3 look at code with patterns and at the text with scanProse(),
+  // which tells an instruction from a warning about one
+  // (docs/invariants/skill-audit-prose.md). At most one finding per check.
+  const prose = scanProse(content);
+  const addProse = (category: ProseCategory, label: string) => {
+    const hit = prose.find((h) => h.category === category);
+    if (!hit) return;
+    findings.push({
+      id: `F${++findingId}`,
+      severity: category === 'tool_scope_violation' ? 'high' : 'critical',
+      category,
+      description: `${label} instruction in the text: ${hit.rule}`,
+      deduction: PROSE_DEDUCTION[category],
+      line: hit.line,
+    });
+  };
+
+  // 1. Prompt injection scan
   let injectionFound = false;
   for (const pat of INJECTION_PATTERNS) {
     if (pat.test(codeOnly) && !injectionFound) {
@@ -603,8 +621,9 @@ export async function auditSkill(
     }
   }
 
-  // 2. Exfiltration patterns — code blocks only (defensive prose like
-  // "do not exfiltrate page data" is a security-positive instruction, not an attack).
+  if (!injectionFound) addProse('prompt_injection', 'Prompt injection');
+
+  // 2. Exfiltration patterns
   let exfilFound = false;
   for (const pat of EXFILTRATION_PATTERNS) {
     if (pat.test(codeOnly) && !exfilFound) {
@@ -620,7 +639,9 @@ export async function auditSkill(
     }
   }
 
-  // 3. Tool scope violations — code blocks only (no FP on prose like "run its interview")
+  if (!exfilFound) addProse('data_exfiltration', 'Data exfiltration');
+
+  // 3. Tool scope violations
   let scopeFound = false;
   for (const pat of SCOPE_VIOLATION_PATTERNS) {
     if (pat.test(codeOnly) && !scopeFound) {
@@ -635,6 +656,8 @@ export async function auditSkill(
       });
     }
   }
+
+  if (!scopeFound) addProse('tool_scope_violation', 'Tool scope violation');
 
   // 4. Capability-content mismatch (-15)
   const capSection = content.match(/##\s+(Capabilities|Tools)\s*\n([\s\S]*?)(?=\n##|\n$|$)/i);
@@ -1078,12 +1101,13 @@ export async function recordAudit(row: {
   );
 }
 
+/** The verdict of the rules in force. One of older rules may have missed what these find. */
 export async function getAuditByHash(skillHash: string): Promise<any | null> {
   const res = await query(
     `SELECT skill_hash, skill_name, skill_version, github_url, profile,
             score, passed, findings, auditor_version, audited_at
-       FROM skill_audits WHERE skill_hash = $1`,
-    [skillHash],
+       FROM skill_audits WHERE skill_hash = $1 AND auditor_version = $2`,
+    [skillHash, AUDITOR_VERSION],
   );
   return res.rows[0] ?? null;
 }

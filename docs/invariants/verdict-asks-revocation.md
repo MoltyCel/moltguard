@@ -86,11 +86,11 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/routes/credential.ts | POST /api/credential/issue | registry | resolveByAgentId( | signs the same score |
 | src/routes/skill.ts | GET /skill/audit | registry | getEcosystemTrustScore( | score of the author from /skill/trust-score, which gives none for a revoked DID |
 | src/routes/molcheck.ts | POST /api/molcheck/check | registry | runMolCheck( | the verdict on the mandate is that of /enforce/check |
-| src/routes/governance.ts | POST /governance/validate-capabilities | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
+| src/routes/governance.ts | POST /governance/validate-capabilities | disabled | - | switched off on 2026-10-05; asks for the holder of a credential through `envelopeHeldBy`, but not for a DID without one, and needs that before it is switched on again |
 | src/routes/shopping.ts | POST /shopping/verify | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/routes/travel.ts | POST /travel/verify | disabled | - | switched off on 2026-10-05; needs the lookup before it is switched on again |
-| src/routes/aae.ts | GET /evaluate | exempt | - | reads `authorization_envelope`, a column nothing writes, so it finds no envelope to judge; needs the lookup once it reads one |
-| src/routes/salesguard.ts | GET /salesguard/verify/:product_id | exempt | - | never answers `verified: true`, see salesguard-brand-mark.md |
+| src/routes/aae.ts | GET /evaluate | asks | didRevoked( | whether the envelope of a credential allows an action; asks for its holder |
+| src/routes/salesguard.ts | GET /salesguard/verify/:product_id | exempt | - | about a brand. Its DID is a did:web that MoltGuard assigns and the registry does not hold; what ends the verdict is the end of its domain proof, see salesguard-brand-mark.md |
 | src/routes/transparency.ts | GET /transparency/verify/:hash | exempt | - | the proofs are MoltGuard's own, written by the harness |
 
 ## Routes that judge nobody
@@ -113,7 +113,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/routes/prediction.ts | POST /wallet-link, POST /issue | act on the caller's own wallet and DID; see holder-binding-before-signing.md |
 | src/routes/prediction.ts | GET /wallet/:address, GET /integrity/:market_id, GET /leaderboard | track record of wallets on markets |
 | src/routes/radar.ts | GET /clusters, GET /market/:id, GET /operators, GET /embed.js, GET /widget | positions of wallets on markets |
-| src/routes/salesguard.ts | POST /salesguard/brand/register, POST /salesguard/product/register, POST /salesguard/reseller/authorize | the brand's own entries, behind its API key |
+| src/routes/salesguard.ts | POST /salesguard/brand/register, POST /salesguard/brand/domain/challenge, POST /salesguard/brand/domain/verify, POST /salesguard/product/register, POST /salesguard/reseller/authorize | the brand's own entries, behind its API key |
 | src/routes/shopping.ts | GET /shopping/schema, GET /shopping/receipt/:id, GET /shopping/info | static documents and stored receipts |
 | src/routes/shopping.ts | POST /vc/buyer-agent/issue | issues to the caller's own DID after holder binding |
 | src/routes/skill.ts | GET /skill/info, GET /skill/schema, GET /audit/checks, GET /audit/version | static documents |
@@ -140,10 +140,11 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/services/envelope-lookup.ts | findCredential | FROM credentials | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
 | src/services/envelope-lookup.ts | findSkillCredential | FROM skill_credentials | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
 | src/services/envelope-lookup.ts | findSkillCredential | verifyJWS( | asks | didRevoked( | the lookup sits in `lookupEnvelope`, the only caller; see `envelope-lookup-bound.md` |
+| src/services/envelope-lookup.ts | envelopeHeldBy | FROM skill_credentials | exempt | - | reads the hashes only; each credential goes through `lookupEnvelope`, which asks |
 | src/services/skill.ts | getVCByHash | FROM skill_credentials | reader | - | returns the row; every caller has its own row |
 | src/services/skill.ts | getVCsByAuthor | FROM skill_credentials | reader | - | returns the rows; every caller has its own row |
 | src/services/skill.ts | credentialExistsForHash | FROM skill_credentials | reader | - | returns yes or no; every caller has its own row |
-| src/services/salesguard-db.ts | getProduct | FROM products | reader | - | returns the row; every caller has its own row |
+| src/services/salesguard-db.ts | getProducts | FROM products | reader | - | returns the rows; every caller has its own row |
 | src/services/salesguard-db.ts | skusNotOwnedByBrand | FROM products | exempt | - | tells a brand which of its own SKUs it has not registered, before it signs |
 | src/services/salesguard-db.ts | getResellerAuthorizations | FROM resellers | reader | - | returns the rows; every caller has its own row |
 | src/services/salesguard-db.ts | getResellersByBrand | FROM resellers | reader | - | returns the rows; no caller today |
@@ -151,10 +152,7 @@ Paths are those in the route file, without the prefix from `src/index.ts`.
 | src/services/skill-file.ts | alreadyIssued | getVCByHash( | exempt | - | refuses a second credential for the same hash with 409; holder binding has run before |
 | src/routes/skill.ts | GET /skill/vet-free/:skillHash | credentialExistsForHash( | exempt | - | says that a credential exists and points to /skill/verify for the verdict |
 | src/routes/skill.ts | GET /skill/verify/did/:did | getVCsByAuthor( | exempt | - | lists the stored credentials of a DID and gives no verdict on them |
-| src/services/salesguard.ts | verifyProduct | getProduct( | exempt | - | never answers `verified: true`, see salesguard-brand-mark.md |
-| src/routes/aae.ts | GET /evaluate | FROM credentials | exempt | - | the column it reads is written by nothing; needs the lookup once it reads an envelope |
-| src/routes/aae.ts | GET /evaluate | FROM skill_credentials | exempt | - | the column it reads is written by nothing; needs the lookup once it reads an envelope |
+| src/services/salesguard.ts | verifyProduct | getProducts( | exempt | - | about a brand, whose DID the registry does not hold; see the route above |
 | src/services/credential.ts | verifyAttestation | verifyJWS( | exempt | - | authorization attestation, not a credential; no route calls it |
-| src/routes/governance.ts | fetchAAE | FROM credentials | disabled | src/routes/governance.ts | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/services/shopping.ts | verifyShoppingTransaction | verifyJWS( | disabled | src/routes/shopping.ts | switched off on 2026-10-05; needs the lookup before it is switched on again |
 | src/services/travel.ts | verifyTravelTransaction | verifyJWS( | disabled | src/routes/travel.ts | switched off on 2026-10-05; needs the lookup before it is switched on again |

@@ -144,7 +144,7 @@ app.get('/skill/audit', async (c) => {
       audit: {
         score: audit.score,
         findings: audit.findings,
-        auditorVersion: '1.2.0',
+        auditorVersion: AUDITOR_VERSION,
         ...(audit.hard_fail !== undefined && { hard_fail: audit.hard_fail }),
         ...(audit.hard_fail_reason && { hard_fail_reason: audit.hard_fail_reason }),
         ...(audit.vc_issuable !== undefined && { vc_issuable: audit.vc_issuable }),
