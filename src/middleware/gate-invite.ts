@@ -22,14 +22,54 @@ import type { Decision } from './moltrust-gate.js';
 
 export const REGISTER_URL = 'https://api.moltrust.ch/identity/register-pop';
 export const CHALLENGE_URL = 'https://api.moltrust.ch/identity/register-challenge';
+export const TRIAL_URL = 'https://api.moltrust.ch/identity/register-usage';
 
 /** Passed as `source` to register-pop, so the registration is attributable. */
 export const INVITE_SOURCE = 'moltguard-402';
 
 export const INVITE_TEXT =
-  'Registering this agent with MolTrust is free and needs no account: GET the '
-  + 'challenge, then POST it signed to register_url with referrer_did and source '
-  + 'as given here.';
+  'Registering this agent with MolTrust is free and needs no account. Identity: '
+  + 'GET the challenge, solve its proof of work, then POST it signed to register_url '
+  + 'with referrer_did and source as given here; public_key goes in hex, signature '
+  + `in base64url. Trial access, without a key of your own: POST ${TRIAL_URL} with `
+  + 'the same referrer_did and source.';
+
+/**
+ * The three offers, in the order and under the names of config/entry_points.json
+ * in moltrust-api (ops EINSTIEG-UMSETZUNG-1225). The 402 is the answer agents read
+ * most and named only the own key. scripts/check_entry_points.py there compares
+ * this list with the source every day, on the live 402.
+ */
+export interface Offer {
+  id: string;
+  name: string;
+  gives: string;
+  steps: string[];
+}
+
+export const OFFERS: Offer[] = [
+  {
+    id: 'check',
+    name: 'Check',
+    gives: 'The record of another agent: whether its DID is registered or revoked, its credentials, its trust score. No account, no key.',
+    steps: [
+      'GET https://api.moltrust.ch/identity/verify/{did}',
+      'GET https://api.moltrust.ch/skill/trust-score/{did}',
+    ],
+  },
+  {
+    id: 'identity',
+    name: 'Identity',
+    gives: 'A DID derived from your own Ed25519 key, a signed credential and an anchor on Base. public_key in hex, signature in base64url.',
+    steps: [`GET ${CHALLENGE_URL}`, `POST ${REGISTER_URL}`],
+  },
+  {
+    id: 'trial',
+    name: 'Trial access',
+    gives: 'A DID and an API key in one call, to try the API. No key of your own, no credential, no anchor.',
+    steps: [`POST ${TRIAL_URL}`],
+  },
+];
 
 /** Method spec §2.2: sixteen lowercase hex characters after the prefix. */
 const MOLTRUST_DID = /^did:moltrust:[0-9a-f]{16}$/;
@@ -69,6 +109,7 @@ export const ATTESTATION_HINT: AttestationHint = {
 export interface GateBlock {
   reason: string;
   detail: string;
+  offers?: Offer[];
   attestation?: AttestationHint;
   invite?: Invite;
 }
@@ -94,13 +135,13 @@ export function inviteFor(gate: Decision, operatorDid: string | null): Invite | 
   };
 }
 
-/** The `moltrustGate` block of a 402: what the gate decided, and the invite if one applies. */
+/** The `moltrustGate` block of a 402: what the gate decided and, for a caller without an identity, the ways in. */
 export function gateBlock(gate: Decision, operatorDid: string | null): GateBlock {
   const invite = inviteFor(gate, operatorDid);
   return {
     reason: gate.reason,
     detail: gate.detail,
-    ...(gate.reason === 'attestation_missing' ? { attestation: ATTESTATION_HINT } : {}),
+    ...(gate.reason === 'attestation_missing' ? { offers: OFFERS, attestation: ATTESTATION_HINT } : {}),
     ...(invite ? { invite } : {}),
   };
 }
