@@ -23,7 +23,22 @@ export function logInternal(where: string, err: unknown): string {
   return id;
 }
 
-/** The 500 answer: the id and nothing else. */
+/**
+ * A service this one needs gave no answer. `message` is written for the caller,
+ * the cause is in the log under `reference`.
+ */
+export class Unavailable extends Error {
+  constructor(readonly code: string, message: string, readonly reference: string) {
+    super(message);
+    this.name = 'Unavailable';
+  }
+}
+
+/** The 500 answer: the id and nothing else. A 503 for Unavailable. */
 export function internalError(c: Context, where: string, err: unknown) {
+  if (err instanceof Unavailable) {
+    c.header('Retry-After', '60');
+    return c.json({ error: err.code, message: `${err.message} Reference: ${err.reference}` }, 503);
+  }
   return c.json({ error: 'internal_error', id: logInternal(where, err) }, 500);
 }

@@ -6,6 +6,7 @@ import { CONFIG } from './config.js';
 import { createX402Middleware } from './middleware/x402.js';
 import { issuanceProofPrecheck } from './middleware/issuance-proof.js';
 import { walletBeforeSettle } from './middleware/wallet-before-settle.js';
+import { statusBeforeSettle } from './middleware/status-before-settle.js';
 import healthRoutes from './routes/health.js';
 import agentRoutes from './routes/agent.js';
 import sybilRoutes from './routes/sybil.js';
@@ -54,6 +55,10 @@ app.use('*', issuanceProofPrecheck());
 
 // A wallet nobody can read is a 503 before the payment is settled.
 app.use('*', walletBeforeSettle());
+
+// The position in the status list is reserved before the payment for a credential
+// is settled. Last before x402: whatever else can refuse the request comes first.
+app.use('*', statusBeforeSettle());
 
 // x402 payment middleware — enforces payment on configured routes
 app.use('*', createX402Middleware());

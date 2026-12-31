@@ -56,8 +56,8 @@ const WRITTEN_ELSEWHERE: Columns = {
     settled_at: 'moltrust-api agents/outcome_tracker.py',
     settlement_outcome: 'moltrust-api agents/outcome_tracker.py',
   },
-  products: { id: DEFAULT, created_at: DEFAULT },
-  resellers: { id: DEFAULT, created_at: DEFAULT },
+  products: { created_at: DEFAULT },
+  resellers: { created_at: DEFAULT },
   skill_credentials: {
     issued_at: DEFAULT,
     anchor_tx: API + 'skill_anchor.py', anchor_block: API + 'skill_anchor.py',

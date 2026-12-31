@@ -188,7 +188,7 @@ app.get('/salesguard/verify/:product_id', async (c) => {
       return c.json({ error: 'invalid_field', message: 'domain must be a host name like example.com' }, 400);
     }
     const result = await verifyProduct(productId, domain);
-    return c.json(result);
+    return c.json(result, result.verified === null ? 503 : 200);
   } catch (e: any) {
     console.error('[Salesguard] verify error:', e);
     return c.json({ error: 'internal_error', message: 'Verification failed' }, 500);

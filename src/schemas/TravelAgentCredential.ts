@@ -1,4 +1,6 @@
 // W3C Verifiable Credential schema for MT Travel Agent
+import type { StatusEntry } from '../services/credential-status.js';
+
 // Extends AuthorizedAgentCredential with travel-specific fields
 
 import type { AAE } from '@moltrust/aae';
@@ -84,6 +86,7 @@ export interface TravelAgentCredential {
   issuanceDate: string;
   expirationDate: string;
   credentialSubject: TravelAgentCredentialSubject;
+  credentialStatus: StatusEntry[];
   proof: {
     type: string;
     created: string;

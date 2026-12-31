@@ -5,6 +5,7 @@ import type { Address } from 'viem';
 import { isValidAddress } from '../types/index.js';
 import { BuyerAgentCredentialSchema, type BuyerAgentCredential, type VerificationReceipt, UNVERIFIED_HUMAN } from '../schemas/BuyerAgentCredential.js';
 import { createJWS } from './credential.js';
+import { reserveStatus, STATUS_CONTEXT, type StatusEntry } from './credential-status.js';
 import { resolveAAE } from '../lib/aae.js';
 import { signingKid } from '../crypto/credential-keys.js';
 
@@ -279,6 +280,8 @@ export async function issueBuyerAgentVC(params: {
   maxTransactionsPerDay: number;
   trustLevel: 'basic' | 'verified' | 'premium';
   authorizationEnvelope?: any;
+  /** The position reserved before the payment was settled. Without it one is reserved here. */
+  credentialStatus?: StatusEntry[];
 }) {
   const now = new Date();
   const expiry = new Date(now.getTime() + params.validDays * 24 * 60 * 60 * 1000);
@@ -303,6 +306,8 @@ export async function issueBuyerAgentVC(params: {
     authorizationEnvelope: resolveAAE('did:web:moltrust.ch', params.agentDID, params.authorizationEnvelope, params.validDays * 86400),
   };
 
+  const credentialStatus = params.credentialStatus ?? await reserveStatus(params.agentDID, 'BuyerAgentCredential');
+
   // Create JWS signature
   const jws = await createJWS({
     sub: params.agentDID,
@@ -310,6 +315,7 @@ export async function issueBuyerAgentVC(params: {
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(expiry.getTime() / 1000),
     vc: credentialSubject,
+    credentialStatus,
     type: 'BuyerAgentCredential',
   });
 
@@ -317,6 +323,7 @@ export async function issueBuyerAgentVC(params: {
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
       'https://moltrust.ch/schemas/shopping/v1',
+      STATUS_CONTEXT,
     ],
     type: ['VerifiableCredential', 'BuyerAgentCredential'],
     issuer: {
@@ -326,6 +333,7 @@ export async function issueBuyerAgentVC(params: {
     issuanceDate: now.toISOString(),
     expirationDate: expiry.toISOString(),
     credentialSubject,
+    credentialStatus,
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),

@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 
 import { randomUUID, createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createJWS } from '../services/credential.js';
+import { reserveStatus, STATUS_CONTEXT } from '../services/credential-status.js';
 import { signingKid } from '../crypto/credential-keys.js';
 import { internalError } from '../lib/internal-error.js';
 
@@ -142,6 +143,7 @@ app.post('/internal/harness/publish-proof', async (c) => {
     '@context': [
       'https://www.w3.org/2018/credentials/v1',
       'https://moltrust.ch/schemas/trust-proof/v1',
+      STATUS_CONTEXT,
     ],
     type: ['VerifiableCredential', 'TrustProof'],
     issuer: { id: 'did:web:moltrust.ch', name: 'MolTrust' },
@@ -169,6 +171,8 @@ app.post('/internal/harness/publish-proof', async (c) => {
     .update(JSON.stringify(proofVC.credentialSubject))
     .digest('hex');
 
+  const credentialStatus = await reserveStatus(proofVC.credentialSubject.id, 'TrustProof');
+
   // Sign with Ed25519 JWS
   const jws = await createJWS({
     type: 'TrustProof',
@@ -177,6 +181,7 @@ app.post('/internal/harness/publish-proof', async (c) => {
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(expiry.getTime() / 1000),
     hash: proofHash,
+    credentialStatus,
   });
 
   // A simulated anchor stood here: `0x` + the first 64 chars of the proof hash,
@@ -191,6 +196,7 @@ app.post('/internal/harness/publish-proof', async (c) => {
       ...proofVC.credentialSubject,
       proofHash: `sha256:${proofHash}`,
     },
+    credentialStatus,
     proof: {
       type: 'JsonWebSignature2020',
       created: now.toISOString(),

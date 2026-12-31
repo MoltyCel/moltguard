@@ -1,5 +1,7 @@
 // MT Salesguard — W3C Verifiable Credential Schemas
 
+import type { StatusEntry } from '../services/credential-status.js';
+
 /**
  * What is known about the brand, carried next to every brand name we sign or
  * return.
@@ -66,6 +68,7 @@ export interface ProductProvenanceCredential {
   issuanceDate: string;
   expirationDate: string;
   credentialSubject: ProductProvenanceSubject;
+  credentialStatus: StatusEntry[];
   proof: {
     type: string;
     created: string;
@@ -110,6 +113,7 @@ export interface AuthorizedResellerCredential {
   issuanceDate: string;
   expirationDate: string;
   credentialSubject: AuthorizedResellerSubject;
+  credentialStatus: StatusEntry[];
   proof: {
     type: string;
     created: string;

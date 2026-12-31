@@ -56,8 +56,12 @@ const ADDRESS = /https?:\/\/(?:api\.)?moltrust\.ch\/[\w./-]*\bv\d+(?=['"`#\s])/g
 const addresses = (sources: Map<string, string>) => [...sources]
   .flatMap(([file, code]) => [...code.matchAll(ADDRESS)].map(([url]): [string, string] => [url, file]));
 
+const FIXTURES: Record<string, string> = {
+  [W3C]: 'w3c-credentials-v1.json',
+  'https://www.w3.org/ns/credentials/status/v1': 'w3c-credentials-status-v1.json',
+};
 const documentLoader = async (url: string) => {
-  const document = url === W3C ? readJson(join(__dirname, 'fixtures', 'w3c-credentials-v1.json')) : published.get(url);
+  const document = url in FIXTURES ? readJson(join(__dirname, 'fixtures', FIXTURES[url])) : published.get(url);
   if (!document) throw new Error(`context ${url} is not published`);
   return { contextUrl: null, documentUrl: url, document };
 };
@@ -147,7 +151,7 @@ describe('invariant: the published contexts define every field we issue', () => 
   });
 
   it('a SalesGuard credential that names v1 can still be read', async () => {
-    for (const vc of [issued.product, issued.reseller]) {
+    for (const { credentialStatus: _later, ...vc } of [issued.product, issued.reseller]) {
       const old = { ...vc, '@context': [W3C, 'https://moltrust.ch/schemas/salesguard/v1'] };
       await expect(expand(old)).resolves.toEqual(await expand(vc));
     }

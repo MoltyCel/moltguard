@@ -94,7 +94,7 @@ app.post('/vc/buyer-agent/issue', async (c) => {
     return c.json({ error: pop.error, message: pop.detail }, pop.status as any);
   }
 
-  const credential = await issueBuyerAgentVC(terms);
+  const credential = await issueBuyerAgentVC({ ...terms, credentialStatus: c.var.credential_status });
 
   return c.json(credential, 201);
 });

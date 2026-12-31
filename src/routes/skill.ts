@@ -5,6 +5,7 @@ import { skillIssueRequest } from '../lib/issuance-request.js';
 import { getClientIp } from '../middleware/clientIp.js';
 import { requireHolderBinding } from '../services/challenge.js';
 import { REVOCATION_UNAVAILABLE, revocationOf, type Revocation } from '../services/revocation.js';
+import { credentialRevocationOf } from '../services/credential-status.js';
 import { VerifiedSkillCredentialSchema } from '../schemas/VerifiedSkillCredential.js';
 import {
   fetchSkillMd,
@@ -205,6 +206,7 @@ app.post('/vc/skill/issue', async (c) => {
       repositoryUrl,
       audit,
       authorizationEnvelope,
+      credentialStatus: c.var.credential_status,
     });
 
     // moltrust-api anchors what it finds in the table, so only a stored
@@ -276,19 +278,23 @@ app.get('/skill/verify/:skillHash', async (c) => {
   // Check expiry
   const expired = new Date(vc.expirationDate) < new Date();
 
-  // The author's DID can be revoked while the credential still holds. No verdict
-  // when that cannot be read.
+  // The author's DID can be revoked while the credential still holds, and the
+  // credential itself while the author's DID stands. No verdict when either
+  // cannot be read.
   let authorRevoked: Revocation | null;
+  let credentialRevoked: Revocation | null;
   try {
     authorRevoked = await revocationOf(vc.credentialSubject.id);
+    credentialRevoked = await credentialRevocationOf(vc.credentialStatus);
   } catch {
     return c.json({ verified: null, error: 'revocation_status_unavailable' }, 503);
   }
 
   return c.json({
-    verified: !expired && !authorRevoked,
+    verified: !expired && !authorRevoked && !credentialRevoked,
     expired,
     authorRevoked,
+    credentialRevoked,
     credential: vc,
   });
 });

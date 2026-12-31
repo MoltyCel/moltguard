@@ -1,4 +1,6 @@
 // W3C Verifiable Credential schema for MT Shopping Buyer Agent
+import type { StatusEntry } from '../services/credential-status.js';
+
 export const BuyerAgentCredentialSchema = {
   '@context': [
     'https://www.w3.org/2018/credentials/v1',
@@ -82,6 +84,7 @@ export interface BuyerAgentCredential {
   issuanceDate: string;
   expirationDate: string;
   credentialSubject: BuyerAgentCredentialSubject;
+  credentialStatus: StatusEntry[];
   proof: {
     type: string;
     created: string;

@@ -14,6 +14,7 @@
 //
 // Spec: https://github.com/x402-foundation/x402/blob/main/specs/extensions/bazaar.md
 
+import { STATUS_CONTEXT } from './credential-status.js';
 import { radarExampleId } from '../lib/radar-markets.js';
 import { matchPriceKey } from '../middleware/x402-prices.js';
 
@@ -136,12 +137,13 @@ const EXAMPLE_PROOF = { nonce: 'hex nonce from GET /vc/challenge', signatureB64u
 function issuedCredential(of: { context: string; type: string[]; issuerName?: string; validDays: number }) {
   const issued = '2026-12-25T00:00:00.000Z';
   return {
-    '@context': ['https://www.w3.org/2018/credentials/v1', of.context],
+    '@context': ['https://www.w3.org/2018/credentials/v1', of.context, STATUS_CONTEXT],
     type: ['VerifiableCredential', ...of.type],
     issuer: { id: 'did:web:moltrust.ch', name: of.issuerName ?? 'MolTrust' },
     issuanceDate: issued,
     expirationDate: new Date(Date.parse(issued) + of.validDays * 86_400_000).toISOString(),
     credentialSubject: {},
+    credentialStatus: [{}, {}],
     proof: {
       type: 'JsonWebSignature2020', created: issued, verificationMethod: 'string',
       proofPurpose: 'assertionMethod', jws: 'string',
@@ -310,8 +312,8 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
     method: 'POST',
     description:
       'Audit an agent skill from its repository and issue a W3C Verifiable Credential over the result. Blocked on a hard fail or a score below 70. '
-      + 'Requires proof of possession of authorDID (GET /vc/challenge?did=<authorDID>, Ed25519 signature as described there), '
-      + 'and authorDID must be the author: in the SKILL.md frontmatter. Missing or invalid proof is refused before the payment settles.',
+      + 'Requires proof of possession of authorDID (GET /vc/challenge?did=<authorDID>, signed as it says), '
+      + 'and authorDID must be the author: in the SKILL.md frontmatter. Otherwise refused before the payment settles.',
     bodyType: 'json',
     body: {
       authorDID: EXAMPLE_DID,
@@ -333,9 +335,9 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
   'POST /vc/prediction/issue': {
     method: 'POST',
     description:
-      'Issue a W3C Verifiable Credential over a wallet prediction track record, to the DID in the body. Requires proof of possession of that DID '
-      + '(GET /vc/challenge?did=<did>, Ed25519 signature as described there, proof: { nonce, signatureB64url }) and walletSignature: personal_sign by the wallet '
-      + 'over "MolTrust prediction wallet v1\\naction: issue\\naddress: <address lowercase>\\ndid: <did>\\nnonce: <nonce>". Missing or invalid proof or wallet signature is refused before the payment settles.',
+      'Issue a W3C Verifiable Credential over a wallet prediction track record, to the DID in the body. Requires proof of possession of it '
+      + '(GET /vc/challenge?did=<did>, signed as it says, proof: { nonce, signatureB64url }) and walletSignature: personal_sign by the wallet '
+      + 'over "MolTrust prediction wallet v1\\naction: issue\\naddress: <address lowercase>\\ndid: <did>\\nnonce: <nonce>". Otherwise refused before the payment settles.',
     bodyType: 'json',
     body: {
       address: EXAMPLE_WALLET,
@@ -347,12 +349,13 @@ export const BAZAAR_ENDPOINTS: Record<string, BazaarEndpoint> = {
       type: 'json',
       example: {
         credential: {
-          '@context': ['https://www.w3.org/2018/credentials/v1'],
+          '@context': ['https://www.w3.org/2018/credentials/v1', STATUS_CONTEXT],
           type: ['VerifiableCredential', 'PredictionTrackCredential'],
           issuer: 'did:web:moltrust.ch',
           issuanceDate: '2026-12-24T00:00:00.000Z',
           expirationDate: '2027-03-24T00:00:00.000Z',
           credentialSubject: {},
+          credentialStatus: [{}, {}],
         },
         jws: 'string',
       },

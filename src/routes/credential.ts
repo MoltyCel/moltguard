@@ -4,6 +4,7 @@ import {
 } from '../lib/assessment-request.js';
 import { issueCredential, verifyJWS } from '../services/credential.js';
 import { revocationOf, type Revocation } from '../services/revocation.js';
+import { credentialRevocationOf } from '../services/credential-status.js';
 
 const app = new Hono();
 
@@ -57,7 +58,7 @@ app.post('/api/credential/issue', async (c) => {
     }
   }
 
-  const credential = await issueCredential(addr, c.get('wallet_reading')?.score);
+  const credential = await issueCredential(addr, c.get('wallet_reading')?.score, c.var.credential_status);
   return c.json(credential);
 });
 
@@ -78,21 +79,25 @@ app.post('/api/credential/verify', async (c) => {
   // the registry cannot be read. Undefined, and so not in the answer, when the
   // registry was not asked.
   let subjectRevoked: ({ did: string } & Revocation) | null | undefined;
+  let credentialRevoked: Revocation | null | undefined;
   const did = result.valid && !expired ? subjectOf(result.payload) : null;
   if (did) {
     try {
       const revocation = await revocationOf(did);
       subjectRevoked = revocation && { did, ...revocation };
+      credentialRevoked = await credentialRevocationOf(result.payload.credentialStatus);
     } catch {
       return c.json({ valid: null, error: 'revocation_status_unavailable' }, 503);
     }
   }
 
-  const reason = expired ? 'expired' : subjectRevoked ? 'subject_revoked' : null;
+  const reason = expired ? 'expired' : credentialRevoked ? 'credential_revoked'
+    : subjectRevoked ? 'subject_revoked' : null;
   return c.json({
-    valid: result.valid && !expired && !subjectRevoked,
+    valid: result.valid && reason === null,
     ...(reason ? { reason } : {}),
     subject_revoked: subjectRevoked,
+    credential_revoked: credentialRevoked,
     payload: result.payload,
     _meta: {
       service: 'moltguard',

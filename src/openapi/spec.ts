@@ -33,12 +33,13 @@ const issuedCredential = (description: string, subject: Schemas, beside: Schemas
     issuanceDate: { type: 'string', format: 'date-time' },
     expirationDate: { type: 'string', format: 'date-time' },
     credentialSubject: allOfThem(subject),
+    credentialStatus: { type: 'array', items: { '$ref': '#/components/schemas/CredentialStatusEntry' }, description: 'Place of the credential in the published status lists, one entry per purpose' },
     proof: allOfThem({
       type: { type: 'string', enum: ['JsonWebSignature2020'] },
       created: { type: 'string', format: 'date-time' },
       verificationMethod: { type: 'string', description: 'Key id of the signature' },
       proofPurpose: { type: 'string', enum: ['assertionMethod'] },
-      jws: { type: 'string', description: 'JWS (EdDSA). Its payload names the subject DID as sub and holds credentialSubject as vc' },
+      jws: { type: 'string', description: 'JWS (EdDSA). Its payload names the subject DID as sub and holds credentialSubject as vc and credentialStatus' },
     }),
     ...beside,
   }),
@@ -510,6 +511,7 @@ export const spec: OpenAPIV3_1.Document = {
         properties: {
           verified: { type: 'boolean' },
           authorRevoked: { type: ['object', 'null'], description: 'at and reason when the author DID has been revoked. In the answer for a skillHash verified is false then', additionalProperties: true },
+          credentialRevoked: { type: ['object', 'null'], description: 'at and reason when this one credential has been revoked; verified is false then. Only in the answer for a skillHash', additionalProperties: true },
           skillHash: { type: 'string' },
           credential: { type: ['object', 'null'], additionalProperties: true },
           issuanceDate: { type: ['string', 'null'], format: 'date-time' },
@@ -610,13 +612,26 @@ export const spec: OpenAPIV3_1.Document = {
         },
         additionalProperties: true,
       },
+      CredentialStatusEntry: {
+        type: 'object',
+        description: 'Entry of the W3C Bitstring Status List: the credential is no longer good when its bit in the named list is 1. revocation is final and about this credential, suspension follows the revocation of the subject DID and can end.',
+        required: ['id', 'type', 'statusPurpose', 'statusListIndex', 'statusListCredential'],
+        properties: {
+          id: { type: 'string', format: 'uri' },
+          type: { type: 'string', enum: ['BitstringStatusListEntry'] },
+          statusPurpose: { type: 'string', enum: ['revocation', 'suspension'] },
+          statusListIndex: { type: 'string', description: 'Position in the list, as a decimal number' },
+          statusListCredential: { type: 'string', format: 'uri', description: 'Where the signed list is' },
+        },
+      },
       CredentialVerifyResult: {
         type: 'object',
-        description: 'Verdict on a credential signed by MoltGuard: signature, expiry and revocation of the subject DID.',
+        description: 'Verdict on a credential signed by MoltGuard: signature, expiry, revocation of the credential and of the subject DID.',
         properties: {
           valid: { type: 'boolean' },
-          reason: { type: 'string', enum: ['expired', 'subject_revoked'], description: 'Present when the signature holds and the credential is still not valid' },
+          reason: { type: 'string', enum: ['expired', 'credential_revoked', 'subject_revoked'], description: 'Present when the signature holds and the credential is still not valid' },
           subject_revoked: { type: ['object', 'null'], description: 'did, at and reason when the subject DID has been revoked; valid is false then. Null when it has not. Absent when the registry was not asked: signature invalid, credential expired, or no subject DID', additionalProperties: true },
+          credential_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Set when this one credential has been revoked, whatever holds for the DID. Null and absent as for subject_revoked' },
           payload: { type: ['object', 'null'], description: 'The signed payload; null when the signature does not verify', additionalProperties: true },
         },
       },
@@ -749,7 +764,7 @@ export const spec: OpenAPIV3_1.Document = {
       }),
       SalesguardRegResult: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, id: { type: 'string' } } },
       SalesguardVerifyResult: { type: 'object', additionalProperties: true, properties: {
-        verified: { type: 'boolean', description: 'Product route: true only with ?domain=, when a brand that has proven this domain has a record of the product ID' },
+        verified: { type: ['boolean', 'null'], description: 'Product route: true only with ?domain=, when a brand that has proven this domain has a record of the product ID whose credential is not revoked. Null with status 503' },
         status: { type: 'string', enum: ['unknown'], description: 'Product route: set when there is no record of this product ID, or none by the domain asked for. That does not say whether the product is genuine' },
         risk_level: { type: ['string', 'null'], enum: ['LOW', 'MEDIUM', null], description: 'Product route. LOW: verified is true. MEDIUM: there is a record and no verdict, see message. Null: no record, see status' },
         records: { type: 'array', description: 'Product route: one entry per brand that registered this product ID; with ?domain= only the brand that has proven that domain. The 50 oldest at most. With more than one entry in question, brand, credential_hash and registered_at beside this field are null',
@@ -760,6 +775,7 @@ export const spec: OpenAPIV3_1.Document = {
             brand_verification: { '$ref': '#/components/schemas/SalesguardBrandVerification' },
             credential_hash: { type: 'string' },
             registered_at: { type: 'string', format: 'date-time' },
+            credential_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Set when the credential of this record has been revoked; the record counts for no verdict then' },
           } } },
         authorized: { type: ['boolean', 'null'], description: 'Reseller route: at least one brand, or the brand asked for, has an unexpired authorization and the DID of the reseller is not revoked. Read together with brand_verified. Null with status 503' },
         authorizations: { type: 'array', description: 'Reseller route: one entry per brand, its newest authorization. With more than one entry, brand, reseller_name, authorized_skus and expires_at beside this field are null',
@@ -773,6 +789,7 @@ export const spec: OpenAPIV3_1.Document = {
             authorized_skus: { type: 'array', items: { type: 'string' } },
             expires_at: { type: ['string', 'null'], format: 'date-time' },
             expired: { type: 'boolean' },
+            credential_revoked: { allOf: [{ '$ref': '#/components/schemas/RevocationNote' }], description: 'Set when this one authorization has been revoked; authorized is false then' },
           } } },
         reseller_revoked: { type: ['object', 'null'], description: 'Reseller route: set when the DID of the reseller has been revoked',
           properties: { at: { type: 'string', format: 'date-time' }, reason: { type: ['string', 'null'] } } },
@@ -891,7 +908,7 @@ export const spec: OpenAPIV3_1.Document = {
       PredictionTrackCredential: { type: 'object', additionalProperties: true, required: ['credential', 'jws'],
         description: 'Issued PredictionTrackCredential (W3C VC) with its signature. The record comes from the Polymarket data API.',
         properties: {
-          credential: { type: 'object', required: ['@context', 'type', 'issuer', 'issuanceDate', 'expirationDate', 'credentialSubject'],
+          credential: { type: 'object', required: ['@context', 'type', 'issuer', 'issuanceDate', 'expirationDate', 'credentialSubject', 'credentialStatus'],
             properties: {
               '@context': { type: 'array', items: { type: 'string' } },
               type: { type: 'array', items: { type: 'string' } },
@@ -917,6 +934,7 @@ export const spec: OpenAPIV3_1.Document = {
                   } },
                   authorizationEnvelope: { type: 'object', additionalProperties: true },
                 } },
+              credentialStatus: { type: 'array', items: { '$ref': '#/components/schemas/CredentialStatusEntry' }, description: 'Place of the credential in the published status lists, one entry per purpose' },
             } },
           jws: { type: 'string', description: 'JWS (EdDSA) over credential' },
         } },
@@ -1723,6 +1741,7 @@ export const spec: OpenAPIV3_1.Document = {
         responses: {
           '200': { description: 'Verify result', content: { 'application/json': { schema: { '$ref': '#/components/schemas/SalesguardVerifyResult' } } } },
           '400': { description: 'invalid_field: domain is not a host name' },
+          '503': { description: 'revocation_status_unavailable: it could not be read whether the credential is revoked, so there is no verdict' },
         } },
     },
     '/prediction/integrity/{market_id}': {
