@@ -19,6 +19,7 @@
 // for.
 import { defaultAAE, validate, evaluate } from '@moltrust/aae';
 import type { AAE, EvaluationContext, EvaluationResult, ValidationResult } from '@moltrust/aae';
+import { MAX_PATTERN_LENGTH, MAX_VALUE_LENGTH, matchesPattern } from './action-pattern.js';
 
 const REVOCATION_BASE = 'https://api.moltrust.ch/revocation';
 const DEFAULT_TTL = 86400; // 24h
@@ -379,8 +380,54 @@ export function validateAAE(aae: unknown): ValidationResult {
   return validate(aae);
 }
 
+/** The envelope or the action cannot be evaluated: wrong type or too long. */
+export class EvaluationInputError extends Error {}
+
+/**
+ * evaluate() of @moltrust/aae, with the patterns matched here first. The library
+ * gets the value `x` and for each list the pattern `x` (one of them matched) or an
+ * empty one (none did), so the order of its checks and its reasons stay. Every
+ * verdict has to come from this function (docs/invariants/aae-pattern-cost.md).
+ */
 export function evaluateAAE(aae: AAE, ctx: EvaluationContext): EvaluationResult {
-  return evaluate(aae, ctx);
+  const action = String(ctx.action);
+  const resource = ctx.resource ? String(ctx.resource) : undefined;
+  if (action.length > MAX_VALUE_LENGTH || (resource?.length ?? 0) > MAX_VALUE_LENGTH) {
+    throw new EvaluationInputError(`action and resource can have at most ${MAX_VALUE_LENGTH} characters`);
+  }
+  if (!isObject(aae) || !isObject(aae.mandate) || !isObject(aae.constraints)) {
+    throw new EvaluationInputError('the envelope needs mandate and constraints');
+  }
+  let length = 0;
+  const resolve = (field: string, raw: unknown, value: string | undefined): string[] => {
+    if (!Array.isArray(raw) || !raw.every((p) => typeof p === 'string')) {
+      throw new EvaluationInputError(`${field} has to be a list of strings`);
+    }
+    length += raw.reduce((sum, p) => sum + p.length, 0);
+    if (length > MAX_PATTERN_LENGTH) {
+      throw new EvaluationInputError(`the patterns of an envelope can have at most ${MAX_PATTERN_LENGTH} characters together`);
+    }
+    return raw.length && value !== undefined ? [raw.some((p) => matchesPattern(p, value)) ? 'x' : ''] : [];
+  };
+  const { mandate, constraints } = aae;
+  const { obligations } = constraints;
+  return evaluate({
+    ...aae,
+    mandate: {
+      ...mandate,
+      allowedActions: resolve('mandate.allowedActions', mandate.allowedActions, action),
+      deniedActions: mandate.deniedActions && resolve('mandate.deniedActions', mandate.deniedActions, action),
+      resources: mandate.resources && resolve('mandate.resources', mandate.resources, resource),
+    },
+    constraints: {
+      ...constraints,
+      obligations: obligations && {
+        ...obligations,
+        toolAllowlist: obligations.toolAllowlist
+          && resolve('obligations.toolAllowlist', obligations.toolAllowlist, action),
+      },
+    },
+  }, { ...ctx, action: 'x', resource: resource && 'x' });
 }
 
 export type { AAE, EvaluationContext, EvaluationResult, ValidationResult };

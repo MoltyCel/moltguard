@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — 2027-01-01 (ops DEFEKT-AAE-0101, patterns)
+
+- `GET` and `POST /vc/aae/evaluate` match the patterns of an envelope with a
+  matcher of their own. Verdicts and reasons are unchanged, except that `**`
+  also matches line breaks.
+- New limits, answered with 400: `action` and `resource` up to 2048 characters,
+  all patterns of an envelope together up to 16384. A pattern list that is not a
+  list of strings is a 400 too.
+
 ## Unreleased — 2026-12-27 (ops DEFEKT-VC-KONTEXT-404-1225)
 
 - The JSON-LD contexts named in our credentials are published:

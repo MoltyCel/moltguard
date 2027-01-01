@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { lookupEnvelope } from '../services/envelope-lookup.js';
-import { evaluate } from '@moltrust/aae';
-import type { AAE, EvaluationContext } from '@moltrust/aae';
+import type { Context } from 'hono';
+import { evaluateAAE, EvaluationInputError } from '../lib/aae.js';
+import type { AAE, EvaluationContext } from '../lib/aae.js';
 import { finiteNumber } from '../lib/request-values.js';
 
 const app = new Hono();
@@ -23,6 +24,15 @@ function evaluationNumbers(amount: unknown, counterpartyScore: unknown) {
     amount: a && a.ok ? a.value : undefined,
     counterpartyScore: s && s.ok ? s.value : undefined,
   };
+}
+
+function verdict(c: Context, error: string, aae: AAE, ctx: EvaluationContext) {
+  try {
+    return c.json(evaluateAAE(aae, ctx));
+  } catch (e) {
+    if (e instanceof EvaluationInputError) return c.json({ error, message: e.message }, 400);
+    throw e;
+  }
 }
 
 // GET /vc/aae/evaluate — evaluate the envelope of a stored credential against an action.
@@ -71,8 +81,7 @@ app.get('/evaluate', async (c) => {
     counterpartyScore: nums.counterpartyScore,
   };
 
-  const result = evaluate(found.authorizationEnvelope, ctx);
-  return c.json(result);
+  return verdict(c, 'invalid_param', found.authorizationEnvelope, ctx);
 });
 
 // POST /vc/aae/evaluate — evaluate an inline AAE (no DB lookup)
@@ -99,8 +108,7 @@ app.post('/evaluate', async (c) => {
     counterpartyScore: nums.counterpartyScore,
   };
 
-  const result = evaluate(authorizationEnvelope as AAE, ctx);
-  return c.json(result);
+  return verdict(c, 'invalid_field', authorizationEnvelope as AAE, ctx);
 });
 
 // GET /vc/aae/envelope — the envelope of a credential, for the DID it was issued to.
